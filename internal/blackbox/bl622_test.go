@@ -382,6 +382,8 @@ func TestBL622HostThatStaysSlowDoesNotPushOtherEventsOut(t *testing.T) {
 	var mono time.Duration
 	r := NewRecorder(RecorderOptions{Config: cfg, Store: st, Collector: gc, Disk: &pctDisk{pct: 80}, RunID: "run1",
 		Now: clk.now, Mono: func() time.Duration { return mono }})
+	// The per-minute summaries are on by default (BL-1009): a pass in flight ends before the temp folder is removed.
+	t.Cleanup(func() { r.sumStop.Store(true); r.sumWG.Wait() })
 	tick := func(d time.Duration) {
 		clk.t = clk.t.Add(d)
 		mono += d
@@ -389,9 +391,8 @@ func TestBL622HostThatStaysSlowDoesNotPushOtherEventsOut(t *testing.T) {
 	}
 
 	st.Event(EventDiagStopped, "diag-log-stuck") // a rare event just before the outage
-	r.roundDeadline = time.Now().Add(100 * time.Millisecond)
-	r.Tick(clk.t) // +0: the host read stays in flight from here on
-	r.roundDeadline = time.Time{}
+	startStuckHost(gc, clk.t)
+	r.Tick(clk.t)             // +0: the host read stays in flight from here on
 	const rounds = 3 * 24 * 4 // three days of 15 minute rounds, every one busy
 	var midAt, lastSlowAt time.Time
 	for i := 1; i <= rounds; i++ {

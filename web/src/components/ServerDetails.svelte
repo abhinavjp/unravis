@@ -2,12 +2,13 @@
   import { onMount } from 'svelte';
   import type { BlackboxItem } from '../lib/blackbox';
   import { SD_TEXT as T } from '../lib/copy/serverDetailsCopy';
-  import { changeKind, changeSentence, dotNetName, groupByDay, isStale, readServerDetails, type ChangeKind, type FactsAnswer, type SetFact, type Span } from '../lib/serverDetails';
+  import { changeKind, changeSentence, dotNetName, factGroups, groupByDay, isStale, pathsModel, readServerDetails, unreadWords, type ChangeKind, type FactsAnswer, type PathRow, type SetFact, type Span } from '../lib/serverDetails';
   import { formatTime } from '../lib/time';
   import { timeZone } from '../lib/timeZone.svelte';
 
   // Server details of one Blackbox (BL-1325): how the server is set up now, and below it what changed in the chosen time.
-  let { item, onClose }: { item: BlackboxItem; onClose: () => void } = $props();
+  // filesOpen opens the files list at once and backLabel names the way back: "Where are the logs?" on a finding in Charts opens it so (BL-1178).
+  let { item, onClose, filesOpen = false, backLabel = '' }: { item: BlackboxItem; onClose: () => void; filesOpen?: boolean; backLabel?: string } = $props();
 
   const PAGE = 20;
   let dialog = $state<HTMLDialogElement>();
@@ -26,9 +27,12 @@
   const certDay = (iso: string) => formatTime(iso, { zone: timeZone.zone, precision: 'minute', year: true, suffix: false, fallback: '' }).replace(/,? \d{2}:\d{2}$/, '');
   const latest = $derived(answer?.facts.latest ?? null);
   const changes = $derived(answer?.facts.changes ?? []);
-  const kinds = $derived((['restart', 'service', 'settings', 'certificate'] as const).map((k) => ({ k, n: changes.filter((c) => changeKind(c.what) === k).length })).filter((k) => k.n));
+  const kinds = $derived((['restart', 'software', 'service', 'settings', 'certificate'] as const).map((k) => ({ k, n: changes.filter((c) => changeKind(c.what) === k).length })).filter((k) => k.n));
   const shown = $derived(kind === 'all' ? changes : changes.filter((c) => changeKind(c.what) === kind));
   const groups = $derived(groupByDay(shown, limit, day));
+  const files = $derived(pathsModel(answer?.paths));
+  const stamp = (iso: string) => formatTime(iso, { zone: timeZone.zone, precision: 'minute', suffix: false, fallback: '' });
+  const facts = $derived(latest ? factGroups(latest, when, certDay) : []);
   const sets = $derived<[string, SetFact | undefined][]>([[T.tasks, latest?.scheduledTasks], [T.firewall, latest?.firewall], [T.dns, latest?.dns], [T.bindings, latest?.iisBindings], [T.pools, latest?.iisPools]]);
 
   async function load() {
@@ -60,6 +64,18 @@
 
   onMount(() => { dialog?.showModal(); void load(); });
 </script>
+
+<!-- One file or folder. The path is recorded text: it is printed as text, never as HTML and never as a link. -->
+{#snippet fileRow(p: PathRow)}
+  <li title={p.tip || undefined}>
+    <span class={p.state === 'found' ? 'sd-ok' : 'sd-un'} aria-hidden="true">{p.state === 'found' ? '✓' : p.state === 'unread' ? '?' : '–'}</span>
+    <div>
+      <div class="sd-file-head"><strong>{p.title}</strong><span class="sd-file-when">{p.modified ? stamp(p.modified) : p.note}</span></div>
+      {#if p.path}<code>{p.path}</code>{/if}
+      {#if p.hint}<span class="sd-hint sd-file-hint">{p.hint}</span>{/if}
+    </div>
+  </li>
+{/snippet}
 
 <!-- Esc closes this pop-up only. -->
 <svelte:window onkeydowncapture={(e) => { if (e.key !== 'Escape' || !dialog?.open) return; e.preventDefault(); e.stopPropagation(); dialog.close(); }} />
@@ -103,7 +119,29 @@
           <dd>{#if latest.hotfixes}<details><summary>{T.updatesCount(latest.hotfixes.length)}</summary><p>{latest.hotfixes.join(', ')}</p></details>{:else}{T.notRead}{/if}</dd>
           {#each sets as [label, set] (label)}<dt>{label}</dt><dd>{set ? T.items(set.count) : !latest.iis && (label === T.bindings || label === T.pools) ? T.notFound : T.notRead}</dd>{/each}
         </dl>
-        {#if latest.unread.length}<p class="sd-hint">{T.unreadNote(latest.unread.join(', '))}</p>{/if}
+        {#if latest.unread.length}<p class="sd-hint">{T.unreadNote(unreadWords(latest.unread))}</p>{/if}
+        {#each facts as g (g.key)}
+          <details class="sd-more" data-sd-group={g.key}>
+            <summary>{g.title}</summary>
+            {#if g.rows.length}<dl>{#each g.rows as [label, value, tone], i (i)}<dt>{label}</dt><dd class={tone}>{value}</dd>{/each}</dl>{:else}<p class="sd-hint">{T.groupMissing}</p>{/if}
+            {#if g.note && g.rows.length}<p class="sd-hint">{g.note}</p>{/if}
+          </details>
+        {:else}
+          <p class="sd-hint">{T.olderRecorder}</p>
+        {/each}
+        <h4>{T.paths}</h4>
+        {#if !files.recorded}
+          <p class="sd-files-off">{T.notRead}</p>
+          <p class="sd-hint">{T.pathsOff}</p>
+        {:else}
+          <details class="sd-files" open={filesOpen}>
+            <summary>{files.summary}</summary>
+            <p class="sd-hint sd-files-top"><span>{T.neverOpens}</span><span>{T.changedCol}</span></p>
+            {#if files.found.length}<ul class="sd-paths">{#each files.found as p (p.key)}{@render fileRow(p)}{/each}</ul>{/if}
+            {#if files.unread.length}<details class="sd-files-in"><summary>{T.pathsUnread(files.unread.length)}</summary><ul class="sd-paths">{#each files.unread as p (p.key)}{@render fileRow(p)}{/each}</ul></details>{/if}
+            {#if files.missing.length}<details class="sd-files-in"><summary>{T.pathsMissing(files.missing.length)}</summary><ul class="sd-paths">{#each files.missing as p (p.key)}{@render fileRow(p)}{/each}</ul></details>{/if}
+          </details>
+        {/if}
       </section>
 
       <section class="sd-changes" aria-labelledby="sd-changes">
@@ -133,7 +171,7 @@
       </section>
     {/if}
   </div>
-  <footer class="sd-foot"><button type="button" class="secondary-button" onclick={() => dialog?.close()}>{T.close}</button></footer>
+  <footer class="sd-foot"><button type="button" class="secondary-button" data-sd-close onclick={() => dialog?.close()}>{backLabel || T.close}</button></footer>
 </dialog>
 
 <style>
@@ -164,7 +202,27 @@
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: grid; grid-template-columns: 56px 1fr; gap: var(--space-3); padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
   time { color: var(--text-2); font-variant-numeric: tabular-nums; }
-  @media (max-width: 620px) {
+  /* Logs and settings files (BL-1178). */
+  /* The folds are drawn as their prototype has them (docs/prototypes/blackbox-investigate): the browser's own triangle, one text line high. */
+  .sd-files, .sd-files-off { font-size: 14px; }
+  .sd-more > summary, .sd-files > summary, .sd-files-in > summary { display: list-item; min-height: 0; cursor: pointer; font-size: 14px; list-style: disclosure-closed inside; }
+  .sd-more[open] > summary, .sd-files[open] > summary, .sd-files-in[open] > summary { list-style-type: disclosure-open; }
+  .sd-more > summary::before, .sd-files > summary::before, .sd-files-in > summary::before { content: none; }
+  .sd-files-top { display: flex; justify-content: space-between; padding-top: 6px; }
+  .sd-files-in { padding: 6px 0 0 26px; }
+  .sd-paths { display: grid; font-size: 14px; }
+  .sd-paths li { grid-template-columns: 20px 1fr; gap: 2px 6px; border-bottom: 0; border-top: 1px solid var(--line); }
+  .sd-paths li > div { min-width: 0; }
+  .sd-paths code { font: 12px/1.4 'IBM Plex Mono', Consolas, monospace; color: var(--text-2); overflow-wrap: anywhere; background: transparent; padding: 0; }
+  .sd-file-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+  .sd-file-head strong { font-weight: 600; }
+  .sd-file-when { color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .sd-file-hint { display: block; }
+  .sd-ok { color: var(--tone-ok, var(--accent)); font-weight: 700; }
+  .sd-un { color: var(--pending, var(--text-2)); font-weight: 700; }
+  /* On a phone the pop-up fills the screen, as Charts does and as the prototype of the files list draws it (docs/prototypes/blackbox-investigate). */
+  @media (max-width: 639px) {
+    .sd { width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
     .sd-body, .sd-head, .sd-foot { padding: var(--space-3); }
     dl { grid-template-columns: 1fr; }
     dt { border-bottom: 0; padding-bottom: 0; }

@@ -26,6 +26,8 @@ var (
 	ErrReplyTooLarge = errors.New("bbmongo: the Mongo reply is larger than the limit")
 	ErrNotAllowed    = errors.New("bbmongo: the command is not on the allow list")
 	ErrBadArgument   = errors.New("bbmongo: the database name or time is not valid")
+	ErrTimeLimit     = errors.New("bbmongo: the Mongo command was stopped at its time limit")
+	ErrCommandFailed = errors.New("bbmongo: the Mongo server answered the command with an error")
 
 	// The TLS stages. Each is its own fixed sentence; the driver's text (which can name the host or the certificate) is never passed on.
 	ErrTLSNeeded    = errors.New("bbmongo: the Mongo server closed a plain connection; it may require TLS")
@@ -45,6 +47,7 @@ const (
 
 	codeUnauthorized = 13
 	codeAuthFailed   = 18
+	codeMaxTimeMS    = 50
 )
 
 // Runner is the test seam: the collector and the check helper see only this.
@@ -253,6 +256,22 @@ func classify(err error) error {
 	}
 	if t := classifyTLS(err); t != nil {
 		return t
+	}
+	return classifyCommand(err)
+}
+
+// classifyCommand tells a command cut at its time limit (by the server, or by the deadline while the answer was awaited) and one the
+// server answered with an error from a server that was not reached. The driver also wraps a broken connection in a CommandError, with
+// code 0: that one stays unreachable. A deadline that ran out before a connection was found is no CommandError, so it does too.
+func classifyCommand(err error) error {
+	var ce mongo.CommandError
+	switch {
+	case !errors.As(err, &ce):
+		return ErrUnreachable
+	case ce.Code == codeMaxTimeMS, errors.Is(err, context.DeadlineExceeded):
+		return ErrTimeLimit
+	case ce.Code != 0:
+		return ErrCommandFailed
 	}
 	return ErrUnreachable
 }

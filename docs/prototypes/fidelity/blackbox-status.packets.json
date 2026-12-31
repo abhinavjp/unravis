@@ -16,6 +16,7 @@
     { "id": "P-1217-far-password", "what": "a Redis on another computer asks for its password before saving (BL-1195 route refuses one without; BL-1198), edited in the session", "lapse": "D-2026-12-17-2", "hubReviewJob": 109249 },
     { "id": "P-1217-gate-fixes", "what": "fixes found by the full fidelity run: Redis security note carries the command only, Copied. by its button, blocking chain one-query note, gate covers the Coverage window (edited in the session)", "lapse": "D-2026-12-17-2", "hubReviewJob": 109360 },
     { "id": "P-1351-chart-notes", "what": "PR 1351 (BL-104, 106, 107, 117): chart target notes, unread-part notes and series changes, built in a cloud thread session, not by a hub job; web/src diff then reviewed by a hub job", "lapse": "D-2026-12-06-1", "hubReviewJob": 110609 },
-    { "id": "P-1330-sql-cards", "what": "PR 1433 (BL-1330): SQL Server reading cards in Charts, built in a cloud thread session, not by a hub job; web/src diff then reviewed by a hub job", "lapse": "D-2026-12-06-1", "hubReviewJob": 111000 }
+    { "id": "P-1330-sql-cards", "what": "PR 1433 (BL-1330): SQL Server reading cards in Charts, built in a cloud thread session, not by a hub job; web/src diff then reviewed by a hub job", "lapse": "D-2026-12-06-1", "hubReviewJob": 111000 },
+    {"id": "P-132-figure-details", "what": "BL-132 figure details, BL-1198/1201/1086 phone cards and View only hint: built in a cloud thread session, not by a hub job; diff then reviewed by hub job 112840 (2 text findings fixed in the session, 1 hover-only hint noted)", "lapse": "D-2026-12-06-1", "hubReviewJob": 112840}
   ]
 }

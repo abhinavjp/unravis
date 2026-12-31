@@ -110,7 +110,7 @@ var stableTypes = map[string]map[string]any{
 		"supported": jsonType("boolean"), "version": jsonType("string"), "at": jsonType("string"),
 		"verdict": map[string]any{"type": "string", "enum": []any{"healthy", "degraded", "failing", "unknown"}},
 		"say":     jsonType("string"), "only": jsonType("array"), "checks": jsonType("array"), "plan": jsonType("array"),
-		"collections": jsonType("array"), "sqlPort": jsonType("object"), "text": jsonType("string"),
+		"collections": jsonType("array"), "autoSnapshots": jsonType("object"), "sqlPort": jsonType("object"), "text": jsonType("string"),
 	},
 	"blackbox_get_series": {
 		"start": jsonType("string"), "end": jsonType("string"), "bucketSeconds": jsonType("integer"), "intervalSeconds": jsonType("integer"), "samples": jsonType("integer"),
@@ -119,6 +119,10 @@ var stableTypes = map[string]map[string]any{
 		"id": jsonType("string"), "hostName": jsonType("string"), "gaps": jsonType("array"), "timeZone": jsonType("string"),
 		"sql":    jsonType("object"), // BL-1004: only with the SQL groups, so typed here for Code mode but not required (result.go stable)
 		"checks": jsonType("array"),  // BL-1330: only with the groups that have a SQL Server card
+		// BL-1009: only with resolution minute, so typed here for Code mode but not required.
+		"resolution": map[string]any{"type": "string", "enum": []any{"minute"}}, "summary": jsonType("object"),
+		// BL-1008: only with the services group when its newest reading names a service not found or left out.
+		"serviceNotes": jsonType("object"),
 	},
 	"blackbox_get_coverage": {
 		"now": jsonType("string"), "staleAfterSeconds": jsonType("integer"), "timeZone": jsonType("string"), "items": jsonType("array"), "note": jsonType("string"),
@@ -129,10 +133,17 @@ var stableTypes = map[string]map[string]any{
 		"id": jsonType("string"), "hostName": jsonType("string"), "timeZone": jsonType("string"),
 		"errorLog": jsonType("array"), "slowCommands": jsonType("array"), "latencySpikes": jsonType("array"), "mongoOperations": jsonType("array"), "rowCounts": jsonType("object"), "rowsTruncated": jsonType("boolean"),
 		"markersTruncated": jsonType("boolean"),
+		// BL-1008: the changes of the watched Windows services (empty when none was recorded in the window).
+		"serviceChanges": jsonType("array"), "serviceChangesTruncated": jsonType("boolean"),
 	},
 	"blackbox_get_diagnostics": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "state": jsonType("object"), "stateDetail": jsonType("string"), "headline": jsonType("string"),
 		"causeFound": jsonType("boolean"), "findings": jsonType("array"), "logLines": jsonType("integer"), "newestLines": jsonType("array"), "note": jsonType("string"),
+	},
+	"blackbox_get_host_reading": {
+		"id": jsonType("string"), "hostName": jsonType("string"), "incident": jsonType("object"), "reference": jsonType("object"), "timeZone": jsonType("string"),
+		"step": jsonType("object"), "h1": jsonType("string"), "gaps": jsonType("array"), "onset": jsonType("string", "null"), "topProcess": jsonType("string"),
+		"covered": jsonType("integer"), "hostNote": jsonType("string"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
 	},
 	"blackbox_get_facts": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "timeZone": jsonType("string"),
@@ -148,6 +159,11 @@ var stableTypes = map[string]map[string]any{
 	"blackbox_get_happened": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "timeZone": jsonType("string"), "screen": jsonType("object"), "note": jsonType("string"),
 	},
+	"blackbox_get_iis_routes": {
+		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "timeZone": jsonType("string"), "sort": jsonType("string"),
+		"recorded": jsonType("boolean"), "partial": jsonType("boolean"), "routes": jsonType("array"), "totalRoutes": jsonType("integer"), "other": jsonType("array"), "sites": jsonType("array"),
+		"state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
+	},
 	"blackbox_get_suspects": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "compareStart": jsonType("string"), "compareEnd": jsonType("string"),
 		"timeZone": jsonType("string"), "onset": jsonType("string", "null"), "suspects": jsonType("array"), "links": jsonType("array"), "ruledOut": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
@@ -160,6 +176,13 @@ var stableTypes = map[string]map[string]any{
 	"blackbox_set_record": {
 		"area": jsonType("string"), "applied": jsonType("boolean"), "changed": jsonType("boolean"), "before": jsonType("object"), "after": jsonType("object"),
 		"added": jsonType("array"), "removed": jsonType("array"), "settings": jsonType("object"), "customTicks": jsonType("boolean"), "note": jsonType("string"),
+	},
+	"blackbox_probe_connections": {
+		"at": jsonType("string"), "checks": jsonType("array"), "namesShown": jsonType("boolean"), "targets": jsonType("array"),
+		"cloud": jsonType("object"), "notices": jsonType("array"),
+	},
+	"blackbox_get_captures": {
+		"captures": jsonType("array"), "network": jsonType("object", "null"), "defender": jsonType("object", "null"), "howToStart": jsonType("string"),
 	},
 	"blackbox_get_disks": {
 		"saved": jsonType("boolean"), "selection": jsonType("object"), "recordingDrive": jsonType("string"), "recorderTakesIt": jsonType("boolean"),
@@ -191,6 +214,9 @@ var stableTypes = map[string]map[string]any{
 	"discover_scan": {"supported": jsonType("boolean"), "state": jsonType("string"), "complete": jsonType("boolean"), "elevated": jsonType("boolean"), "host": jsonType("string"), "findings": jsonType("array"), "gaps": jsonType("array"), "progress": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string")},
 	"glossary_get":  {"count": jsonType("integer"), "terms": jsonType("array")},
 	"hosts_list":    {"count": jsonType("integer"), "hosts": jsonType("array"), "note": jsonType("string")},
+	"ledger_list": {
+		"entries": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"),
+	},
 	"cases_health": {
 		"id": jsonType("string"), "view": jsonType("string"), "runs": jsonType("array"), "verify": jsonType("object", "null"), "truncated": jsonType("boolean"), "note": jsonType("string"),
 	},
@@ -225,7 +251,8 @@ var stableTypes = map[string]map[string]any{
 	"audit_get_mongo_versions": {"servers": jsonType("array"), "waiting": jsonType("integer"), "truncated": jsonType("boolean"), "note": jsonType("string")},
 	"update_status": {"checked": jsonType("boolean"), "status": jsonType("string"), "current": jsonType("string"), "latest": jsonType("string"), "releaseUrl": jsonType("string"), "channel": jsonType("string"), "checkedAt": jsonType("string"),
 		"behind": jsonType("boolean"), "auto": jsonType("boolean"), "intervalMinutes": jsonType("integer"), "canInstall": jsonType("boolean"), "applyAuto": jsonType("boolean"), "inUse": jsonType("boolean"), "held": jsonType("string"),
-		"install": jsonType("object", "null"), "result": jsonType("object", "null"), "note": jsonType("string")},
+		"install": jsonType("object", "null"), "result": jsonType("object", "null"), "history": jsonType("array"), "historyTotal": jsonType("integer"), "note": jsonType("string")},
+	"servers_config_history": {"changes": jsonType("array"), "verified": jsonType("boolean"), "pending": jsonType("boolean"), "problem": jsonType("string"), "note": jsonType("string")},
 	"servers_check": {"check": jsonType("string"), "id": jsonType("string"), "machine": jsonType("string"), "host": jsonType("object", "null"), "folders": jsonType("array"), "recorder": jsonType("object", "null"),
 		"ok": jsonType("boolean"), "records": jsonType("integer"), "firstBadLine": jsonType("integer"), "note": jsonType("string")},
 	"servers_browse": {"id": jsonType("string"), "machine": jsonType("string"), "dir": jsonType("string"), "files": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "note": jsonType("string")},
@@ -273,6 +300,9 @@ func outputSchema(tool string) map[string]any {
 	}
 	for name, typ := range stableTypes[tool] {
 		properties[name] = typ
+	}
+	if sourcePlanTools[tool] {
+		properties["error"].(map[string]any)["properties"].(map[string]any)["plan"] = sourcePlanSchema()
 	}
 	stable := make([]any, len(sh.stable))
 	for i, name := range sh.stable {

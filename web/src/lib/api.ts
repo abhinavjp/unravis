@@ -1,3 +1,4 @@
+import type { AiCatalog, AiChange, AiList, AiResult, AiTurnOnResult } from './aiReadable';
 import type { SqlAccessReport, SavedSqlConnection, SavedRedisConnection, RedisConnectionInput, SqlConnectionInput, SqlTestRequest, SqlTestResult,Analysis,Breakdown, BreakdownDim, ConnectionInput, ConnectionTestResult, CoverageRefused, CoverageReport, Info, Page, Payload, Query, RecentConnection, RecordDetail, RememberConnectionInput, Source, SourceInput, PatternInput, PatternReport, EndpointDaily, Hypothesis, HypothesisInput, ExportPreviewInput, ExportPreview, ExportFile, VersionInfo, UpdateCheckReply, CheckConnectionRequest, CheckConnectionAnswer } from './types';
 import { signalIfAppLocked } from './lockSignal';
 import { configureClientLog, dropClientLog, reportAction, reportError } from './clientLog';
@@ -251,6 +252,9 @@ async function checkConnection(body: CheckConnectionRequest, signal?: AbortSigna
   }
 }
 
+/** The answer to "Import update": code is one of IMPORT_TEXT.refused, or "started". */
+export interface UpdateImportReply { started: boolean; code: string; version?: string; current?: string }
+
 export const api = {
   info: () => request<Info>('/info'),
   version: () => request<VersionInfo>('/version'),
@@ -263,6 +267,8 @@ export const api = {
   updateDownload: (preview = '') => request<UpdateCheckReply>('/update/download' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST' }),
   /** Opens the installer for the downloaded, re-checked file. preview: demo only. */
   updateInstall: (preview = '') => request<UpdateCheckReply>('/update/install' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST' }),
+  /** Checks a release folder on this PC, offline, and starts its setup only if everything is right. preview: demo only. */
+  updateImport: (folder: string, preview = '') => request<UpdateImportReply>('/update/import' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST', body: JSON.stringify({ folder }) }),
   /** Says a person is using the page, so an update is not applied under them. Sent only while the page is visible and was touched. */
   uiPresence: () => request<{ ok: boolean }>('/ui/presence', { method: 'POST' }),
   /** The person has read what the last unattended update did. */
@@ -319,6 +325,12 @@ export const api = {
   ledgerList: (caseId = '') => request<Hypothesis[]>(ledgerBase(caseId)),
   ledgerCreate: (text: string, caseId = '') => request<Hypothesis>(ledgerBase(caseId), json({ text })),
   /** A 422 ApiError with code guard_blocked carries .reasons. */
+  aiReadable: (signal?: AbortSignal) => request<AiList>('/ai-readable', {}, signal),
+  aiReadableDatabases: (id: string, signal?: AbortSignal) => request<AiCatalog>('/ai-readable/' + encodeURIComponent(id) + '/databases', {}, signal, null),
+  // Both changes wait for the Windows administrator box, so they have no time limit here (the app gives up after its own).
+  aiReadableAllow: (id: string, change: AiChange) => request<{ result: AiResult }>('/ai-readable/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(change) }, undefined, null),
+  aiReadableOff: (id: string) => request<{ result: AiResult }>('/ai-readable/' + encodeURIComponent(id), { method: 'DELETE' }, undefined, null),
+  aiReadableTurnOn: () => request<{ result: AiTurnOnResult }>('/ai-readable/turn-on', { method: 'POST', body: '{}' }, undefined, null),
   ledgerUpdate: (id: string, input: HypothesisInput, caseId = '') => request<Hypothesis>(ledgerBase(caseId) + '/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(input) }),
   ledgerReuse: (id: string, caseId = '') => request<Hypothesis>(ledgerBase(caseId) + '/' + encodeURIComponent(id) + '/reuse', { method: 'POST' }),
   ledgerDelete: (id: string, caseId = '') => request<void>(ledgerBase(caseId) + '/' + encodeURIComponent(id), { method: 'DELETE' }),

@@ -67,6 +67,11 @@ type FactsLatest struct {
 	SQL           []FactsSQLInstance `json:"sql"`
 	Services      []FactsService     `json:"services"`
 	Certificates  []FactsCert        `json:"certificates"`
+	// Apps, Software, Drivers and ServiceStarts are the "what changed" readings (BL-1671).
+	Apps          []AppFile          `json:"apps,omitempty"`
+	Software      *SetFact           `json:"software,omitempty"`
+	Drivers       *SetFact           `json:"drivers,omitempty"`
+	ServiceStarts []ServiceStartFact `json:"serviceStarts,omitempty"`
 	// Hotfixes, ScheduledTasks, Firewall and DNS are absent when the recorder did not read them.
 	Hotfixes       []string `json:"hotfixes,omitempty"`
 	ScheduledTasks *SetFact `json:"scheduledTasks,omitempty"`
@@ -74,16 +79,31 @@ type FactsLatest struct {
 	DNS            *SetFact `json:"dns,omitempty"`
 	IISBindings    *SetFact `json:"iisBindings,omitempty"`
 	IISPools       *SetFact `json:"iisPools,omitempty"`
-	Unread         []string `json:"unread"`
+	// Platform and Security are the newest reading of batches D and E.
+	Platform *PlatformFacts `json:"platform,omitempty"`
+	Security *SecurityFacts `json:"security,omitempty"`
+	// Host and Expiry are batches A and C (BL-1670, BL-1672).
+	Host   *HostFacts   `json:"host,omitempty"`
+	Expiry *FactsExpiry `json:"expiry,omitempty"`
+	Unread []string     `json:"unread"`
 }
 
 // FactsChange is one difference between two readings, in fixed words. What is one of: boot-time, pending-reboot, os, iis, time-zone,
 // dotnet, sql-version, service-state, service-start, service-added, service-removed, certificate-added, certificate-removed,
 // hotfix-added, hotfix-removed, scheduled-tasks, firewall-rules, dns-settings,
-// iis-bindings, iis-pools.
+// iis-bindings, iis-pools, deploy, web-config, installed-software, drivers, service-delayed-start, service-recovery, and from the events:
+// restart-requested, restart-unexpected, clock-step, software-installed, software-removed, software-updated, service-installed.
+// Batches A and C add: cpu-model, cpu-count, memory, bios, licence, time-source, power-plan, date-format, decimal-separator,
+// system-proxy, hosts-file, hosts-match-added, hosts-match-removed, listener-added, listener-removed, listener-program, chain-end,
+// tls-binding-added, tls-binding-removed, tls-binding-certificate.
+// Batches D and E add: platform, hypervisor-vendor, container, process-limits, platform-event, av-realtime, av-tamper, av-signatures,
+// av-exclusions, security-service-state, security-service-start, filter-added, filter-removed, filter-loaded, code-integrity-block.
+// Kind is one of deploy, patch, install, config, service, task, restart, clock-step.
 type FactsChange struct {
 	T    time.Time `json:"t"`
+	Kind string    `json:"kind"`
 	What string    `json:"what"`
+	App  string    `json:"app,omitempty"`  // deploy and web-config: the application folder, scrubbed
 	Name string    `json:"name,omitempty"` // the service, SQL instance or certificate id
 	From string    `json:"from,omitempty"`
 	To   string    `json:"to,omitempty"`
@@ -128,6 +148,11 @@ type factsNorm struct {
 	tasks, fw     *SetFact
 	dns           *SetFact
 	binds, pools  *SetFact
+	changed       ChangeFacts
+	host          *HostFacts
+	expiry        *FactsExpiry
+	platform      *PlatformFacts
+	security      *SecurityFacts
 }
 
 // factsOSName corrects a Windows quirk: a Windows 11 client still says "Windows 10" as its product name. Builds from 22000 are Windows 11.
@@ -197,6 +222,9 @@ func normFacts(t time.Time, f *FactsGroup) factsNorm {
 	}
 	n.tasks, n.fw, n.dns = normSet(f.ScheduledTasks), normSet(f.Firewall), normSet(f.DNS)
 	n.binds, n.pools = normSet(f.IISBindings), normSet(f.IISPools)
+	n.changed = normChanges(f.Changes)
+	n.platform, n.security = boundPlatformFacts(f.Platform), boundSecurityFacts(f.Security)
+	n.host, n.expiry = normHost(f.Host), normExpiry(n.t, f.Expiry)
 	for _, u := range f.Unread {
 		if factsUnreadShape.MatchString(u) && len(n.unread) < 16 {
 			n.unread = append(n.unread, u)
@@ -218,15 +246,23 @@ func BuildFactsView(samples []Sample) FactsView {
 	var prev *factsNorm
 	// Only FactsMaxChanges changes are kept and the rest are counted, so a flapping service or certificate list cannot grow the answer
 	// with the window (SWP-1213-3).
-	var all []FactsChange
+	var all, events []FactsChange
 	more := 0
 	for i := range samples {
+		for _, ch := range eventChanges(samples[i].Events) {
+			if len(events) < FactsMaxChanges {
+				events = append(events, ch)
+			} else {
+				more++
+			}
+		}
 		if samples[i].Facts == nil {
 			continue
 		}
 		cur := normFacts(samples[i].T, samples[i].Facts)
 		out.Readings++
 		if prev != nil {
+			carryChanges(&prev.changed, &cur.changed)
 			for _, ch := range diffFacts(prev, &cur) {
 				if len(all) < FactsMaxChanges {
 					all = append(all, ch)
@@ -237,6 +273,11 @@ func BuildFactsView(samples []Sample) FactsView {
 		}
 		c := cur
 		prev = &c
+	}
+	all, cut := orderChanges(all, events)
+	out.ChangesMore = more + cut
+	if all != nil {
+		out.Changes = all
 	}
 	if prev == nil {
 		return out
@@ -268,12 +309,11 @@ func BuildFactsView(samples []Sample) FactsView {
 	}
 	l.ScheduledTasks, l.Firewall, l.DNS = prev.tasks, prev.fw, prev.dns
 	l.IISBindings, l.IISPools = prev.binds, prev.pools
+	l.Platform, l.Security = prev.platform, prev.security
 	l.Unread = append(l.Unread, prev.unread...)
+	l.Host, l.Expiry = prev.host, prev.expiry
+	l.Apps, l.Software, l.Drivers, l.ServiceStarts = prev.changed.Apps, prev.changed.Software, prev.changed.Drivers, prev.changed.Services
 	out.Latest = l
-	out.ChangesMore = more
-	if all != nil {
-		out.Changes = all
-	}
 	return out
 }
 
@@ -372,7 +412,11 @@ func diffFacts(a, b *factsNorm) []FactsChange {
 	set("dns-settings", a.dns, b.dns)
 	set("iis-bindings", a.binds, b.binds)
 	set("iis-pools", a.pools, b.pools)
-	return out
+	diffHost(add, a.host, b.host, a.unread, b.unread)
+	diffExpiry(add, a.expiry, b.expiry, a.unread, b.unread)
+	diffPlatform(add, a.platform, b.platform)
+	diffSecurity(add, a.security, b.security)
+	return append(out, diffChanges(b.t, &a.changed, &b.changed)...)
 }
 
 func factsSetText(s *SetFact) string { return strconv.Itoa(s.Count) + " (" + s.Hash + ")" }
@@ -421,6 +465,11 @@ type PathView struct {
 	ModTime *time.Time `json:"modified,omitempty"`
 	// Problem is "unreadable" or "link" when the path could not be looked at, so it is never read as missing.
 	Problem string `json:"problem,omitempty"`
+	// Title is the everyday name of a fixed path ("Web server error log"), and LogFolder says it is a folder of log files, where
+	// the newest file is the one to open. Added says the path was added in the settings: its text is never served.
+	Title     string `json:"title,omitempty"`
+	LogFolder bool   `json:"logFolder,omitempty"`
+	Added     bool   `json:"added,omitempty"`
 }
 
 // maxPathViews bounds the list.
@@ -445,6 +494,9 @@ func BuildPathsView(samples []Sample) ([]PathView, *time.Time) {
 			if !fixed[strings.ToLower(p.Path)] {
 				added++
 				v.Name = "added path " + strconv.Itoa(added)
+				v.Added = true
+			} else {
+				v.Title, v.LogFolder = FixedPathTitle(p.Path)
 			}
 			if p.ModT > 0 {
 				t := time.Unix(p.ModT, 0).UTC()
@@ -466,4 +518,4 @@ func BuildPathsView(samples []Sample) ([]PathView, *time.Time) {
 }
 
 // FactsReadGroups names the sample groups the server facts read serves (BuildFactsView and BuildPathsView).
-func FactsReadGroups() []string { return []string{"facts", "paths"} }
+func FactsReadGroups() []string { return []string{"facts", "paths", restartsGroup} }

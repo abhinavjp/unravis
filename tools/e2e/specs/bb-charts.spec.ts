@@ -56,7 +56,8 @@ test('Blackbox charts: What happened lists dumps, restarts and Windows events, a
   await expect(page.locator('.tour')).toHaveCount(0);
   await charts.getByText('Windows events in this range').click();
   const events = charts.getByRole('table').nth(1);
-  await expect(events.getByRole('row', { name: /System Critical 41 1 Usually means: Windows restarted without a clean shutdown/ })).toBeVisible();
+  // BL-1141: the row names its source and its time, and the meaning is the recorder's own line.
+  await expect(events.getByRole('row', { name: /Critical Kernel-Power 41 1 \d{2}:\d{2} Windows restarted without a clean shutdown/ })).toBeVisible();
   await expect(charts.getByRole('row', { name: /Time with no recording/ })).toBeVisible();
   // no folder from the recorded PC reaches the page
   expect(await charts.innerText()).not.toMatch(/[A-Z]:\\|\/Users\//);
@@ -83,9 +84,11 @@ test('Blackbox charts: visible width uses binary M4, JSON draws the same pixels,
   // The body is read as each answer arrives: once the chart starts a newer read, Chrome may drop an older answer's body, and reading
   // it later fails with "No data found for resource" (seen on PR 1156 at 66cc93bdf, e2e run 50675171824; RESCASE-05 had the same race).
   const bodies = new Map<Response, Promise<Buffer | null>>();
-  page.on('request', (request) => { if (pattern.test(new URL(request.url()).pathname)) requests.push(request); });
+  // Only the reads of every reading are counted: the quick ask for the stored per-minute summary (BL-1009) goes before them on a range over 2 hours.
+  const full = (request: Request) => pattern.test(new URL(request.url()).pathname) && !request.postDataJSON()?.storedOnly;
+  page.on('request', (request) => { if (full(request)) requests.push(request); });
   page.on('response', (response) => {
-    if (!pattern.test(new URL(response.url()).pathname)) return;
+    if (!full(response.request())) return;
     responses.push(response);
     bodies.set(response, response.body().catch(() => null));
   });

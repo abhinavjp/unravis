@@ -13,6 +13,7 @@ import (
 	"api-audit-explorer/internal/bbsaved"
 	"api-audit-explorer/internal/bbtextgate"
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/stall"
 )
 
 // POST /api/blackbox/history (BL-1211 H5): the history.v1 read over one or several saved Blackboxes, for an absolute UTC range [from, to).
@@ -166,7 +167,7 @@ func (h *handler) bbHistoryServer(ctx context.Context, id string) (bbhistory.Ser
 		}
 		return bbhistory.Server{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, bbProbeTimeout)
+	ctx, cancel := stall.With(ctx, bbProbeTimeout)
 	defer cancel()
 	src, err := b.source(e)
 	var rd blackbox.Reading

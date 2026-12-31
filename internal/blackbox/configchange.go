@@ -51,10 +51,24 @@ const (
 	OpSQLQueryStore = "sql-query-store" // BL-1172: switch the Query Store reader on or off
 	OpKeepDays      = "keep-days"       // D8: how many days of history housekeeping keeps (keepDays)
 	OpKeepMaxGB     = "keep-maxgb"      // D8: the size cap of the history in GB (maxGB)
+	OpAutoSnapshot  = "auto-snapshot"   // BL-697: switch one trigger of the automatic snapshots on or off
 	OpProcessScope  = "process-scope"   // BL-1018: record the busiest processes (top10, default) or every process (all)
+	OpShowNames     = "show-names"      // switch readable dependency names on or off (privacy.showNames)
 
 	OpSQLExtraAdd    = "sql-extra-add"    // add one check id to sql.extras
 	OpSQLExtraRemove = "sql-extra-remove" // take one out
+
+	OpServicesAdd    = "services-add"    // BL-1008: add one exact service name to services.watch
+	OpServicesRemove = "services-remove" // take one out
+)
+
+// ServiceNameSentence is the plain answer to a service name that is not an exact short name (BL-1008 REQ-003, D-2).
+const ServiceNameSentence = "A service name is its short name as sc query shows it: 1 to 64 letters, digits or _ . $ - #, with no space, slash, quote or wildcard."
+
+// Plain answers of the services.watch verbs (BL-1008 REQ-018, REQ-024).
+const (
+	serviceNotAdded     = "That name is not in your added list."
+	serviceAlreadyAdded = "That name is already in your added list."
 )
 
 // Reasons added by B5.
@@ -120,9 +134,13 @@ type ChangeOp struct {
 	QueryText  string // OpSQLQueryText: on or off
 	QueryStore string // OpSQLQueryStore: on or off
 
+	Trigger string // OpAutoSnapshot: one of AutoTriggers, with On
+	Minutes int    // OpAutoSnapshot, sql-blocking: how long; 0 leaves it as it is
+
 	KeepDays int     // OpKeepDays: 1-365 (0 is refused, never "leave as is")
 	MaxGB    float64 // OpKeepMaxGB: 0.1-10000
 	Scope    string  // OpProcessScope: top5, top10, top20, top50, top100, all (or legacy "top")
+	Name     string  // OpServicesAdd, OpServicesRemove: an exact short service name
 }
 
 // FormatGB writes a size cap the way the person typed it: 3 or 3.5, never 3.000000 or an exponent.
@@ -183,6 +201,20 @@ func (op ChangeOp) Describe() string {
 		return "sql.queryText " + op.QueryText
 	case OpSQLQueryStore:
 		return "sql.queryStore " + op.QueryStore
+	case OpAutoSnapshot:
+		word := "off"
+		if op.On != nil && *op.On {
+			word = "on"
+			if op.Minutes > 0 {
+				word += " after " + strconv.Itoa(op.Minutes) + " minutes"
+			}
+		}
+		return "autoSnapshot " + op.Trigger + " " + word
+	case OpShowNames:
+		if op.On != nil && *op.On {
+			return "privacy.showNames on"
+		}
+		return "privacy.showNames off"
 	case OpKeepDays:
 		return "keep.days " + strconv.Itoa(op.KeepDays)
 	case OpKeepMaxGB:
@@ -193,6 +225,15 @@ func (op ChangeOp) Describe() string {
 		return "sql.extras add " + op.Extra
 	case OpSQLExtraRemove:
 		return "sql.extras remove " + op.Extra
+	case OpServicesAdd, OpServicesRemove:
+		word := "add"
+		if op.Verb == OpServicesRemove {
+			word = "remove"
+		}
+		if !safeServiceName(op.Name) {
+			return "services.watch " + word + " (a name that is not allowed)" // only checked names reach the audit file
+		}
+		return "services.watch " + word + " " + op.Name
 	}
 	return "unknown"
 }
@@ -339,6 +380,31 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 			slices.Sort(extras)
 		}
 		out.setSQLExtras(extras)
+	case OpAutoSnapshot:
+		var set AutoSnapshotSettings
+		if out.AutoSnapshot != nil {
+			set = *out.AutoSnapshot
+		}
+		flag := set.flag(op.Trigger)
+		if flag == nil || op.On == nil {
+			return cfg, refused("Say which trigger (" + strings.Join(AutoTriggers(), ", ") + ") and on or off.")
+		}
+		*flag = *op.On
+		if op.Trigger == AutoSQLBlocking && (op.Minutes != 0 || !*op.On) {
+			set.SQLBlockingMinutes = op.Minutes // off forgets the minutes
+		}
+		out.AutoSnapshot = &set
+		if set == (AutoSnapshotSettings{}) {
+			out.AutoSnapshot = nil
+		}
+	case OpShowNames:
+		if op.On == nil {
+			return cfg, refused("Say on or off.")
+		}
+		out.Privacy = nil
+		if *op.On {
+			out.Privacy = &PrivacySettings{ShowNames: true}
+		}
 	case OpKeepDays:
 		out.KeepDays = op.KeepDays // 0 or out of range: Validate refuses it
 	case OpKeepMaxGB:
@@ -364,6 +430,10 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 				out.Record.ProcessScope = lvl.Value
 			}
 		}
+	case OpServicesAdd, OpServicesRemove:
+		if err := out.changeServiceWatch(op); err != nil {
+			return cfg, err
+		}
 	default:
 		return cfg, refused("That change is not one the Blackbox makes.")
 	}
@@ -371,6 +441,39 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 		return cfg, refused("The settings would not be valid: " + oneLine(err.Error()))
 	}
 	return out, nil
+}
+
+// changeServiceWatch adds or removes one owner-added service name (BL-1008 REQ-018, REQ-024). The list stays sorted
+// with no name twice ignoring case and at most maxServiceWatch names; an empty list drops the block. A default name may
+// be added: the round still has one row for it. Validate checks the result again.
+func (c *Config) changeServiceWatch(op ChangeOp) error {
+	if !safeServiceName(op.Name) {
+		return refused(ServiceNameSentence)
+	}
+	var watch []string
+	if c.Services != nil {
+		watch = slices.Clone(c.Services.Watch)
+	}
+	i := slices.IndexFunc(watch, func(n string) bool { return strings.EqualFold(n, op.Name) })
+	switch {
+	case op.Verb == OpServicesRemove && i < 0:
+		return refused(serviceNotAdded)
+	case op.Verb == OpServicesRemove:
+		watch = slices.Delete(watch, i, i+1)
+	case i >= 0:
+		return refused(serviceAlreadyAdded)
+	case len(watch) >= maxServiceWatch:
+		return refused(fmt.Sprintf("You can add at most %d services. Remove one first with `config set services.watch remove <name>`.", maxServiceWatch))
+	default:
+		watch = append(watch, op.Name)
+		slices.SortFunc(watch, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	}
+	if len(watch) == 0 {
+		c.Services = nil
+		return nil
+	}
+	c.Services = &ServicesSettings{Watch: watch}
+	return nil
 }
 
 // setSQLExtras replaces the extras and drops the block when nothing is left in it. Validate checks the list.
@@ -1064,6 +1167,9 @@ func tunables(cur, from Config) (Config, error) {
 	}
 	out.Collectors, out.Counters = src.Collectors, src.Counters
 	out.KeepDays, out.MaxGB = src.KeepDays, src.MaxGB // D8: keep.days and keep.maxGB roll back too
+	out.AutoSnapshot = src.AutoSnapshot
+	out.Record.ProcessScope = src.Record.ProcessScope // BL-1592; the other record switches are not config set fields
+	out.Services = src.Services                       // BL-1008: services.watch rolls back too
 	out.Probe.Port, out.Probe.Instance, out.Probe.ServerCertificate = src.Probe.Port, src.Probe.Instance, src.Probe.ServerCertificate
 	if src.SQL != nil {
 		out.setSQLChangeFields(src.SQL.Profile, src.SQL.QueryText)
@@ -1241,7 +1347,7 @@ func writePending(dir string, p pendingMark) error {
 }
 
 // recoverPending finishes a change whose process died (the caller holds the lock, so no other change is running): the
-// settings of the snapshot (collectors and counters.extra only) are applied again and one line is written. When the
+// settings of the snapshot (the config set fields, see tunables) are applied again and one line is written. When the
 // audit already has the line, the change did finish and only the marker is removed. It reports whether it undid a
 // change.
 func (m *Manager) recoverPending(_ string, dir string) (recovered bool, err error) {

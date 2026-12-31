@@ -142,7 +142,7 @@ func formatDoctorText(rep blackbox.DoctorReport) string {
 			fmt.Fprintf(&b, "  %d. %s\n", i+1, step)
 		}
 	}
-	for _, line := range blackbox.CollectionLines(rep.Collections) {
+	for _, line := range append(blackbox.CollectionLines(rep.Collections), blackbox.AutoDoctorLines(rep.AutoSnapshots)...) {
 		b.WriteString(line + "\n")
 	}
 	fmt.Fprintf(&b, "Verdict: %s", rep.Verdict)

@@ -26,7 +26,7 @@ func TestBBCK3PerItemValidation(t *testing.T) {
 		"host counters":       {HostCounters: ptrList("lockWaitsPerSec", "userConnections")},
 		"empty host counters": {HostCounters: ptrList()},
 		"both with profile":   {Profile: "deep", Checks: ptrList("qhash"), HostCounters: ptrList("deadlocksPerSec")},
-		"exactly 32 checks":   {Checks: manyNames(maxSQLChecks)},
+		"exactly 64 checks":   {Checks: manyNames(maxSQLChecks)},
 	}
 	for name, s := range ok {
 		if err := s.validate(); err != nil {
@@ -37,7 +37,7 @@ func TestBBCK3PerItemValidation(t *testing.T) {
 		s    SQLSettings
 		want string
 	}{
-		"too many checks":   {SQLSettings{Checks: manyNames(maxSQLChecks + 1)}, `"sql.checks" holds at most 32 names`},
+		"too many checks":   {SQLSettings{Checks: manyNames(maxSQLChecks + 1)}, `"sql.checks" holds at most 64 names`},
 		"too many counters": {SQLSettings{HostCounters: manyNames(maxSQLHostCounters + 1)}, `"sql.hostCounters" holds at most 32 names`},
 		"bad id":            {SQLSettings{Checks: ptrList("Locks")}, `"sql.checks" names must be letters and numbers`},
 		"injection":         {SQLSettings{Checks: ptrList("a;b")}, `"sql.checks" names must be letters and numbers`},
@@ -151,8 +151,8 @@ func TestBBCK4AbsentKeysGiveTodaysSetForEachProfile(t *testing.T) {
 	if got := (Config{}).SQLEffectiveExtras(); len(got) != 0 {
 		t.Fatalf("no sql block is Standard and adds nothing, got %v", got)
 	}
-	// The sizes the owner will see: Standard adds 0, Everything 23, Deep 25 (Everything plus qhash and deadlocks); BL-793 and BL-795 added six.
-	for profile, n := range map[string]int{SQLProfileStandard: 0, SQLProfileEverything: 23, SQLProfileDeep: 25} {
+	// The sizes the owner will see: Standard adds 0, Everything 39, Deep 41 (Everything plus qhash and deadlocks); BL-793 and BL-795 added seven, the incident samplers ten, the cluster and memory samplers five.
+	for profile, n := range map[string]int{SQLProfileStandard: 0, SQLProfileEverything: 39, SQLProfileDeep: 41} {
 		if got := len((Config{SQL: &SQLSettings{Profile: profile}}).SQLEffectiveExtras()); got != n {
 			t.Errorf("%s: %d extra checks, want %d", profile, got, n)
 		}

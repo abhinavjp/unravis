@@ -60,9 +60,8 @@ func TestSlowHostReadEndToEndThroughTheRecorder(t *testing.T) {
 		r.Tick(clk.t)
 	}
 
-	r.roundDeadline = time.Now().Add(100 * time.Millisecond)
+	startStuckHost(gc, clk.t)
 	r.Tick(clk.t) // +0: the host read remains in flight
-	r.roundDeadline = time.Time{}
 	for i := 1; i <= 10; i++ {
 		tick(5 * time.Minute) // +5 .. +50: the earlier read is still running (busy)
 	}

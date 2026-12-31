@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +22,8 @@ import (
 type uninstallState struct {
 	left []string
 	kept []string
+	// recordings is the folder of Blackbox recordings that stay, "" when there are none (BL-1596).
+	recordings string
 }
 
 func uninstallSteps(p *Plan) []Step {
@@ -175,34 +178,14 @@ func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 				} else {
 					// BL-1105: even when blackbox.json is missing or invalid, take back
 					// the SQL service's launch entries before the files are removed.
-					marker := filepath.Join(p.Layout.BlackboxDir, "sql-install.json")
-					if _, serr := os.Stat(marker); serr == nil {
-						if !blackbox.SQLInstallRecordReadable(p.Layout.BlackboxDir) {
-							if t != nil {
-								t.log("SQL install record could not be read: " + marker)
-							}
-							p.leftf("SQL service %s install record could not be read (continuing and revoking only the program launch entries)", blackbox.SQLServiceName)
-						}
-					} else if !errors.Is(serr, os.ErrNotExist) {
-						if t != nil {
-							t.log("could not stat SQL install record " + marker + ": " + serr.Error())
-						}
-						p.leftf("SQL service %s install record could not be read (continuing and revoking only the program launch entries)", blackbox.SQLServiceName)
-					}
-					if rerr := blackbox.RevokeSQLServiceAccountReads(env, p.Layout.BlackboxDir); rerr != nil {
-						if t != nil {
-							t.log("could not revoke SQL launch permissions: " + rerr.Error())
-						}
-						p.leftf("SQL service %s launch permissions could not all be taken back (this does not block uninstall)", blackbox.SQLServiceName)
-					}
-					// BL-1105: the install record belonged to the removed service; remove it best effort
-					// so removeIfEmpty(p.Layout.BlackboxDir) can remove the folder.
-					if rmErr := os.Remove(marker); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
-						if t != nil {
-							t.log("could not remove SQL install record " + marker + ": " + rmErr.Error())
-						}
-					}
+					p.takeBackSQLLaunch(t, env)
 				}
+			}
+		} else {
+			// BL-1105: the service was deleted outside this product (sc.exe), so nothing has taken its entries back yet. The
+			// install record that remove-sql would have deleted is the sign of that.
+			if _, serr := os.Stat(filepath.Join(p.Layout.BlackboxDir, "sql-install.json")); !errors.Is(serr, os.ErrNotExist) {
+				p.takeBackSQLLaunch(t, env)
 			}
 		}
 	}
@@ -215,11 +198,13 @@ func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 				p.leftf("File %s (could not be removed)", f)
 			}
 		}
+		blackbox.RemoveProgramCopies(p.Layout.BlackboxDir)
 		removeIfEmpty(p.Layout.BlackboxDir)
 	}
 	if haveCfg && !del {
 		if _, err := os.Stat(cfg.Folder); err == nil {
 			p.un().kept = append(p.un().kept, "Blackbox recordings in "+cfg.Folder)
+			p.un().recordings = cfg.Folder
 		}
 	}
 	// The firewall rule belongs to the Blackbox.
@@ -235,6 +220,35 @@ func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 		}
 	}
 	return nil
+}
+
+// takeBackSQLLaunch removes the launch entries install-sql added for the SQL service account (BL-1105). Without a readable install
+// record only the program entries are known. A failure is listed as left behind and never stops the uninstall.
+func (p *Plan) takeBackSQLLaunch(t *Txn, env blackbox.Env) {
+	marker := filepath.Join(p.Layout.BlackboxDir, "sql-install.json")
+	if _, serr := os.Stat(marker); serr != nil && !errors.Is(serr, os.ErrNotExist) {
+		if t != nil {
+			t.log("could not stat SQL install record " + marker + ": " + serr.Error())
+		}
+		p.leftf("SQL service %s install record could not be read (continuing and revoking only the program launch entries)", blackbox.SQLServiceName)
+	} else if serr == nil && !blackbox.SQLInstallRecordReadable(p.Layout.BlackboxDir) {
+		if t != nil {
+			t.log("SQL install record could not be read: " + marker)
+		}
+		p.leftf("SQL service %s install record could not be read (continuing and revoking only the program launch entries)", blackbox.SQLServiceName)
+	}
+	if rerr := blackbox.RevokeSQLServiceAccountReads(env, p.Layout.BlackboxDir); rerr != nil {
+		if t != nil {
+			t.log("could not revoke SQL launch permissions: " + rerr.Error())
+		}
+		p.leftf("SQL service %s launch permissions could not all be taken back (this does not block uninstall)", blackbox.SQLServiceName)
+	}
+	// The install record belonged to the removed service; remove it best effort so the Blackbox folder can be removed.
+	if rmErr := os.Remove(marker); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+		if t != nil {
+			t.log("could not remove SQL install record " + marker + ": " + rmErr.Error())
+		}
+	}
 }
 
 // removeInUse removes a program file; a file that is already gone is fine. Windows reports a service as stopped before its process has
@@ -482,12 +496,16 @@ func (p *Plan) removeData(ctx context.Context, t *Txn) error {
 				p.un().kept = append(p.un().kept, "Cases and saved connections of everyone on this PC in "+root)
 			}
 		} else {
+			holdsRecordings := false
 			if statErr == nil {
-				if err := os.RemoveAll(root); err != nil {
+				var err error
+				if holdsRecordings, err = p.removeDataFolder(root, p.Layout.SharedCases); err != nil {
 					p.leftf("Folder %s (%v)", root, err)
 				}
 			}
-			if err := p.r.Sys.Reg.DeleteKey(HKLM, AnchorKey); err != nil {
+			if holdsRecordings {
+				// The shared folder stays for the recordings, so its record and its emptied cases folder stay too: a later install trusts it again.
+			} else if err := p.r.Sys.Reg.DeleteKey(HKLM, AnchorKey); err != nil {
 				p.leftf("Registry key HKLM\\%s (%v)", AnchorKey, err)
 			}
 		}
@@ -507,11 +525,62 @@ func (p *Plan) removeData(ctx context.Context, t *Txn) error {
 			p.un().kept = append(p.un().kept, "Your cases and saved connections in "+d)
 			continue
 		}
-		if err := os.RemoveAll(d); err != nil {
+		if _, err := p.removeDataFolder(d, ""); err != nil {
 			p.leftf("Folder %s (%v)", d, err)
 		}
 	}
 	return nil
+}
+
+// removeDataFolder deletes a data folder. Recordings that stay and lie inside it are left where they are, with the folders that lead to
+// them (BL-1596): deleting the cases is no yes to deleting the recordings. holds says that is so; emptied names a folder that is then
+// kept without its contents. Folders are compared as Windows sees them, not by the text of the path.
+func (p *Plan) removeDataFolder(root, emptied string) (holds bool, err error) {
+	keep := p.un().recordings
+	if keep == "" {
+		return false, os.RemoveAll(root)
+	}
+	var way []os.FileInfo // the recordings folder, then every folder above it
+	for cur := keep; ; cur = filepath.Dir(cur) {
+		fi, serr := os.Stat(cur)
+		if serr != nil {
+			return true, fmt.Errorf("kept: could not check whether the Blackbox recordings are in it: %w", serr)
+		}
+		way = append(way, fi)
+		if filepath.Dir(cur) == cur {
+			break
+		}
+	}
+	onWay := func(path string) int {
+		fi, serr := os.Lstat(path)
+		if serr != nil {
+			return -1
+		}
+		return slices.IndexFunc(way, func(w os.FileInfo) bool { return os.SameFile(w, fi) })
+	}
+	switch onWay(root) {
+	case -1:
+		return false, os.RemoveAll(root)
+	case 0:
+		return true, errors.New("kept: the Blackbox records straight into it")
+	}
+	var clear func(dir string) error
+	clear = func(dir string) error {
+		ents, rerr := os.ReadDir(dir)
+		errs := []error{rerr}
+		for _, e := range ents {
+			path := filepath.Join(dir, e.Name())
+			switch at := onWay(path); {
+			case at == 0:
+			case at > 0 || emptied != "" && samePath(path, emptied):
+				errs = append(errs, clear(path))
+			default:
+				errs = append(errs, os.RemoveAll(path))
+			}
+		}
+		return errors.Join(errs...)
+	}
+	return true, clear(root)
 }
 
 func removeIfEmpty(dir string) {

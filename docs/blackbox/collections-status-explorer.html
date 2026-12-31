@@ -100,29 +100,29 @@ dd{margin:0}
 <section class="summary-box" aria-labelledby="sum-h">
 <h2 id="sum-h" style="font-size:1.1rem;margin:0 0 8px">Summary</h2>
 <p><strong>What it is:</strong> The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.</p>
-<p><strong>How many:</strong> 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
-<p><strong>By status:</strong> DONE 69, IN PROGRESS 29, PENDING 11.</p>
+<p><strong>How many:</strong> 110 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
+<p><strong>By status:</strong> DONE 69, IN PROGRESS 37, PENDING 4.</p>
 <div class="tiles">
 <div class="tile done"><div class="big">69</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
-<div class="tile prog"><div class="big">29</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
-<div class="tile pend"><div class="big">11</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
+<div class="tile prog"><div class="big">37</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
+<div class="tile pend"><div class="big">4</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
 </div>
-<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 29, PENDING 11 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:26.61%"><span aria-hidden="true">◐</span> 29</span><span class="seg pend" style="width:10.09%"><span aria-hidden="true">○</span> 11</span></div>
+<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 37, PENDING 4 of 110"><span class="seg done" style="width:62.73%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:33.64%"><span aria-hidden="true">◐</span> 37</span><span class="seg pend" style="width:3.64%"><span aria-hidden="true">○</span> 4</span></div>
 </section>
 <section aria-labelledby="list-h">
 <h2 id="list-h" style="font-size:1.1rem;margin:0">Collections</h2>
 <div class="filters">
 <div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">
-<button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">109</span></button>
+<button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">110</span></button>
 <button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">69</span></button>
-<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">29</span></button>
-<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">11</span></button>
+<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">37</span></button>
+<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">4</span></button>
 </div>
-<label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
+<label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Salt">Salt</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
 <label for="q">Search <input id="q" type="search" placeholder="Name, id, BL number, words"></label>
 <button type="button" class="chip" id="expand" aria-pressed="false">Show all details</button>
 </div>
-<p id="showing" role="status" aria-live="polite">Showing 109 of 109</p>
+<p id="showing" role="status" aria-live="polite">Showing 110 of 110</p>
 <table id="tbl">
 <thead><tr><th scope="col">#</th><th scope="col">Collection (select to open details)</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Release</th></tr></thead>
 <tbody>
@@ -1054,20 +1054,20 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-795; internal/bbsql/extras_upkeep.go; run against SQL Server 2022 in a container, not on a Windows server</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="59 sql trace flags sql server would record which sql server trace flags are switched on. pending deferred: needs a new collector or agent (owner has not given the go); bl-795; needs a security review planned: bl-795 bl-795; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="SQL Server" data-hay="59 sql trace flags sql server records which trace flags are switched on for every session, once an hour (flag numbers only). in progress open pr. not checked on a live server. open pr bl-1381; internal/bbsql/extras_traceflags.go; run against sql server 2022 in a container, not on a windows server">
 <td class="num">59</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r58"><span class="chev" aria-hidden="true">▸</span> SQL trace flags</button></td>
 <td>SQL Server</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>planned: BL-795</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>Open PR</td>
 </tr>
-<tr class="detail" id="r58" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<tr class="detail" id="r58" data-for-status="IN PROGRESS" data-for-source="SQL Server" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record which SQL Server trace flags are switched on.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-795; needs a security review</dd>
-<dt>Release</dt><dd>planned: BL-795</dd>
-<dt>Evidence</dt><dd>BL-795; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>What it is</dt><dd>Records which trace flags are switched on for every session, once an hour (flag numbers only).</dd>
+<dt>Why pending</dt><dd>Open PR. Not checked on a live server.</dd>
+<dt>Release</dt><dd>Open PR</dd>
+<dt>Evidence</dt><dd>BL-1381; internal/bbsql/extras_traceflags.go; run against SQL Server 2022 in a container, not on a Windows server</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="60 redis settings (config get) redis records the memory limit, eviction policy and saving settings, once an hour. needs a redis account that may run config get. in progress merged. not checked on a live server. merged, #1472 bl-1381; internal/blackbox/redis_settings.go; run against redis 7 in a container">
@@ -1198,14 +1198,30 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-797; docs/blackbox/COVERAGE-MATRIX.md section 3</dd>
 </dl></td>
 </tr>
+<tr class="item" data-status="IN PROGRESS" data-source="Salt" data-hay="110 salt minion log counts `salt.log` salt counts salt minion log lines by severity and kind. no message text. in progress built in pr 1578, not merged and never read from a real minion log. planned: bl-1640 bl-1640; docs/backlog.md">
+<td class="num">110</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r67"><span class="chev" aria-hidden="true">▸</span> Salt minion log counts <code>salt.log</code></button></td>
+<td>Salt</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>planned: BL-1640</td>
+</tr>
+<tr class="detail" id="r67" data-for-status="IN PROGRESS" data-for-source="Salt" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Counts Salt minion log lines by severity and kind. No message text.</dd>
+<dt>Why pending</dt><dd>Built in PR 1578, not merged and never read from a real minion log.</dd>
+<dt>Release</dt><dd>planned: BL-1640</dd>
+<dt>Evidence</dt><dd>BL-1640; docs/BACKLOG.md</dd>
+</dl></td>
+</tr>
 <tr class="item" data-status="IN PROGRESS" data-source="MongoDB" data-hay="68 mongodb on another machine mongodb records a mongodb that runs on a different server, after you accept a security warning for its exact address. in progress built. not checked against a real remote mongodb (bl-1040). merged, #913 bl-1040; internal/bbmongo/remote_bl1040_test.go; checked against mongodb 7 with tls in a container">
 <td class="num">68</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r67"><span class="chev" aria-hidden="true">▸</span> MongoDB on another machine</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r68"><span class="chev" aria-hidden="true">▸</span> MongoDB on another machine</button></td>
 <td>MongoDB</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>merged, #913</td>
 </tr>
-<tr class="detail" id="r67" data-for-status="IN PROGRESS" data-for-source="MongoDB" hidden>
+<tr class="detail" id="r68" data-for-status="IN PROGRESS" data-for-source="MongoDB" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records a MongoDB that runs on a different server, after you accept a security warning for its exact address.</dd>
@@ -1216,12 +1232,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="IIS" data-hay="69 iis bindings and app pool settings iis records a count and a fingerprint of the iis site bindings and of the app pool settings, once an hour. no names, addresses or accounts. in progress built, not merged and never run on windows. planned: bl-798 bl-798; docs/blackbox/coverage-matrix.md">
 <td class="num">69</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r68"><span class="chev" aria-hidden="true">▸</span> IIS bindings and app pool settings</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r69"><span class="chev" aria-hidden="true">▸</span> IIS bindings and app pool settings</button></td>
 <td>IIS</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-798</td>
 </tr>
-<tr class="detail" id="r68" data-for-status="IN PROGRESS" data-for-source="IIS" hidden>
+<tr class="detail" id="r69" data-for-status="IN PROGRESS" data-for-source="IIS" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records a count and a fingerprint of the IIS site bindings and of the app pool settings, once an hour. No names, addresses or accounts.</dd>
@@ -1232,12 +1248,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="IIS" data-hay="70 httperr log counts `web.httperr` iis would count lines in the windows httperr log. today only the path and size are recorded. in progress built in pr 1401, not merged and never read from a real http.sys log. planned: bl-798 bl-798; docs/blackbox/coverage-matrix.md">
 <td class="num">70</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r69"><span class="chev" aria-hidden="true">▸</span> HTTPERR log counts <code>web.httperr</code></button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r70"><span class="chev" aria-hidden="true">▸</span> HTTPERR log counts <code>web.httperr</code></button></td>
 <td>IIS</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-798</td>
 </tr>
-<tr class="detail" id="r69" data-for-status="IN PROGRESS" data-for-source="IIS" hidden>
+<tr class="detail" id="r70" data-for-status="IN PROGRESS" data-for-source="IIS" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Would count lines in the Windows HTTPERR log. Today only the path and size are recorded.</dd>
@@ -1248,12 +1264,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="IIS" data-hay="71 iis per-site web service counters `web.iissites` iis records connections, requests, data, not-found errors and running time for each iis site. in progress built on linux with fake counters, never read from a real iis. group:iissites; bl-798 bl-798; docs/blackbox/coverage-matrix.md">
 <td class="num">71</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r70"><span class="chev" aria-hidden="true">▸</span> IIS per-site web service counters <code>web.iissites</code></button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r71"><span class="chev" aria-hidden="true">▸</span> IIS per-site web service counters <code>web.iissites</code></button></td>
 <td>IIS</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>group:iisSites; BL-798</td>
 </tr>
-<tr class="detail" id="r70" data-for-status="IN PROGRESS" data-for-source="IIS" hidden>
+<tr class="detail" id="r71" data-for-status="IN PROGRESS" data-for-source="IIS" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records connections, requests, data, not-found errors and running time for each IIS site.</dd>
@@ -1262,30 +1278,30 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-798; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="IIS" data-hay="72 api timing per route iis would record the time and status of each api route. iis log counts give this per site only. pending deferred: needs a new collector or agent (owner has not given the go); bl-800 planned: bl-800 bl-800; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="IIS" data-hay="72 api timing per route `web.iisroutes` iis splits the iis request counts and times by route: a method and a path pattern, never an address. off until switched on. in progress built and tested on synthetic logs, never read from a real iis. catalogue:web.iisroutes; bl-800 bl-800; docs/blackbox/iis-request-log-footprint.md">
 <td class="num">72</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r71"><span class="chev" aria-hidden="true">▸</span> API timing per route</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r72"><span class="chev" aria-hidden="true">▸</span> API timing per route <code>web.iisroutes</code></button></td>
 <td>IIS</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>planned: BL-800</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>catalogue:web.iisroutes; BL-800</td>
 </tr>
-<tr class="detail" id="r71" data-for-status="PENDING" data-for-source="IIS" hidden>
+<tr class="detail" id="r72" data-for-status="IN PROGRESS" data-for-source="IIS" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record the time and status of each API route. IIS log counts give this per site only.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-800</dd>
-<dt>Release</dt><dd>planned: BL-800</dd>
-<dt>Evidence</dt><dd>BL-800; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>What it is</dt><dd>Splits the IIS request counts and times by route: a method and a path pattern, never an address. Off until switched on.</dd>
+<dt>Why pending</dt><dd>Built and tested on synthetic logs, never read from a real IIS.</dd>
+<dt>Release</dt><dd>catalogue:web.iisroutes; BL-800</dd>
+<dt>Evidence</dt><dd>BL-800; docs/blackbox/IIS-REQUEST-LOG-FOOTPRINT.md</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Processes" data-hay="73 .net core and asp.net core counters `proc.netcore` processes records runtime, asp.net core and kestrel counters of watched .net 5 and later programs, with no restart. off until switched on. in progress read from a real .net 8 program on linux, never on a windows server. group:netcore; bl-799 bl-799; docs/blackbox/coverage-matrix.md">
 <td class="num">73</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r72"><span class="chev" aria-hidden="true">▸</span> .NET Core and ASP.NET Core counters <code>proc.netcore</code></button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r73"><span class="chev" aria-hidden="true">▸</span> .NET Core and ASP.NET Core counters <code>proc.netcore</code></button></td>
 <td>Processes</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>group:netCore; BL-799</td>
 </tr>
-<tr class="detail" id="r72" data-for-status="IN PROGRESS" data-for-source="Processes" hidden>
+<tr class="detail" id="r73" data-for-status="IN PROGRESS" data-for-source="Processes" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records runtime, ASP.NET Core and Kestrel counters of watched .NET 5 and later programs, with no restart. Off until switched on.</dd>
@@ -1296,12 +1312,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Machine" data-hay="74 core reading: processor, memory and drive space machine records processor busy percent, free and committed memory, and disk delay and queue. it also records free space of the recordings drive. it runs every 15 seconds. done  rc.1 (package first tag) docs/blackbox/whole-stack.md section 2 (base group); series seen 13 dec in docs/blackbox/live-check-2026-12-13.md">
 <td class="num">74</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r73"><span class="chev" aria-hidden="true">▸</span> Core reading: processor, memory and drive space</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r74"><span class="chev" aria-hidden="true">▸</span> Core reading: processor, memory and drive space</button></td>
 <td>Machine</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.1 (package first tag)</td>
 </tr>
-<tr class="detail" id="r73" data-for-status="DONE" data-for-source="Machine" hidden>
+<tr class="detail" id="r74" data-for-status="DONE" data-for-source="Machine" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records processor busy percent, free and committed memory, and disk delay and queue. It also records free space of the recordings drive. It runs every 15 seconds.</dd>
@@ -1312,12 +1328,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Disk" data-hay="75 free space of every drive disk adds the free percent and free bytes of each fixed drive, by drive letter. checked once a minute. done  rc.76 bl-802; docs/blackbox/bl-802-footprint.md; git: first tag containing a commit that names bl-802">
 <td class="num">75</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r74"><span class="chev" aria-hidden="true">▸</span> Free space of every drive</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r75"><span class="chev" aria-hidden="true">▸</span> Free space of every drive</button></td>
 <td>Disk</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.76</td>
 </tr>
-<tr class="detail" id="r74" data-for-status="DONE" data-for-source="Disk" hidden>
+<tr class="detail" id="r75" data-for-status="DONE" data-for-source="Disk" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Adds the free percent and free bytes of each fixed drive, by drive letter. Checked once a minute.</dd>
@@ -1328,12 +1344,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Processes" data-hay="76 busiest programs (top 20) processes records the busiest programs by processor and memory, with handle and thread counts, at each reading. done  rc.90 or earlier docs/blackbox/whole-stack.md section 2 (procs group); coverage type processes seen 13 dec in live-check-2026-12-13.md">
 <td class="num">76</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r75"><span class="chev" aria-hidden="true">▸</span> Busiest programs (top 20)</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r76"><span class="chev" aria-hidden="true">▸</span> Busiest programs (top 20)</button></td>
 <td>Processes</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.90 or earlier</td>
 </tr>
-<tr class="detail" id="r75" data-for-status="DONE" data-for-source="Processes" hidden>
+<tr class="detail" id="r76" data-for-status="DONE" data-for-source="Processes" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the busiest programs by processor and memory, with handle and thread counts, at each reading.</dd>
@@ -1344,12 +1360,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Machine" data-hay="77 processor speed percent machine records the real processor speed as a percent of normal. under 100 means slowed by power saving or heat. done  rc.87 bl-1017; docs/blackbox/bl-1017-footprint.md; git: first tag containing a commit that names bl-1017">
 <td class="num">77</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r76"><span class="chev" aria-hidden="true">▸</span> Processor speed percent</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r77"><span class="chev" aria-hidden="true">▸</span> Processor speed percent</button></td>
 <td>Machine</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.87</td>
 </tr>
-<tr class="detail" id="r76" data-for-status="DONE" data-for-source="Machine" hidden>
+<tr class="detail" id="r77" data-for-status="DONE" data-for-source="Machine" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the real processor speed as a percent of normal. Under 100 means slowed by power saving or heat.</dd>
@@ -1360,12 +1376,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Disk" data-hay="78 read and write time of all disks together disk records the disk read and write time summed over all disks, in milliseconds. done  rc.87 bl-1019; docs/blackbox/bl-1019-footprint.md; git: first tag containing a commit that names bl-1019">
 <td class="num">78</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r77"><span class="chev" aria-hidden="true">▸</span> Read and write time of all disks together</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r78"><span class="chev" aria-hidden="true">▸</span> Read and write time of all disks together</button></td>
 <td>Disk</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.87</td>
 </tr>
-<tr class="detail" id="r77" data-for-status="DONE" data-for-source="Disk" hidden>
+<tr class="detail" id="r78" data-for-status="DONE" data-for-source="Disk" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the disk read and write time summed over all disks, in milliseconds.</dd>
@@ -1376,12 +1392,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Network" data-hay="79 network connections per program network records the five programs that own the most network connections. program names and counts only. done  rc.76 bl-817; docs/blackbox/bl-817-footprint.md; git: first tag containing a commit that names bl-817">
 <td class="num">79</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r78"><span class="chev" aria-hidden="true">▸</span> Network connections per program</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r79"><span class="chev" aria-hidden="true">▸</span> Network connections per program</button></td>
 <td>Network</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.76</td>
 </tr>
-<tr class="detail" id="r78" data-for-status="DONE" data-for-source="Network" hidden>
+<tr class="detail" id="r79" data-for-status="DONE" data-for-source="Network" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the five programs that own the most network connections. Program names and counts only.</dd>
@@ -1392,12 +1408,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Machine" data-hay="80 last boot time machine records when the server last started once an hour. a reboot or crash then shows on the timeline. done  rc.76 merged pr 570; git: first tag containing a commit that names pr 570 (bl-820); docs/blackbox/bl-820-821-footprint.md; not read on a real windows server">
 <td class="num">80</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r79"><span class="chev" aria-hidden="true">▸</span> Last boot time</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r80"><span class="chev" aria-hidden="true">▸</span> Last boot time</button></td>
 <td>Machine</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.76</td>
 </tr>
-<tr class="detail" id="r79" data-for-status="DONE" data-for-source="Machine" hidden>
+<tr class="detail" id="r80" data-for-status="DONE" data-for-source="Machine" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records when the server last started once an hour. A reboot or crash then shows on the timeline.</dd>
@@ -1408,12 +1424,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Network" data-hay="81 network link speed network records the speed of each network link, once an hour, up to eight links. names and megabits only. done  rc.76 merged pr 570; git: first tag containing a commit that names pr 570 (bl-821); docs/blackbox/bl-820-821-footprint.md; not read on a real server">
 <td class="num">81</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r80"><span class="chev" aria-hidden="true">▸</span> Network link speed</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r81"><span class="chev" aria-hidden="true">▸</span> Network link speed</button></td>
 <td>Network</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.76</td>
 </tr>
-<tr class="detail" id="r80" data-for-status="DONE" data-for-source="Network" hidden>
+<tr class="detail" id="r81" data-for-status="DONE" data-for-source="Network" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the speed of each network link, once an hour, up to eight links. Names and megabits only.</dd>
@@ -1424,12 +1440,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Time and clock" data-hay="82 server time zone time and clock records the time zone of the server once an hour. a reader can then show local time next to utc. done  rc.64 or earlier (group tag only) docs/blackbox/coverage-matrix.md section 6 (facts row); unverified: the time zone field has no tag of its own">
 <td class="num">82</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r81"><span class="chev" aria-hidden="true">▸</span> Server time zone</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r82"><span class="chev" aria-hidden="true">▸</span> Server time zone</button></td>
 <td>Time and clock</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.64 or earlier (group tag only)</td>
 </tr>
-<tr class="detail" id="r81" data-for-status="DONE" data-for-source="Time and clock" hidden>
+<tr class="detail" id="r82" data-for-status="DONE" data-for-source="Time and clock" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the time zone of the server once an hour. A reader can then show local time next to UTC.</dd>
@@ -1440,12 +1456,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Time and clock" data-hay="83 clock sync offset (w32tm) time and clock would record how far the server clock is from its time source. a wrong clock would then show as a banner. in progress the offset, frequency adjustment and round trip are recorded from windows time counters (bl-1152, merged #1036), with no w32tm process. still open: the wall-clock banner and re-opening the counters after a late start (bl-801); not verified on a live server offset counters: #1036 (rc.91, not released); banner planned: bl-801 bl-1152; bl-801; internal/blackbox counters (mempressure.timesync); docs/blackbox/coverage-matrix.md">
 <td class="num">83</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r82"><span class="chev" aria-hidden="true">▸</span> Clock sync offset (w32tm)</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r83"><span class="chev" aria-hidden="true">▸</span> Clock sync offset (w32tm)</button></td>
 <td>Time and clock</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>offset counters: #1036 (rc.91, not released); banner planned: BL-801</td>
 </tr>
-<tr class="detail" id="r82" data-for-status="IN PROGRESS" data-for-source="Time and clock" hidden>
+<tr class="detail" id="r83" data-for-status="IN PROGRESS" data-for-source="Time and clock" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Would record how far the server clock is from its time source. A wrong clock would then show as a banner.</dd>
@@ -1456,12 +1472,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Machine" data-hay="84 scheduled tasks machine records the number of scheduled tasks and a fingerprint of their definitions, once an hour. no task names. in progress built, not merged and never run on windows. planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
 <td class="num">84</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r83"><span class="chev" aria-hidden="true">▸</span> Scheduled tasks</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r84"><span class="chev" aria-hidden="true">▸</span> Scheduled tasks</button></td>
 <td>Machine</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-801</td>
 </tr>
-<tr class="detail" id="r83" data-for-status="IN PROGRESS" data-for-source="Machine" hidden>
+<tr class="detail" id="r84" data-for-status="IN PROGRESS" data-for-source="Machine" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the number of scheduled tasks and a fingerprint of their definitions, once an hour. No task names.</dd>
@@ -1472,12 +1488,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Machine" data-hay="85 installed hotfixes machine records the installed windows updates that have a kb number, once an hour, and shows added or removed ones. in progress built, not merged and never run on windows. planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
 <td class="num">85</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r84"><span class="chev" aria-hidden="true">▸</span> Installed hotfixes</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r85"><span class="chev" aria-hidden="true">▸</span> Installed hotfixes</button></td>
 <td>Machine</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-801</td>
 </tr>
-<tr class="detail" id="r84" data-for-status="IN PROGRESS" data-for-source="Machine" hidden>
+<tr class="detail" id="r85" data-for-status="IN PROGRESS" data-for-source="Machine" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the installed Windows updates that have a KB number, once an hour, and shows added or removed ones.</dd>
@@ -1488,12 +1504,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Network" data-hay="86 firewall rule fingerprint network records the number of firewall rules and a fingerprint of them, once an hour. no rule text. in progress built, not merged and never run on windows. planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
 <td class="num">86</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r85"><span class="chev" aria-hidden="true">▸</span> Firewall rule fingerprint</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r86"><span class="chev" aria-hidden="true">▸</span> Firewall rule fingerprint</button></td>
 <td>Network</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-801</td>
 </tr>
-<tr class="detail" id="r85" data-for-status="IN PROGRESS" data-for-source="Network" hidden>
+<tr class="detail" id="r86" data-for-status="IN PROGRESS" data-for-source="Network" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the number of firewall rules and a fingerprint of them, once an hour. No rule text.</dd>
@@ -1504,12 +1520,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Network" data-hay="87 dns settings and answers network records the number of configured name servers and a fingerprint of them, once an hour. no addresses; no lookups are run. in progress built, not merged and never run on windows. planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
 <td class="num">87</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r86"><span class="chev" aria-hidden="true">▸</span> DNS settings and answers</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r87"><span class="chev" aria-hidden="true">▸</span> DNS settings and answers</button></td>
 <td>Network</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-801</td>
 </tr>
-<tr class="detail" id="r86" data-for-status="IN PROGRESS" data-for-source="Network" hidden>
+<tr class="detail" id="r87" data-for-status="IN PROGRESS" data-for-source="Network" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the number of configured name servers and a fingerprint of them, once an hour. No addresses; no lookups are run.</dd>
@@ -1520,12 +1536,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Services" data-hay="88 service state each reading `host.services` services would record running, stopped or paused for chosen services each reading, with the time of each change. in progress built in pr 1401, not merged and never run on windows. planned: bl-1008 bl-1008; bl-aud-051">
 <td class="num">88</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r87"><span class="chev" aria-hidden="true">▸</span> Service state each reading <code>host.services</code></button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r88"><span class="chev" aria-hidden="true">▸</span> Service state each reading <code>host.services</code></button></td>
 <td>Services</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-1008</td>
 </tr>
-<tr class="detail" id="r87" data-for-status="IN PROGRESS" data-for-source="Services" hidden>
+<tr class="detail" id="r88" data-for-status="IN PROGRESS" data-for-source="Services" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Would record running, stopped or paused for chosen services each reading, with the time of each change.</dd>
@@ -1536,12 +1552,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Services" data-hay="89 service crash count and change time services would record how often a service crashed and when its state changed, from windows service events. in progress service crash events (scm 7000, 7009, 7011, 7023, 7024, 7031, 7034) are counted by id, with no service name (bl-1140, merged #1036). still open: the service name and the state change time need the allowlist design (bl-1008b, owner decision) crash counts: #1036 (rc.91, not released); names planned: bl-1008b bl-1140; bl-1008b; internal/blackbox/events_providers.go; docs/blackbox/coverage-matrix.md">
 <td class="num">89</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r88"><span class="chev" aria-hidden="true">▸</span> Service crash count and change time</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r89"><span class="chev" aria-hidden="true">▸</span> Service crash count and change time</button></td>
 <td>Services</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>crash counts: #1036 (rc.91, not released); names planned: BL-1008b</td>
 </tr>
-<tr class="detail" id="r88" data-for-status="IN PROGRESS" data-for-source="Services" hidden>
+<tr class="detail" id="r89" data-for-status="IN PROGRESS" data-for-source="Services" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Would record how often a service crashed and when its state changed, from Windows service events.</dd>
@@ -1550,94 +1566,94 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-1140; BL-1008b; internal/blackbox/events_providers.go; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Network" data-hay="90 dynamic port range and time_wait share network would record the windows port range and how many connections wait to close. pending decided 1 dec 2026 not to build: every way to read it starts a process (bl-818) not planned bl-818; docs/blackbox/decisions-2026-12-01.md">
+<tr class="item" data-status="IN PROGRESS" data-source="Network" data-hay="90 dynamic port range and time_wait share `host.tcpports` network records the ipv4 dynamic port range once an hour and how many closed connections still wait on a port inside it. ipv6 gives the waiting count only. off until switched on. in progress built 26 dec 2026, not merged and never run on a real server. catalogue:host.tcpports; bl-818 bl-818; docs/blackbox/bl-818-footprint.md">
 <td class="num">90</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r89"><span class="chev" aria-hidden="true">▸</span> Dynamic port range and TIME_WAIT share</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r90"><span class="chev" aria-hidden="true">▸</span> Dynamic port range and TIME_WAIT share <code>host.tcpports</code></button></td>
 <td>Network</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>not planned</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>catalogue:host.tcpports; BL-818</td>
 </tr>
-<tr class="detail" id="r89" data-for-status="PENDING" data-for-source="Network" hidden>
+<tr class="detail" id="r90" data-for-status="IN PROGRESS" data-for-source="Network" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record the Windows port range and how many connections wait to close.</dd>
-<dt>Why pending</dt><dd>decided 1 Dec 2026 not to build: every way to read it starts a process (BL-818)</dd>
-<dt>Release</dt><dd>not planned</dd>
-<dt>Evidence</dt><dd>BL-818; docs/blackbox/DECISIONS-2026-12-01.md</dd>
+<dt>What it is</dt><dd>Records the IPv4 dynamic port range once an hour and how many closed connections still wait on a port inside it. IPv6 gives the waiting count only. Off until switched on.</dd>
+<dt>Why pending</dt><dd>Built 26 Dec 2026, not merged and never run on a real server.</dd>
+<dt>Release</dt><dd>catalogue:host.tcpports; BL-818</dd>
+<dt>Evidence</dt><dd>BL-818; docs/blackbox/BL-818-footprint.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Machine" data-hay="91 virtual machine cpu steal machine would record processor time that the virtual machine host took away. the field exists but nothing is written to it. pending decided 1 dec: read nothing until a real vmware guest gives its unit (bl-803). planned: bl-803 bl-803; docs/blackbox/decisions-2026-12-01.md">
+<tr class="item" data-status="PENDING" data-source="Machine" data-hay="91 virtual machine cpu steal machine would record processor time that the virtual machine host took away. the field exists but nothing is written to it. pending checked again 26 dec: the sdk documents milliseconds, but no document gives the unit or type of the windows counter and published readings contradict it (bl-803). planned: bl-803 bl-803; docs/blackbox/decisions-2026-12-01.md">
 <td class="num">91</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r90"><span class="chev" aria-hidden="true">▸</span> Virtual machine CPU steal</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r91"><span class="chev" aria-hidden="true">▸</span> Virtual machine CPU steal</button></td>
 <td>Machine</td>
 <td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
 <td>planned: BL-803</td>
 </tr>
-<tr class="detail" id="r90" data-for-status="PENDING" data-for-source="Machine" hidden>
+<tr class="detail" id="r91" data-for-status="PENDING" data-for-source="Machine" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Would record processor time that the virtual machine host took away. The field exists but nothing is written to it.</dd>
-<dt>Why pending</dt><dd>Decided 1 Dec: read nothing until a real VMware guest gives its unit (BL-803).</dd>
+<dt>Why pending</dt><dd>Checked again 26 Dec: the SDK documents milliseconds, but no document gives the unit or type of the Windows counter and published readings contradict it (BL-803).</dd>
 <dt>Release</dt><dd>planned: BL-803</dd>
 <dt>Evidence</dt><dd>BL-803; docs/blackbox/DECISIONS-2026-12-01.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Machine" data-hay="92 windows defender performance machine would record defender scan cost, on demand only and never during normal sampling. pending deferred: needs a new collector or agent (owner has not given the go); bl-823 planned: bl-823 bl-823; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="Machine" data-hay="92 windows defender performance machine records what microsoft defender scans cost per program, file extension and scan type, for 5 to 300 seconds when an administrator starts it. never during normal sampling. in progress built 26 dec 2026 as an on-demand capture (`unravis-blackbox capture defender`), not a recorder collection. not live-verified: never run on a real windows server (bl-823). planned: bl-823 internal/blackbox/capture/defender.go; docs/blackbox/bl-823-824-footprint.md; docs/blackbox/coverage-matrix.md; bl-823">
 <td class="num">92</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r91"><span class="chev" aria-hidden="true">▸</span> Windows Defender performance</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r92"><span class="chev" aria-hidden="true">▸</span> Windows Defender performance</button></td>
 <td>Machine</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-823</td>
 </tr>
-<tr class="detail" id="r91" data-for-status="PENDING" data-for-source="Machine" hidden>
+<tr class="detail" id="r92" data-for-status="IN PROGRESS" data-for-source="Machine" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record Defender scan cost, on demand only and never during normal sampling.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-823</dd>
+<dt>What it is</dt><dd>Records what Microsoft Defender scans cost per program, file extension and scan type, for 5 to 300 seconds when an administrator starts it. Never during normal sampling.</dd>
+<dt>Why pending</dt><dd>Built 26 Dec 2026 as an on-demand capture (<code>unravis-blackbox capture defender</code>), not a recorder collection. Not live-verified: never run on a real Windows server (BL-823).</dd>
 <dt>Release</dt><dd>planned: BL-823</dd>
-<dt>Evidence</dt><dd>BL-823; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>Evidence</dt><dd>internal/blackbox/capture/defender.go; docs/blackbox/BL-823-824-footprint.md; docs/blackbox/COVERAGE-MATRIX.md; BL-823</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Network" data-hay="93 network bytes per program (etw) network would record network bytes for each program using windows event tracing. this is costly. pending deferred: needs a new collector or agent (owner has not given the go); marked not recommended (bl-824). build only if bl-817 proves insufficient. not planned bl-824">
+<tr class="item" data-status="IN PROGRESS" data-source="Network" data-hay="93 network bytes per program (etw) network records the bytes each program sends and receives, using windows event tracing, for 5 to 300 seconds when an administrator starts it. too costly to run all the time. in progress built 26 dec 2026 as an on-demand capture (`unravis-blackbox capture network`), not a recorder collection. not live-verified: never run on a real windows server (bl-824). planned: bl-824 internal/blackbox/capture/etw_windows.go; docs/blackbox/bl-823-824-footprint.md; bl-824">
 <td class="num">93</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r92"><span class="chev" aria-hidden="true">▸</span> Network bytes per program (ETW)</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r93"><span class="chev" aria-hidden="true">▸</span> Network bytes per program (ETW)</button></td>
 <td>Network</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>not planned</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>planned: BL-824</td>
 </tr>
-<tr class="detail" id="r92" data-for-status="PENDING" data-for-source="Network" hidden>
+<tr class="detail" id="r93" data-for-status="IN PROGRESS" data-for-source="Network" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record network bytes for each program using Windows event tracing. This is costly.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); marked not recommended (BL-824). Build only if BL-817 proves insufficient.</dd>
-<dt>Release</dt><dd>not planned</dd>
-<dt>Evidence</dt><dd>BL-824</dd>
+<dt>What it is</dt><dd>Records the bytes each program sends and receives, using Windows event tracing, for 5 to 300 seconds when an administrator starts it. Too costly to run all the time.</dd>
+<dt>Why pending</dt><dd>Built 26 Dec 2026 as an on-demand capture (<code>unravis-blackbox capture network</code>), not a recorder collection. Not live-verified: never run on a real Windows server (BL-824).</dd>
+<dt>Release</dt><dd>planned: BL-824</dd>
+<dt>Evidence</dt><dd>internal/blackbox/capture/etw_windows.go; docs/blackbox/BL-823-824-footprint.md; BL-824</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Recorder" data-hay="94 per-minute summaries recorder would store minimum, average and maximum per minute beside the hourly files. long chart windows would read these. pending needs real timings from bg-srv-uk-01 first, then fixed sizes (bl-1009). planned: bl-1009 bl-1009">
+<tr class="item" data-status="PENDING" data-source="Recorder" data-hay="94 per-minute summaries recorder stores the lowest, average and highest of every figure per minute beside the hourly files, and the busiest programs of each hour. long windows read these when asked with resolution auto. pending backend built 26 dec 2026 with the owner's answers of 23 dec: on by default (off with `summaries.minute` false), summaries removed before recordings when the folder is full, `resolution` raw, auto or 1 to 60 minutes on the series door, a busiest-processes list per hour. sizes from container numbers (`bl-1009-footprint.md`, 4 to 10% of raw at 5 s and 12 to 25% at 15 s, none kept over a quarter or at 30 s and slower; the space decision d-1b is open). not run on a real server; the charts read them for long windows since pr 1548 (bl-1009). planned: bl-1009 bl-1009">
 <td class="num">94</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r93"><span class="chev" aria-hidden="true">▸</span> Per-minute summaries</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r94"><span class="chev" aria-hidden="true">▸</span> Per-minute summaries</button></td>
 <td>Recorder</td>
 <td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
 <td>planned: BL-1009</td>
 </tr>
-<tr class="detail" id="r93" data-for-status="PENDING" data-for-source="Recorder" hidden>
+<tr class="detail" id="r94" data-for-status="PENDING" data-for-source="Recorder" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would store minimum, average and maximum per minute beside the hourly files. Long chart windows would read these.</dd>
-<dt>Why pending</dt><dd>Needs real timings from BG-SRV-UK-01 first, then fixed sizes (BL-1009).</dd>
+<dt>What it is</dt><dd>Stores the lowest, average and highest of every figure per minute beside the hourly files, and the busiest programs of each hour. Long windows read these when asked with resolution auto.</dd>
+<dt>Why pending</dt><dd>Backend built 26 Dec 2026 with the owner's answers of 23 Dec: on by default (off with <code>summaries.minute</code> false), summaries removed before recordings when the folder is full, <code>resolution</code> raw, auto or 1 to 60 minutes on the series door, a busiest-processes list per hour. Sizes from container numbers (<code>BL-1009-footprint.md</code>, 4 to 10% of raw at 5 s and 12 to 25% at 15 s, none kept over a quarter or at 30 s and slower; the space decision D-1b is open). Not run on a real server; the charts read them for long windows since PR 1548 (BL-1009).</dd>
 <dt>Release</dt><dd>planned: BL-1009</dd>
 <dt>Evidence</dt><dd>BL-1009</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="DONE" data-source="Recorder" data-hay="95 readings, files and gaps recorder counts the readings taken, the files written and the gaps where no reading arrived. done  rc.90 or earlier unravis blackbox status --json on 13 dec: 17674 samples, 77 files, 6 gaps (live-check-2026-12-13.md, bl-961)">
 <td class="num">95</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r94"><span class="chev" aria-hidden="true">▸</span> Readings, files and gaps</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r95"><span class="chev" aria-hidden="true">▸</span> Readings, files and gaps</button></td>
 <td>Recorder</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.90 or earlier</td>
 </tr>
-<tr class="detail" id="r94" data-for-status="DONE" data-for-source="Recorder" hidden>
+<tr class="detail" id="r95" data-for-status="DONE" data-for-source="Recorder" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Counts the readings taken, the files written and the gaps where no reading arrived.</dd>
@@ -1648,12 +1664,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Recorder" data-hay="96 recorder own processor and memory use recorder records how much processor and memory the recorder itself uses. it slows its own reading when it costs too much. done  rc.90 or earlier coverage-matrix.md section 6 (self-cost); own-cpu markers seen 13 dec in live-check-2026-12-13.md; bl-122, bl-813">
 <td class="num">96</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r95"><span class="chev" aria-hidden="true">▸</span> Recorder own processor and memory use</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r96"><span class="chev" aria-hidden="true">▸</span> Recorder own processor and memory use</button></td>
 <td>Recorder</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.90 or earlier</td>
 </tr>
-<tr class="detail" id="r95" data-for-status="DONE" data-for-source="Recorder" hidden>
+<tr class="detail" id="r96" data-for-status="DONE" data-for-source="Recorder" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records how much processor and memory the recorder itself uses. It slows its own reading when it costs too much.</dd>
@@ -1664,12 +1680,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Recorder" data-hay="97 held-back notes recorder writes a note when the recorder holds back a group to protect the server, with the plain reason. done  rc.90 or earlier throttled markers seen 13 dec in live-check-2026-12-13.md; bl-813, bl-826 (wording)">
 <td class="num">97</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r96"><span class="chev" aria-hidden="true">▸</span> Held-back notes</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r97"><span class="chev" aria-hidden="true">▸</span> Held-back notes</button></td>
 <td>Recorder</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.90 or earlier</td>
 </tr>
-<tr class="detail" id="r96" data-for-status="DONE" data-for-source="Recorder" hidden>
+<tr class="detail" id="r97" data-for-status="DONE" data-for-source="Recorder" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Writes a note when the recorder holds back a group to protect the server, with the plain reason.</dd>
@@ -1680,12 +1696,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Recorder" data-hay="98 slower-by-design notes recorder writes a note when a group is read less often on purpose, such as once an hour. done  rc.77 or earlier bl-842: scheduled markers in the bg-srv-uk-01 manifest on 2 dec (live-check-2026-12-06.md says rc.77); docs/blackbox/scheduled-cadence.md">
 <td class="num">98</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r97"><span class="chev" aria-hidden="true">▸</span> Slower-by-design notes</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r98"><span class="chev" aria-hidden="true">▸</span> Slower-by-design notes</button></td>
 <td>Recorder</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.77 or earlier</td>
 </tr>
-<tr class="detail" id="r97" data-for-status="DONE" data-for-source="Recorder" hidden>
+<tr class="detail" id="r98" data-for-status="DONE" data-for-source="Recorder" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Writes a note when a group is read less often on purpose, such as once an hour.</dd>
@@ -1696,12 +1712,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Recorder" data-hay="99 recorder stop time and reason recorder records when and why the recorder stopped cleanly. a stopped recorder then explains itself. in progress group blackbox-reliability is only partly merged. proved on a hosted windows vm (run 49132055455), not on the owner pc (bl-1116). planned: bl-1116 bl-1116; cmd/unravis-blackbox/statuscmd_test.go">
 <td class="num">99</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r98"><span class="chev" aria-hidden="true">▸</span> Recorder stop time and reason</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r99"><span class="chev" aria-hidden="true">▸</span> Recorder stop time and reason</button></td>
 <td>Recorder</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-1116</td>
 </tr>
-<tr class="detail" id="r98" data-for-status="IN PROGRESS" data-for-source="Recorder" hidden>
+<tr class="detail" id="r99" data-for-status="IN PROGRESS" data-for-source="Recorder" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records when and why the recorder stopped cleanly. A stopped recorder then explains itself.</dd>
@@ -1712,12 +1728,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Recorder" data-hay="100 recorder self-repair notes recorder writes a visible note when the recorder uses its last good settings. it also notes folder repairs and sql reader re-arms. in progress part merged (pr 932, folder repair). settings fallback and sql re-arm are still open (bl-1104). planned: bl-1104 bl-1104; pr 932; docs/blackbox/failure-modes.md (fm-040)">
 <td class="num">100</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r99"><span class="chev" aria-hidden="true">▸</span> Recorder self-repair notes</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r100"><span class="chev" aria-hidden="true">▸</span> Recorder self-repair notes</button></td>
 <td>Recorder</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-1104</td>
 </tr>
-<tr class="detail" id="r99" data-for-status="IN PROGRESS" data-for-source="Recorder" hidden>
+<tr class="detail" id="r100" data-for-status="IN PROGRESS" data-for-source="Recorder" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Writes a visible note when the recorder uses its last good settings. It also notes folder repairs and SQL reader re-arms.</dd>
@@ -1728,12 +1744,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Recorder" data-hay="101 recorder self-check report (doctor) recorder checks 12 recorder dependencies and reports a plain reason and fix for each. it holds words and states, not measurements. in progress doors merged (cli, mcp, app route). still owed: the salt read verb and the owner live check (bl-1100). planned: bl-1100 bl-1100; docs/blackbox/doctor.md">
 <td class="num">101</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r100"><span class="chev" aria-hidden="true">▸</span> Recorder self-check report (doctor)</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r101"><span class="chev" aria-hidden="true">▸</span> Recorder self-check report (doctor)</button></td>
 <td>Recorder</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-1100</td>
 </tr>
-<tr class="detail" id="r100" data-for-status="IN PROGRESS" data-for-source="Recorder" hidden>
+<tr class="detail" id="r101" data-for-status="IN PROGRESS" data-for-source="Recorder" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Checks 12 recorder dependencies and reports a plain reason and fix for each. It holds words and states, not measurements.</dd>
@@ -1744,12 +1760,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Files and logs" data-hay="102 sources manifest (sources.json) files and logs lists where the server logs are, with counts, sizes and times. it never reads log lines or passwords. done  rc.69 or earlier docs/blackbox/sources-manifest.md; read live on bg-srv-uk-01 running rc.69 (coverage-matrix.md section 7)">
 <td class="num">102</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r101"><span class="chev" aria-hidden="true">▸</span> Sources manifest (sources.json)</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r102"><span class="chev" aria-hidden="true">▸</span> Sources manifest (sources.json)</button></td>
 <td>Files and logs</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.69 or earlier</td>
 </tr>
-<tr class="detail" id="r101" data-for-status="DONE" data-for-source="Files and logs" hidden>
+<tr class="detail" id="r102" data-for-status="DONE" data-for-source="Files and logs" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Lists where the server logs are, with counts, sizes and times. It never reads log lines or passwords.</dd>
@@ -1760,12 +1776,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Files and logs" data-hay="103 log file catalogue files and logs lists log files found by a five-minute scan: name, size and time. the content is never read. done  v0.1.0-rc.1 logs.go (e52125188) and the logscatalogue flag (75e36d868) are in v0.1.0-rc.1; internal/clicore/cmdtree/ops_blackbox_test.go; coverage-matrix.md section 4; docs/blackbox/swp-1129-1-footprint.md">
 <td class="num">103</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r102"><span class="chev" aria-hidden="true">▸</span> Log file catalogue</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r103"><span class="chev" aria-hidden="true">▸</span> Log file catalogue</button></td>
 <td>Files and logs</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>v0.1.0-rc.1</td>
 </tr>
-<tr class="detail" id="r102" data-for-status="DONE" data-for-source="Files and logs" hidden>
+<tr class="detail" id="r103" data-for-status="DONE" data-for-source="Files and logs" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Lists log files found by a five-minute scan: name, size and time. The content is never read.</dd>
@@ -1776,12 +1792,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Files and logs" data-hay="104 kept history and earliest record files and logs records the earliest record kept and what limited it. the default is 7 days and 30 days on live hosts. done  rc.90 or earlier docs/blackbox/retention-live.md; retention seen 13 dec in live-check-2026-12-13.md; bl-994 (live-host proof owed)">
 <td class="num">104</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r103"><span class="chev" aria-hidden="true">▸</span> Kept history and earliest record</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r104"><span class="chev" aria-hidden="true">▸</span> Kept history and earliest record</button></td>
 <td>Files and logs</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.90 or earlier</td>
 </tr>
-<tr class="detail" id="r103" data-for-status="DONE" data-for-source="Files and logs" hidden>
+<tr class="detail" id="r104" data-for-status="DONE" data-for-source="Files and logs" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the earliest record kept and what limited it. The default is 7 days and 30 days on Live hosts.</dd>
@@ -1792,12 +1808,12 @@ dd{margin:0}
 </tr>
 <tr class="item" data-status="DONE" data-source="Files and logs" data-hay="105 recorder settings history files and logs keeps a signed list of every change to the recorder settings, with roll-back after an unhealthy change. done  rc.65 bl-694; git: first tag containing a commit that names bl-694; round trip skipped 13 dec (needs uac)">
 <td class="num">105</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r104"><span class="chev" aria-hidden="true">▸</span> Recorder settings history</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r105"><span class="chev" aria-hidden="true">▸</span> Recorder settings history</button></td>
 <td>Files and logs</td>
 <td><span class="badge done"><span aria-hidden="true">✔</span> DONE</span></td>
 <td>rc.65</td>
 </tr>
-<tr class="detail" id="r104" data-for-status="DONE" data-for-source="Files and logs" hidden>
+<tr class="detail" id="r105" data-for-status="DONE" data-for-source="Files and logs" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Keeps a signed list of every change to the recorder settings, with roll-back after an unhealthy change.</dd>
@@ -1806,62 +1822,62 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-694; git: first tag containing a commit that names BL-694; round trip skipped 13 Dec (needs UAC)</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="IN PROGRESS" data-source="Files and logs" data-hay="106 support bundle (zip) files and logs packs the recordings of a time window, settings and facts into one zip with a file list and hashes. in progress partly built: the bundle command exists. scrubbed log tails and live proof are still open (bl-697). planned: bl-697 bl-697">
+<tr class="item" data-status="IN PROGRESS" data-source="Files and logs" data-hay="106 support bundle (zip) files and logs packs the recordings of a time window, settings and facts into one zip with a file list and hashes. in progress partly built: the bundle command exists and holds the log tails. the sql service's numbers and check states are in it too (no query text). live proof is still open (bl-697). planned: bl-697 bl-697">
 <td class="num">106</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r105"><span class="chev" aria-hidden="true">▸</span> Support bundle (zip)</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r106"><span class="chev" aria-hidden="true">▸</span> Support bundle (zip)</button></td>
 <td>Files and logs</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-697</td>
 </tr>
-<tr class="detail" id="r105" data-for-status="IN PROGRESS" data-for-source="Files and logs" hidden>
+<tr class="detail" id="r106" data-for-status="IN PROGRESS" data-for-source="Files and logs" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Packs the recordings of a time window, settings and facts into one zip with a file list and hashes.</dd>
-<dt>Why pending</dt><dd>Partly built: the bundle command exists. Scrubbed log tails and live proof are still open (BL-697).</dd>
+<dt>Why pending</dt><dd>Partly built: the bundle command exists and holds the log tails. The SQL service's numbers and check states are in it too (no query text). Live proof is still open (BL-697).</dd>
 <dt>Release</dt><dd>planned: BL-697</dd>
 <dt>Evidence</dt><dd>BL-697</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Files and logs" data-hay="107 scrubbed log tails in the bundle files and logs would add the scrubbed end of the sql error log and redis log to the bundle. pending not built (bl-697). planned: bl-697 bl-697">
+<tr class="item" data-status="IN PROGRESS" data-source="Files and logs" data-hay="107 scrubbed log tails in the bundle files and logs adds the end of the sql server, redis and mongodb logs to the bundle as times, fixed kinds and numbers. every other line is only counted, and no log text is copied. in progress built 26 dec 2026; not run on a real server (bl-697). planned: bl-697 internal/blackbox/bundle_logs.go; docs/blackbox/auto-snapshot-footprint.md; bl-697">
 <td class="num">107</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r106"><span class="chev" aria-hidden="true">▸</span> Scrubbed log tails in the bundle</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r107"><span class="chev" aria-hidden="true">▸</span> Scrubbed log tails in the bundle</button></td>
 <td>Files and logs</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-697</td>
 </tr>
-<tr class="detail" id="r106" data-for-status="PENDING" data-for-source="Files and logs" hidden>
+<tr class="detail" id="r107" data-for-status="IN PROGRESS" data-for-source="Files and logs" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would add the scrubbed end of the SQL error log and Redis log to the bundle.</dd>
-<dt>Why pending</dt><dd>Not built (BL-697).</dd>
+<dt>What it is</dt><dd>Adds the end of the SQL Server, Redis and MongoDB logs to the bundle as times, fixed kinds and numbers. Every other line is only counted, and no log text is copied.</dd>
+<dt>Why pending</dt><dd>Built 26 Dec 2026; not run on a real server (BL-697).</dd>
 <dt>Release</dt><dd>planned: BL-697</dd>
-<dt>Evidence</dt><dd>BL-697</dd>
+<dt>Evidence</dt><dd>internal/blackbox/bundle_logs.go; docs/blackbox/AUTO-SNAPSHOT-FOOTPRINT.md; BL-697</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Files and logs" data-hay="108 automatic snapshots on a trigger files and logs would make a small bundle on its own after a crash dump, service restart or low disk. pending not built (bl-697). waiting on owner decision. planned: bl-697 bl-697; docs/blackbox/whole-stack.md section 4.5">
+<tr class="item" data-status="IN PROGRESS" data-source="Files and logs" data-hay="108 automatic snapshots on a trigger files and logs makes a small bundle on its own after a crash dump, a service restart, low disk or long sql blocking. each trigger is off until it is switched on. in progress built 26 dec 2026; not run on a real server (bl-697). planned: bl-697 internal/blackbox/autosnapshot.go; docs/blackbox/auto-snapshot-footprint.md; bl-697">
 <td class="num">108</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r107"><span class="chev" aria-hidden="true">▸</span> Automatic snapshots on a trigger</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r108"><span class="chev" aria-hidden="true">▸</span> Automatic snapshots on a trigger</button></td>
 <td>Files and logs</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-697</td>
 </tr>
-<tr class="detail" id="r107" data-for-status="PENDING" data-for-source="Files and logs" hidden>
+<tr class="detail" id="r108" data-for-status="IN PROGRESS" data-for-source="Files and logs" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would make a small bundle on its own after a crash dump, service restart or low disk.</dd>
-<dt>Why pending</dt><dd>Not built (BL-697). Waiting on owner decision.</dd>
+<dt>What it is</dt><dd>Makes a small bundle on its own after a crash dump, a service restart, low disk or long SQL blocking. Each trigger is off until it is switched on.</dd>
+<dt>Why pending</dt><dd>Built 26 Dec 2026; not run on a real server (BL-697).</dd>
 <dt>Release</dt><dd>planned: BL-697</dd>
-<dt>Evidence</dt><dd>BL-697; docs/blackbox/WHOLE-STACK.md section 4.5</dd>
+<dt>Evidence</dt><dd>internal/blackbox/autosnapshot.go; docs/blackbox/AUTO-SNAPSHOT-FOOTPRINT.md; BL-697</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="SQL Server" data-hay="109 sql blocking chain (bb:blocking) sql server records, for each blocked task, who blocks it, its wait and its lock class, so a chain and its first blocker can be read back. numbers and query fingerprints only, no query text. in progress rc.94 target built in the recorder and served as figures by ops, cli, mcp and the chart; plain chart names are waiting for the build-fidelity re-attestation of the blackbox screen (bl-1172). not live-verified. internal/bbsql/extras_blocking.go; bl-1172; opt-in (everything)">
 <td class="num">109</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r108"><span class="chev" aria-hidden="true">▸</span> SQL blocking chain (bb:blocking)</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r109"><span class="chev" aria-hidden="true">▸</span> SQL blocking chain (bb:blocking)</button></td>
 <td>SQL Server</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>Built in the recorder and served as figures by ops, CLI, MCP and the chart; plain chart names are waiting for the build-fidelity re-attestation of the Blackbox screen (BL-1172). Not live-verified.</td>
 </tr>
-<tr class="detail" id="r108" data-for-status="IN PROGRESS" data-for-source="SQL Server" hidden>
+<tr class="detail" id="r109" data-for-status="IN PROGRESS" data-for-source="SQL Server" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records, for each blocked task, who blocks it, its wait and its lock class, so a chain and its first blocker can be read back. Numbers and query fingerprints only, no query text.</dd>
@@ -1878,7 +1894,7 @@ dd{margin:0}
 <footer><p class="sub">Generated from COLLECTIONS-STATUS.md. Do not edit by hand: run <code>node tools/blackbox/build-collections-status.mjs</code>.</p></footer>
 <script>
 (function () {
-  var total = 109;
+  var total = 110;
   var status = '';
   var items = Array.prototype.slice.call(document.querySelectorAll('tr.item'));
   var chips = Array.prototype.slice.call(document.querySelectorAll('.chip[data-status]'));

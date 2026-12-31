@@ -166,13 +166,13 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_status": {
 		rows:      "items",
-		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName", "items[].recorder.sqlLogin"},
+		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName", "items[].recorder.sqlLogin", "items[].autoSnapshots.items[].triggers[].subject"},
 		stable:    []string{"items", "note"},
 		hint:      "ask for one Blackbox with id",
 	},
 	"blackbox_get_series": {
 		rows:      "lines",
-		untrusted: []string{"hostName", "lines[].key", "lines[].label", "lines[].recordId", "processes[].name", "processStarts[].name", "targetStates[].name", "groups[].unread[]", "gaps[].cause"},
+		untrusted: []string{"hostName", "lines[].key", "lines[].label", "lines[].recordId", "processes[].name", "processStarts[].name", "targetStates[].name", "groups[].unread[]", "gaps[].cause", "serviceNotes.notFound[]", "serviceNotes.leftOut[]"},
 		stable:    []string{"id", "start", "end", "timeZone", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "processStarts", "targetStates", "gaps", "state", "truncated", "read", "note"},
 		hint:      "ask for fewer groups or fewer points",
 	},
@@ -217,9 +217,23 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_doctor": {
 		rows:      "checks",
-		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]", "collections[].say", "collections[].fix[]"},
+		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]", "collections[].say", "collections[].fix[]", "autoSnapshots.say", "autoSnapshots.fix[]"},
 		stable:    []string{"supported", "version", "at", "verdict", "say", "checks", "plan", "text"},
 		hint:      "run unravis-blackbox doctor --json on the host if the full report is truncated",
+	},
+	"blackbox_probe_connections": {
+		rows: "targets",
+		untrusted: []string{"targets[].name", "targets[].dns.answers[]", "targets[].tls.protocol", "targets[].proxy.proxy", "cloud.machineType",
+			"cloud.maintenance[].kind", "cloud.maintenance[].state", "cloud.maintenance[].notBefore", "cloud.maintenance[].notAfter"},
+		stable: []string{"at", "checks", "namesShown", "targets", "cloud", "notices"},
+		hint:   "name fewer checks",
+	},
+	"blackbox_get_captures": {
+		rows: "captures",
+		untrusted: []string{"captures[].say", "network.say", "network.network.programs[].name", "defender.say", "defender.defender.runningMode",
+			"defender.defender.processes[].name", "defender.defender.extensions[].name", "defender.defender.scanTypes[].name"},
+		stable: []string{"captures", "network", "defender", "howToStart"},
+		hint:   "run unravis-blackbox capture show <id> on the host for one result",
 	},
 	"blackbox_get_disks": {
 		untrusted: []string{"drives[].label", "disks.rows[].label", "disks.rows[].path", "selection.shares[]"},
@@ -275,6 +289,12 @@ var toolShapes = map[string]shape{
 		untrusted: []string{"hosts[].label", "hosts[].role", "hosts[].timeZone", "hosts[].runtime"},
 		stable:    []string{"count", "hosts", "note"},
 		hint:      "the host map is capped at 200 hosts already",
+	},
+	"ledger_list": {
+		rows:      "entries",
+		untrusted: []string{"entries[].text", "entries[].notes", "entries[].settlingObservation", "entries[].state", "entries[].strongBlockedBy[]"},
+		stable:    []string{"entries", "truncated", "note"},
+		hint:      "fewer entries cannot be returned: the first 100 are kept",
 	},
 	"cases_health": {
 		rows:      "runs",
@@ -332,8 +352,13 @@ var toolShapes = map[string]shape{
 		stable:    []string{"servers", "waiting", "truncated", "note"},
 	},
 	"update_status": {
-		untrusted: []string{"latest", "releaseUrl", "held", "install.version", "install.state", "result.from", "result.to", "channel"},
+		untrusted: []string{"latest", "releaseUrl", "held", "install.version", "install.state", "result.from", "result.to", "channel", "history[].headline", "history[].highlights", "history[].changes"},
 		stable:    []string{"checked", "status", "current", "latest", "behind", "note"},
+	},
+	"servers_config_history": {
+		rows:      "changes",
+		untrusted: []string{"changes[].detail"},
+		stable:    []string{"changes", "verified", "pending", "problem", "note"},
 	},
 	"servers_check": {
 		rows:      "folders",
@@ -350,7 +375,8 @@ var toolShapes = map[string]shape{
 		rows: "changes",
 		untrusted: []string{"hostName", "latest.os", "latest.iis", "latest.zone", "latest.bootTime", "latest.sql[].instance", "latest.sql[].version", "latest.services[].name",
 			"latest.services[].state", "latest.services[].start", "latest.certificates[].id", "latest.certificates[].notAfter", "latest.certificates[].state", "latest.unread[]",
-			"changes[].what", "changes[].name", "changes[].from", "changes[].to", "paths[].name", "paths[].problem"},
+			"changes[].what", "changes[].kind", "changes[].app", "changes[].name", "changes[].from", "changes[].to",
+			"latest.apps[].app", "latest.apps[].name", "latest.apps[].version", "latest.apps[].commit", "latest.apps[].hash", "latest.serviceStarts[].name", "latest.serviceStarts[].recovery", "paths[].name", "paths[].problem"},
 		stable: []string{"id", "start", "end", "timeZone", "readings", "latest", "changes", "changesMore", "state", "read", "note", "paths", "pathsAt"},
 		hint:   "ask for a shorter window",
 	},
@@ -366,11 +392,23 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "start", "end", "timeZone", "screen", "note"},
 		hint:      "ask for a shorter window",
 	},
+	"blackbox_get_iis_routes": {
+		rows:      "routes",
+		untrusted: []string{"hostName", "routes[].siteName", "routes[].route", "other[].siteName", "sites[].siteName"},
+		stable:    []string{"id", "start", "end", "timeZone", "sort", "recorded", "partial", "routes", "totalRoutes", "other", "sites", "state", "read", "note"},
+		hint:      "ask for fewer routes with limit, or one site",
+	},
 	"blackbox_get_suspects": {
 		rows:      "suspects",
 		untrusted: []string{"hostName", "suspects[].key", "suspects[].why", "suspects[].evidence[].key", "suspects[].evidence[].say"},
 		stable:    []string{"id", "start", "end", "compareStart", "compareEnd", "timeZone", "onset", "suspects", "state", "read", "note"},
 		hint:      "ask for a shorter window",
+	},
+	"blackbox_get_host_reading": {
+		rows:      "gaps",
+		untrusted: []string{"hostName", "state.label", "step.name", "step.nutshell", "step.reasons[]", "step.findings[]", "topProcess", "hostNote"},
+		stable:    []string{"id", "incident", "reference", "timeZone", "step", "h1", "gaps", "onset", "covered", "state", "read", "note"},
+		hint:      "ask for shorter windows",
 	},
 	"blackbox_get_diagnostics": {
 		rows:      "findings",
@@ -380,8 +418,8 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_events": {
 		rows:      "markers",
-		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "errorLog[].instance", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan"},
-		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated", "errorLog", "markersTruncated"},
+		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "errorLog[].instance", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan", "serviceChanges[].service"},
+		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated", "errorLog", "markersTruncated", "serviceChanges", "serviceChangesTruncated"},
 		hint:      "ask for a shorter window",
 	},
 }
@@ -409,6 +447,8 @@ type errorBody struct {
 	Message   string `json:"message"`
 	Action    string `json:"action"`
 	Retryable bool   `json:"retryable"`
+	// Plan is set only when a call named more sources than one read takes (sourceplan.go).
+	Plan *audit.BatchPlan `json:"plan,omitempty"`
 }
 
 // costOf is what one envelope takes on the wire: its structured copy, and the text copy as a JSON string.
@@ -630,16 +670,24 @@ func encodeError(tool string, err error) []byte {
 			message = message[:len(message)-1]
 		}
 	}
-	return errorEnvelope(tool, code, message, errorActions[code])
+	action := errorActions[code]
+	var ce *CodedError
+	if !errors.As(err, &ce) {
+		return errorEnvelope(tool, code, message, action, nil)
+	}
+	if ce.Action != "" {
+		action = ce.Action
+	}
+	return errorEnvelope(tool, code, message, action, ce.Plan)
 }
 
 // errorEnvelope is the one place an error answer is built: encodeError (a call that failed in this process) and ErrorEnvelope (a refusal
 // the backend makes before or after the tool ran) both end here, so the two shapes cannot differ.
-func errorEnvelope(tool, code, message, action string) []byte {
+func errorEnvelope(tool, code, message, action string, plan *audit.BatchPlan) []byte {
 	body, _ := json.Marshal(map[string]any{
 		"schemaVersion": SchemaVersion, "tool": tool, "partial": false, "truncation": nil,
 		"untrusted": untrusted{Paths: []string{}, Note: untrustedNote},
-		"error":     errorBody{Code: code, Message: message, Action: action, Retryable: code == WireBackendUnavailable},
+		"error":     errorBody{Code: code, Message: message, Action: action, Retryable: code == WireBackendUnavailable, Plan: plan},
 	})
 	return body
 }

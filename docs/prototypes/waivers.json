@@ -1,12 +1,3 @@
 {
-  "waivers": [
-    {
-      "slug": "blackbox-status",
-      "backlog": "BL-1110",
-      "decision": "cmsg_01VVUHoHEyyvssnDwyqE3iAcJNESuqicx8ozC1So6Zsi8P",
-      "due": "2026-12-31",
-      "pr": 1390,
-      "reason": "Owner chose \"Merge with a waiver\" on 24 Dec 2026 04:10 UTC for PR 1390 (six new What to record rows). The gate passed 11029 of 11029 states on the build before the last develop merge; the picture review found two style gaps already on develop: the host row status line colour, and the solid border of the Redis and MongoDB \"Not known from here\" cards where the prototype off card is dashed. Due date set by the assistant; re-baseline is BL-1110."
-    }
-  ]
+  "waivers": []
 }

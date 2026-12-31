@@ -2,6 +2,11 @@ GET /	ui-only	window or tray only
 HEAD /	ui-only	window or tray only
 POST /api/activity	cli	audit.activity
 POST /api/analyze	cli	audit.compare
+GET /api/ai-readable	cli	sources.aireadable.list
+PUT /api/ai-readable/{id}	ui-only	a person must be at the Windows approval prompt
+DELETE /api/ai-readable/{id}	ui-only	a person must be at the Windows approval prompt
+POST /api/ai-readable/turn-on	cli	sources.aireadable.turnon
+GET /api/ai-readable/{id}/databases	ui-only	names for the picker; the command line takes the names you give and an AI must not learn them
 GET /api/blackbox	cli	blackbox.status
 POST /api/blackbox	ui-only	holds a secret
 POST /api/blackbox/check-connection	ui-only	holds a secret
@@ -9,6 +14,7 @@ POST /api/blackbox/history	cli	blackbox.history
 POST /api/blackbox/check-saved	cli	blackbox.check.saved
 GET /api/blackbox/items	cli	blackbox.items
 POST /api/blackbox/this-pc/doctor/bundle	ui-only	a person must be at the Windows approval prompt
+GET /api/blackbox/this-pc/captures	cli	blackbox.captures
 GET /api/blackbox/this-pc/doctor	cli	blackbox.doctor
 POST /api/blackbox/this-pc/doctor/fix	ui-only	a person must be at the Windows approval prompt
 POST /api/blackbox/this-pc/doctor/full-check	ui-only	a person must be at the Windows approval prompt
@@ -48,8 +54,9 @@ POST /api/blackbox/validate	planned	OPS-14
 DELETE /api/blackbox/{id}	planned	OPS-14
 POST /api/blackbox/{id}/check	cli	blackbox.status
 GET /api/blackbox/{id}/diagnostics	cli	blackbox.diagnostics
-POST /api/blackbox/{id}/host-reading	planned	OPS-14
+POST /api/blackbox/{id}/host-reading	cli	blackbox.hostreading
 PUT /api/blackbox/{id}/key	ui-only	holds a secret
+POST /api/blackbox/{id}/iis-routes	cli	blackbox.iisroutes
 POST /api/blackbox/{id}/reveal-key	ui-only	holds a secret
 POST /api/blackbox/{id}/series	cli	blackbox.series
 POST /api/blackbox/{id}/coverage	cli	blackbox.coverage
@@ -162,7 +169,7 @@ GET /api/info	cli	version
 POST /api/keeper/migrate	ui-only	holds a secret
 POST /api/keeper/remove-old	ui-only	holds a secret
 GET /api/keeper/status	ui-only	holds a secret
-GET /api/ledger	planned	BL-1071
+GET /api/ledger	cli	ledger.list
 POST /api/ledger	planned	BL-1071
 DELETE /api/ledger/{id}	planned	BL-1071
 PUT /api/ledger/{id}	planned	BL-1071
@@ -207,6 +214,7 @@ DELETE /api/redis-connections/{id}	ui-only	connection credential, forgetting is 
 POST /api/ui/presence	ui-only	ui presence
 POST /api/update-check	cli	update.check
 POST /api/update/download	planned	OPS-07
+POST /api/update/import	planned	OPS-07
 POST /api/update/install	planned	OPS-07
 POST /api/update/result/dismiss	planned	OPS-07
 PUT /api/update/settings	planned	OPS-15
@@ -228,7 +236,7 @@ POST /api/servers	ui-only	holds a secret
 POST /api/servers/{id}/browse	cli	servers.browse
 POST /api/servers/{id}/host-keys	ui-only	window only, host key check
 POST /api/servers/{id}/pin	ui-only	window only, host key pin
-GET /api/servers/{id}/blackbox/config-history	ui-only	window only, holds a secret
+GET /api/servers/{id}/blackbox/config-history	cli	servers.config.history
 POST /api/servers/{id}/plan	cli	servers.plan
 POST /api/servers/{id}/pulls	cli	servers.pull
 POST /api/servers/{id}/replace-key	ui-only	window only, host key replacement

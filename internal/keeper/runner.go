@@ -55,6 +55,11 @@ func (r *RealRunner) TestMongo(ctx context.Context, in audit.ConnectionInput) (a
 	return r.store.TestConnection(ctx, in)
 }
 
+// CatalogMongo lists the names of the databases and collections of a saved link (mongo.catalog).
+func (r *RealRunner) CatalogMongo(ctx context.Context, in audit.ConnectionInput) ([]store.DatabaseCollections, error) {
+	return r.store.Catalog(ctx, in)
+}
+
 func (r *RealRunner) ValidateMongo(in audit.ConnectionInput) error {
 	return r.store.ValidateConnectionSettings(in)
 }

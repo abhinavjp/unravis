@@ -110,6 +110,8 @@ func (s *Store) NewRun(now time.Time, label string) (id, dir string, err error) 
 		dir = filepath.Join(s.RunsPath(), id)
 		err = os.Mkdir(dir, 0o750)
 		if err == nil {
+			// Best effort: without it the trim has only the queue to tell that the run is going.
+			_ = os.WriteFile(filepath.Join(dir, ownerFile), []byte(strconv.Itoa(os.Getpid())), 0o600)
 			return id, dir, nil
 		}
 		if !errors.Is(err, os.ErrExist) {
@@ -137,6 +139,10 @@ type IndexEntry struct {
 	Reason     string    `json:"reason,omitempty"`
 	Start      time.Time `json:"start"`
 	End        time.Time `json:"end"`
+	// TextHash is the pull request's title, description and labels as this run read them, and TextFailed says that
+	// every step that failed reads them: then an edited text is a reason to run the same commit again (BL-1370).
+	TextHash   string `json:"text_hash,omitempty"`
+	TextFailed bool   `json:"text_failed,omitempty"`
 }
 
 // masked returns a copy with every text field passed through redact.

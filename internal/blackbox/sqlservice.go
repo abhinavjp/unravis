@@ -1156,6 +1156,10 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string, warnings ...*[]Se
 	}()
 	dir := SQLDataDir(cfg.Folder)
 	folderErr := func(cause error) error {
+		if stage, ok := sqlFolderTransientStage(cause); ok {
+			words, _ := SQLStageWords(stage)
+			return &InstallError{Reason: ReasonFolder, Stage: stage, Message: words, Cause: cause}
+		}
 		return &InstallError{Reason: ReasonFolder, Stage: "data-folder", Message: "The SQL data folder could not be made and locked for the SQL service only.", Cause: cause}
 	}
 	created := false
@@ -1173,7 +1177,9 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string, warnings ...*[]Se
 	// service, the grant and the install record exist, so an install that cannot
 	// assign the owner never leaves a folder the service would refuse forever
 	// (R1-s1). Any failure below runs the undo list above.
-	if serr := secureSQLDataFolder(sec, dir, sid, created, warnings...); serr != nil {
+	// BL-1106: a passing refusal (scanner, account lookup) is tried again a few times before the install gives up.
+	lock := func() error { return secureSQLDataFolder(sec, dir, sid, created, warnings...) }
+	if serr := retrySQLFolder(m.Env.Sleep, lock); serr != nil {
 		return folderErr(serr)
 	}
 	// Least-privilege launch access for the service SID (W7-01). The grant is
@@ -1248,8 +1254,21 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string, warnings ...*[]Se
 	unarmed := bbsql.NewState()
 	unarmed.AutoOff = true
 	unarmed.State = bbsql.StateAutoOff
+	// BL-692: only the explicit opt-in, and only with Windows sign-in, waits for the grant instead.
+	_, savedLogin := SQLLoginSavedAt(cfg.Folder)
+	autoStart := cfg.SQLAutoStart() && !savedLogin
+	if autoStart {
+		unarmed = bbsql.NewWaitingGrantState(time.Now())
+	}
 	if serr := bbsql.Save(bbsql.StatePath(cfg.Folder), unarmed); serr != nil {
 		return &InstallError{Reason: ReasonOther, Stage: "state-write", Message: "The SQL service could not be left switched off on disk, so it was not installed.", Cause: serr}
+	}
+	if autoStart {
+		// The service is installed either way; Windows also starts it at the next boot.
+		if serr := m.Svc.Start(SQLServiceName); serr != nil {
+			appendSetupWarnings([]SetupWarning{{Code: "sql-auto-not-started", Kind: "warning", Path: exe, Account: SQLServiceAccount,
+				Text: "The SQL service could not be started to wait for the grant. Start it, or run the grant and then enable-sql."}}, warnings...)
+		}
 	}
 	return nil
 }
@@ -1347,8 +1366,9 @@ func (m *SQLManager) EnableSQL(cfg Config, configPath string, warnings ...*[]Set
 	// action alone. If the clear cannot be persisted, the service is NOT started.
 	statePath := bbsql.StatePath(cfg.Folder)
 	state, _ := bbsql.Load(statePath)
-	latched := state.AutoOff
-	if state.AutoOff {
+	// BL-692: an automatic start stays on the Standard checks until this owner action, so it counts as a latch to clear.
+	latched := state.AutoOff || state.AutoStarted
+	if latched {
 		bbsql.OwnerEnable(&state)
 		if serr := bbsql.Save(statePath, state); serr != nil {
 			return &InstallError{Reason: ReasonOther, Stage: "state-write", Message: "The SQL service latch could not be cleared on disk, so the service was not started.", Cause: serr}

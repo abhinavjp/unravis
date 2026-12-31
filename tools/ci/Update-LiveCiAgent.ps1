@@ -1,11 +1,15 @@
 # Rebuilds unravis-ci from origin/develop when develop moved, drains the running agent, swaps the binary, restarts it.
 # Runs from a scheduled task every 5 minutes. Safe to run by hand. Also starts Docker Desktop when it is not running.
-# Installed copy: D:\Projects\unravis-ci-live\auto-redeploy.ps1. Change this file, then run it with -Install.
-# A swap makes the agent take no new work until its running jobs end, so it happens only when the agent's own source changed (BL-1271).
-param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [string]$LockFile, [string]$ProbeExe, [string]$ProbeArgs, [int]$ProbeSeconds = 60, [switch]$Install)
+# Installed copy: D:\Projects\unravis-ci-live\auto-redeploy.ps1. A merged change installs itself;
+# -Install is only for the first time, or when an installed version cannot run.
+# A swap makes the agent take no new work until its running jobs end, so it happens only when the agent's own source changed (BL-1271)
+# and waits until no job runs, at most six hours (BL-1370, BL-1661).
+param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [string]$LockFile, [string]$ProbeExe, [string]$ProbeArgs, [int]$ProbeSeconds = 60, [string]$WaitFile, [string]$WaitSince, [string]$GoRoot, [string]$GoCopy, [string]$SelfFrom, [string]$SelfTo, [switch]$Install)
 $ErrorActionPreference = 'Stop'
 
-# 'same' when nothing the agent is built from differs between two commits, else 'swap'. $repo must be checked out at $to.
+# 'same' when nothing the agent is built from differs between two commits (a test file is not built into it), 'later' when only
+# the app's own updater differs, else 'swap'. The agent links that package through the release page and never updates the app
+# with it. Both 'later' and 'swap' wait for a moment without jobs. $repo must be checked out at $to.
 # Any doubt (no earlier commit, git or go fails) is 'swap', as before.
 function Get-AgentPlan($repo, $from, $to) {
   if (-not $from) { return 'swap' }
@@ -15,8 +19,11 @@ function Get-AgentPlan($repo, $from, $to) {
     $dirs = @(& go list -deps -f '{{if .Module}}{{if .Module.Main}}{{.Dir}}{{end}}{{end}}' ./cmd/unravis-ci 2>$null | Where-Object { $_ })
     if ($LASTEXITCODE -ne 0 -or $dirs.Count -eq 0) { return 'swap' }
     $paths = @($dirs | ForEach-Object { $_.Substring($root.Length).TrimStart('\', '/').Replace('\', '/') }) + 'go.mod', 'go.sum'
-    & git diff --quiet $from $to -- $paths 2>$null
-    if ($LASTEXITCODE -eq 0) { return 'same' }
+    $changed = @(& git diff --name-only --no-renames $from $to -- $paths 2>$null)
+    if ($LASTEXITCODE -ne 0) { return 'swap' }
+    $changed = @($changed | Where-Object { $_ -and $_ -notmatch '_test\.go$' })
+    if ($changed.Count -eq 0) { return 'same' }
+    if (@($changed | Where-Object { $_ -notmatch '^internal/update/' }).Count -eq 0) { return 'later' }
     return 'swap'
   } catch { return 'swap' } finally { Pop-Location }
 }
@@ -31,6 +38,12 @@ function Get-AgentHealth($beatFile, [datetime]$startedUtc, [datetime]$nowUtc) {
     if (($nowUtc - $seen.ToUniversalTime()) -lt $limit) { return 'ok' }
     return 'hung'
   } catch { return 'ok' }
+}
+# Whether a swap keeps waiting: the agent has a job, and the change has waited less than six hours. A heartbeat that
+# cannot be read does not wait.
+function Test-SwapWaits($beatFile, [datetime]$sinceUtc, [datetime]$nowUtc) {
+  if (($nowUtc - $sinceUtc).TotalHours -ge 6) { return $false }
+  try { return @((Get-Content -LiteralPath $beatFile -Raw | ConvertFrom-Json).jobs | Where-Object { $_ }).Count -gt 0 } catch { return $false }
 }
 # Held while the pass that wrote it still runs and it is under two hours old. A file with no readable pid (an older pass
 # wrote the time) is held by age alone.
@@ -51,9 +64,61 @@ function Test-Answers($exe, $arguments, [int]$seconds) {
     return $p.ExitCode -eq 0
   } catch { return $false }
 }
+# Puts back files missing (or left empty) in the Go this agent runs on, from the checksum-verified copy in the module cache. A file
+# with content is never replaced. A file cleanup removed the compiler on 29 Dec 2026 and every Go job failed until a person looked.
+# Each file arrives under a temporary name and is renamed when it is complete, so a pass killed half way leaves nothing that looks
+# whole. It stops after $seconds and goes on in the next pass. Never throws: 'whole', 'restored N', or 'damaged: <why>'.
+function Repair-GoTree($root, $copy, $seconds = 60) {
+  $clock = [Diagnostics.Stopwatch]::StartNew(); $done = 0
+  try {
+    $root = [IO.Path]::GetFullPath($root).TrimEnd('\'); $copy = [IO.Path]::GetFullPath($copy).TrimEnd('\')
+    if (-not [IO.Directory]::Exists($copy)) { return "damaged: cannot be checked, the verified copy $copy is gone" }
+    $have = @{}
+    if ([IO.Directory]::Exists($root)) { foreach ($f in ([IO.DirectoryInfo]$root).EnumerateFiles('*', 'AllDirectories')) { $have[$f.FullName.Substring($root.Length)] = $f.Length } }
+    # The module cache stores go.mod files as _go.mod
+    $gone = @(foreach ($f in ([IO.DirectoryInfo]$copy).EnumerateFiles('*', 'AllDirectories')) {
+      $name = $f.FullName.Substring($copy.Length)
+      if ($f.Name -ne '_go.mod' -and $f.Length -gt 0 -and -not $have[$name]) { $name }
+    })
+    if ($gone.Count -eq 0) { return 'whole' }
+    $version = { param($d) try { (Get-Content -LiteralPath (Join-Path $d 'VERSION') -TotalCount 1 -ErrorAction Stop).Trim() } catch { '' } }
+    $is = & $version $root; $from = & $version $copy
+    if (-not $is -or $is -ne $from) { return "damaged: $($gone.Count) files missing, and no copy of the same version ('$is', copy '$from')" }
+    foreach ($name in $gone) {
+      if ($clock.Elapsed.TotalSeconds -gt $seconds) { return "damaged: restored $done of $($gone.Count) files in $seconds seconds, the next pass goes on" }
+      $to = $root + $name; $part = "$to.restoring"
+      $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
+      $in = [IO.File]::OpenRead($copy + $name)
+      try { $out = [IO.File]::Create($part); try { $in.CopyTo($out); $out.Flush($true) } finally { $out.Dispose() } } finally { $in.Dispose() }
+      if ([IO.File]::Exists($to)) { [IO.File]::Delete($to) }
+      [IO.File]::Move($part, $to); $done++
+    }
+    return "restored $done"
+  } catch { return "damaged: restored $done files, then: $($_.Exception.Message)" }
+}
+# Installs the merged version of this script for the next pass, so that nobody has to run -Install after a merge. It comes from the
+# same develop checkout the agent is built from. A version that does not parse,
+# or that could not update itself again, is refused, and the one it replaces is kept.
+# Never throws: 'same', 'updated', or 'refused: <why>'.
+function Update-Self($from, $to) {
+  try {
+    if (-not [IO.File]::Exists($from)) { return "refused: $from is not there" }
+    $new = [IO.File]::ReadAllText($from)
+    if ([IO.File]::Exists($to) -and $new.Replace("`r`n", "`n") -ceq [IO.File]::ReadAllText($to).Replace("`r`n", "`n")) { return 'same' }
+    $errors = $null; $null = [Management.Automation.Language.Parser]::ParseFile([IO.Path]::GetFullPath($from), [ref]$null, [ref]$errors)
+    if ($errors.Count -or -not $new.Trim()) { return "refused: the new version does not parse: $($errors | Select-Object -First 1)" }
+    if (-not $new.Contains('function Update-Self')) { return 'refused: that version cannot update itself' }
+    $out = [IO.File]::Create("$to.new"); try { $bytes = [IO.File]::ReadAllBytes($from); $out.Write($bytes, 0, $bytes.Length); $out.Flush($true) } finally { $out.Dispose() }
+    if ([IO.File]::Exists($to)) { [IO.File]::Replace("$to.new", $to, "$to.previous") } else { [IO.File]::Move("$to.new", $to) }
+    return 'updated'
+  } catch { return "refused: $($_.Exception.Message)" }
+}
+if ($SelfFrom) { Update-Self $SelfFrom $SelfTo; exit 0 }
+if ($GoRoot) { Repair-GoTree $GoRoot $GoCopy; exit 0 }
 if ($ProbeExe) { if (Test-Answers $ProbeExe $ProbeArgs $ProbeSeconds) { 'answers' } else { 'silent' }; exit 0 }
 if ($LockFile) { if (Test-LockHeld $LockFile) { 'held' } else { 'free' }; exit 0 }
 if ($HealthFile) { Get-AgentHealth $HealthFile ([datetimeoffset]::Parse($HealthStarted, [cultureinfo]::InvariantCulture).UtcDateTime) ([datetime]::UtcNow); exit 0 }
+if ($WaitFile) { if (Test-SwapWaits $WaitFile ([datetimeoffset]::Parse($WaitSince, [cultureinfo]::InvariantCulture).UtcDateTime) ([datetime]::UtcNow)) { 'waits' } else { 'swaps' }; exit 0 }
 if ($PlanSrc) { Get-AgentPlan $PlanSrc $PlanFrom $PlanTo; exit 0 }
 if ($Install) { Copy-Item $PSCommandPath 'D:\Projects\unravis-ci-live\auto-redeploy.ps1' -Force; 'installed'; exit 0 }
 
@@ -65,12 +130,17 @@ function Log($m) { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $m" | Add-Content 
 # go.mod needs go 1.27.5 and the installed Go is 1.27.4 (no admin to upgrade it): use the verified 1.27.5 tree (its go.exe is byte-identical to
 # the checksum-database-verified module-cache toolchain) for the build and for the agent this script starts.
 $goBin = 'D:\Scratch\go1.27.5\go\bin'
-if ((Test-Path "$goBin\go.exe") -and ((& "$goBin\go.exe" version) -match 'go1\.27\.5')) { $env:Path = "$goBin;$env:Path"; $env:GOTOOLCHAIN = 'local' }
 $lock = "$dir\redeploy.lock"
 # The lock names its pass. A pass that was killed leaves the file behind: it must not block restarts for two hours.
 if (Test-LockHeld $lock) { exit 0 }
 Set-Content $lock "$PID"
 try {
+  # First and on every pass, so that a refusal (a file held by a virus scanner) is tried again.
+  $self = Update-Self "$src\tools\ci\Update-LiveCiAgent.ps1" "$dir\auto-redeploy.ps1"
+  if ($self -ne 'same') { Log "this updater: $self" }
+  $goState = Repair-GoTree (Split-Path $goBin) (Join-Path $env:USERPROFILE 'go\pkg\mod\golang.org\toolchain@v0.0.1-go1.27.5.windows-amd64')
+  if ($goState -ne 'whole') { Log "Go installation: $goState" }
+  if ((Test-Path "$goBin\go.exe") -and ((& "$goBin\go.exe" version) -match 'go1\.27\.5')) { $env:Path = "$goBin;$env:Path"; $env:GOTOOLCHAIN = 'local' }
   # Docker Desktop must stay up (Runner Hub and the Linux leg share it)
   if (-not (Test-Answers 'docker' 'info' $ProbeSeconds) -and -not (Get-Process 'Docker Desktop' -ErrorAction SilentlyContinue)) {
     Log 'Docker Desktop not running: starting it'
@@ -98,10 +168,22 @@ try {
   if ($sha -ne $deployed) {
     git -C $src checkout -q --detach $sha
     if ($LASTEXITCODE -ne 0) { throw "could not check out $sha" }
-    if ($agentProc -and (Get-AgentPlan $src $deployed $sha) -eq 'same') {
+    $plan = if ($agentProc) { Get-AgentPlan $src $deployed $sha } else { 'swap' }
+    $laterFile = "$dir\swap-later.since"
+    if ($plan -eq 'same') {
+      Remove-Item $laterFile -ErrorAction SilentlyContinue
       Set-Content $shaFile $sha
       Log "develop moved $deployed -> ${sha}: agent source unchanged, kept running"
       exit 0
+    }
+    # A CI run outlasts the drain below, and a draining agent takes nothing new: so never drain while it has a job (BL-1661).
+    if ($agentProc) {
+      if (-not (Test-Path $laterFile)) {
+        Set-Content $laterFile ([datetime]::UtcNow.ToString('o'))
+        $why = if ($plan -eq 'later') { "only the app's updater changed" } else { 'the agent changed' }
+        Log "develop moved $deployed -> ${sha}: $why, the swap waits until no job runs"
+      }
+      if (Test-SwapWaits (Join-Path $agents 'local.json') (Get-Item $laterFile).LastWriteTimeUtc ([datetime]::UtcNow)) { exit 0 }
     }
     Log "develop moved $deployed -> ${sha}: building"
     New-Item -ItemType Directory -Force "$dir\new" | Out-Null
@@ -119,6 +201,7 @@ try {
     Copy-Item "$dir\unravis-ci.exe" "$dir\unravis-ci-prev.exe" -Force
     Copy-Item "$dir\new\unravis-ci.exe" "$dir\unravis-ci.exe" -Force
     Remove-Item (Join-Path $agents 'local.drain') -ErrorAction SilentlyContinue
+    Remove-Item $laterFile -ErrorAction SilentlyContinue # only now: a build or drain that failed must not start a new wait
     Set-Content $shaFile $sha
   }
   Remove-Item (Join-Path $agents 'local.drain') -ErrorAction SilentlyContinue

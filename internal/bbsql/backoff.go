@@ -1,5 +1,6 @@
 // backoff.go implements the C7 SQL failure back-off state machine with a
-// persisted auto-off that service restarts cannot clear (owner-only re-enable).
+// persisted auto-off that service restarts cannot clear (owner-only re-enable,
+// except a connection-trouble latch an older build saved, BL-1104).
 package bbsql
 
 import (
@@ -23,6 +24,9 @@ const (
 	AutoOffFailures = 10
 	SlowStrikeLimit = 3
 	maxFailures     = 1000000
+	// RearmAfter is how long a connection-trouble latch saved by an older
+	// build waits after its last failure before the reader tries again (BL-1104).
+	RearmAfter = time.Hour
 )
 
 // Fixed states: the only strings ever persisted. No error text, instance
@@ -41,6 +45,11 @@ type State struct {
 	AutoOff     bool          `json:"autoOff"`
 	SlowStrikes int           `json:"slowStrikes"`
 	State       string        `json:"state"`
+	// BL-692. WaitDeadline and WaitLastTry (unix seconds) exist only in the waiting-grant state. AutoStarted keeps the service on the
+	// Standard checks until the owner runs enable-sql. A build without these keys refuses the file and stays off.
+	WaitDeadline int64 `json:"waitDeadline,omitempty"`
+	WaitLastTry  int64 `json:"waitLastTry,omitempty"`
+	AutoStarted  bool  `json:"autoStarted,omitempty"`
 }
 
 // NewState returns the initial on state at the base interval.
@@ -107,7 +116,34 @@ func (s *State) OnSlow(used, limit time.Duration) {
 	_ = limit
 }
 
-// OwnerEnable is the ONLY path that clears AutoOff (explicit owner action).
+// tenFailureLatch reports the shape of the latch builds before this rule saved
+// after ten failures in a row: auto-off (not denied) with the count reached.
+// The switched-off state that install, UnarmSQL and an unreadable file give has
+// no failures, so it never matches.
+func (s State) tenFailureLatch() bool {
+	return s.AutoOff && s.State == StateAutoOff && s.Failures >= AutoOffFailures
+}
+
+// connectionFailure reports whether the last saved failure was a server that was
+// down, unreachable or silent while connecting. A refused login, a missing
+// permission, a rights ceiling, a certificate, a query or budget failure and an
+// unknown cause are all false: those stay owner-only.
+func connectionFailure(reason, code string) bool {
+	return (reason == ReasonConnect && (code == CodeConnect || code == CodeNetwork)) ||
+		(reason == ReasonTimeout && code == CodeConnectTimeout)
+}
+
+// rearmConnection lifts a connection latch into ordinary back-off (BL-1104):
+// one try every MaxInterval, with the failure count kept so status still says
+// the trouble is long.
+func (s *State) rearmConnection() {
+	s.AutoOff = false
+	s.State = StateBackingOff
+	s.Interval = MaxInterval
+}
+
+// OwnerEnable is the only owner action that clears AutoOff. The one other path
+// is rearmConnection, for a connection latch alone.
 func OwnerEnable(s *State) { *s = NewState() }
 
 // StatePath is the state file inside the SQL service's DACL-protected folder.
@@ -159,6 +195,10 @@ type persistedState struct {
 	AutoOff     *bool   `json:"autoOff"`
 	SlowStrikes *int    `json:"slowStrikes"`
 	State       *string `json:"state"`
+
+	WaitDeadline int64 `json:"waitDeadline"`
+	WaitLastTry  int64 `json:"waitLastTry"`
+	AutoStarted  bool  `json:"autoStarted"`
 }
 
 // parseState accepts only a complete, consistent, single JSON record. null, {},
@@ -183,18 +223,26 @@ func parseState(data []byte) (State, error) {
 		AutoOff:     *p.AutoOff,
 		SlowStrikes: *p.SlowStrikes,
 		State:       *p.State,
+
+		WaitDeadline: p.WaitDeadline,
+		WaitLastTry:  p.WaitLastTry,
+		AutoStarted:  p.AutoStarted,
 	}
 	if s.Interval <= 0 || s.Failures < 0 || s.SlowStrikes < 0 {
 		return State{}, errStateCorrupt
 	}
 	switch s.State {
-	case StateOn, StateBackingOff, StateAutoOff, StateDenied:
+	case StateOn, StateBackingOff, StateAutoOff, StateDenied, StateWaitingGrant:
 	default:
+		return State{}, errStateCorrupt
+	}
+	// The wait times belong to waiting-grant only, and waiting-grant never exists without its deadline.
+	if (s.State == StateWaitingGrant) != (s.WaitDeadline > 0) || (s.State != StateWaitingGrant && s.WaitLastTry != 0) {
 		return State{}, errStateCorrupt
 	}
 	// The latch and its label must agree: neither may be relabelled into an
 	// enabled state.
-	if s.AutoOff != (s.State == StateAutoOff || s.State == StateDenied) {
+	if s.AutoOff != (s.State == StateAutoOff || s.State == StateDenied || s.State == StateWaitingGrant) {
 		return State{}, errStateCorrupt
 	}
 	s.normalize()
@@ -248,7 +296,7 @@ func (s *State) normalize() {
 		s.SlowStrikes = 0
 	}
 	if s.AutoOff {
-		if s.State != StateDenied {
+		if s.State != StateDenied && s.State != StateWaitingGrant {
 			s.State = StateAutoOff
 		}
 		return

@@ -195,6 +195,9 @@ func (in *instance) runScriptInDocker(ctx context.Context, ds DockerStep, script
 	if err := info.Run(); err != nil {
 		return errors.New("this step runs in Docker (local-ci.yml step-docker) and Docker is not running")
 	}
+	if err := checkDockerServer(ctx); err != nil {
+		return fmt.Errorf("this step runs in Docker (local-ci.yml step-docker), and this Docker is not trusted: %w", err)
+	}
 	if err := ensureImage(ctx, ds, in.workdir, lw); err != nil {
 		return err
 	}

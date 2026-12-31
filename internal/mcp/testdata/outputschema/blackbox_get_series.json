@@ -118,6 +118,12 @@
     "read": {
       "type": "object"
     },
+    "resolution": {
+      "enum": [
+        "minute"
+      ],
+      "type": "string"
+    },
     "samples": {
       "type": "integer"
     },
@@ -126,6 +132,9 @@
       "description": "Version of this envelope and schema. Changes only for a change that is not additive.",
       "type": "integer"
     },
+    "serviceNotes": {
+      "type": "object"
+    },
     "sql": {
       "type": "object"
     },
@@ -133,6 +142,9 @@
       "type": "string"
     },
     "state": {
+      "type": "object"
+    },
+    "summary": {
       "type": "object"
     },
     "targetStates": {

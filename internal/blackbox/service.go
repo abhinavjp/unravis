@@ -202,6 +202,8 @@ type Manager struct {
 	// rename replaces os.Rename in an update's program swap; tests set it to
 	// refuse a rename. Nil means os.Rename.
 	rename func(from, to string) error
+	// link replaces os.Link in an update's program swap (BL-1550), for tests.
+	link func(from, to string) error
 }
 
 // InstallResult is a finished install. ReadKey is shown once; only its hash is
@@ -503,7 +505,7 @@ func (m *Manager) Install(cfg Config) (res InstallResult, err error) {
 	if werr := m.waitFor(SvcRunning, 15*time.Second); werr != nil {
 		return res, failedStart(werr)
 	}
-	if perr := m.waitAnswer(func() error { return m.Env.ProbeStatus(ProbeHost(cfg.Bind), cfg.Port, key) }); perr != nil {
+	if perr := m.waitAnswer(1, func() error { return m.Env.ProbeStatus(ProbeHost(cfg.Bind), cfg.Port, key) }); perr != nil {
 		return res, failedStart(fmt.Errorf("the status page did not answer as expected: %w", perr))
 	}
 	return InstallResult{ReadKey: key, Service: ServiceName, Folder: cfg.Folder, Port: cfg.Port,
@@ -1015,6 +1017,7 @@ func (m *Manager) Remove(cfg Config, keyPath string, deleteRecordings bool, conf
 	if dir, derr := m.Env.ProgramDir(); derr == nil {
 		p := installedPaths(dir)
 		_ = os.Remove(filepath.Join(dir, InstalledExeName))
+		RemoveProgramCopies(dir)
 		_ = os.Remove(p.ConfigPath)
 		_ = os.Remove(p.ConfigPath + ".bak")
 		RemovePublicThisPC()
@@ -1066,6 +1069,7 @@ func removeRecordings(dir string, keep map[string]bool, removeDir bool) (int, er
 		}
 		switch {
 		case e.IsDir() && name == SnapshotsDir:
+			n += removeAutoSnapshots(path) // the bundles the recorder made by itself; a person's own bundles stay
 			sub, serr := os.ReadDir(path)
 			if serr != nil {
 				continue
@@ -1087,7 +1091,7 @@ func removeRecordings(dir string, keep map[string]bool, removeDir bool) (int, er
 			if cerr != nil {
 				return n, cerr
 			}
-		case !e.IsDir() && (ValidFileName(name) || name == ManifestName || name == DiagFileName || name == diagOldName || strings.HasPrefix(name, ManifestName+".bad-") || isStoreTemp(name)):
+		case !e.IsDir() && (ValidFileName(name) || ValidSummaryName(name) || isSummaryTemp(name) || name == ManifestName || name == DiagFileName || name == diagOldName || strings.HasPrefix(name, ManifestName+".bad-") || isStoreTemp(name)):
 			if err := os.Remove(path); err != nil {
 				return n, err
 			}

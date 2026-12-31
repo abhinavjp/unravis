@@ -35,6 +35,7 @@ var redisReasonWords = map[string]string{ //nolint:gosec // sentences for the ow
 	"redis-remote-warning":           "This Redis is on another server, so make sure the connection to it is secured (a private network or firewall, and encryption). Run the command again with --accept-remote to go on. Nothing was saved.",
 	"redis-remote-encryption-needed": "Choose the encryption for a Redis on another server: --redis-tls system, custom or insecure, or off typed on purpose. Nothing was saved.",
 	"redis-remote-unreachable":       "The Redis on the other server did not answer. Check the address, that Redis is running and that its port is open to this machine. Nothing was saved.",
+	"redis-saved-remote":             "The Blackbox reads a Redis on another server, and this password came without an address, so it was not sent anywhere. Open the whole Redis form, or run set-redis-password with --redis-address (127.0.0.1 and the port for the Redis on this machine). Nothing was changed.",
 	"redis-tls-remote":               "This Redis is on another server, so its encryption is saved together with its password. Run set-redis-password again with --redis-address and --redis-tls. Nothing was changed.",
 }
 

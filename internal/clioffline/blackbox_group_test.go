@@ -2,6 +2,7 @@ package clioffline
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -246,5 +247,34 @@ func TestSummaryGivesNetworkRatesNotCounters(t *testing.T) {
 	}
 	if _, ok := got["netIn"]; ok {
 		t.Error("the raw counter is still summarised")
+	}
+}
+
+// A recording can come from another machine or be changed by hand, so no door that repeats raw samples repeats a route as stored.
+func TestRawSamplesHoldRecordedRoutesToTheRules(t *testing.T) {
+	stored := blackbox.Sample{V: 1, IISLog: &blackbox.IISLogGroup{Sites: []blackbox.IISLogSite{{Name: "W3SVC2",
+		IISLogCounts: &blackbox.IISLogCounts{Requests: 1}, Routes: &blackbox.IISLogRoutes{List: []blackbox.IISLogRoute{{Method: "smith", Route: "/api/employees/smith"}}}}}}}
+	dir := recordWith(t, func(int) blackbox.Sample { return stored }, 2)
+	check := func(door string, v any) {
+		t.Helper()
+		data, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "smith") || !strings.Contains(string(data), "/api/employees/{id}") {
+			t.Errorf("%s: %s", door, data)
+		}
+	}
+	for _, group := range []string{"", "iisLog"} {
+		res, e := Inspect(context.Background(), dir, Options{Samples: 2, Group: group})
+		if e != nil {
+			t.Fatal(e)
+		}
+		check("inspect "+group, res.Samples.First)
+	}
+	check("cut groups", CutGroups([]blackbox.Sample{stored}, []string{"iisLog"}))
+	check("group values", GroupValues(&stored, "iisLog"))
+	if stored.IISLog.Sites[0].Routes.List[0].Route != "/api/employees/smith" {
+		t.Error("the sample itself was changed")
 	}
 }

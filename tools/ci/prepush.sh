@@ -60,7 +60,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-tmp="$(mktemp -d)"
+pp_project_tmp
+pp_temp_dir
+tmp="$(mktemp -d)" && [ -d "$tmp" ] || { tmp=""; echo "prepush: cannot make a temporary folder (TMPDIR is '${TMPDIR:-}'), so nothing was checked" >&2; exit 2; }
 fails=(); warns=()
 fail() { fails+=("$1"); printf 'FAIL: %s\n' "$1"; }
 warn() { warns+=("$1"); printf 'WARN: %s\n' "$1"; }
@@ -87,6 +89,7 @@ finish() {
     printf 'prepush: BLOCKED, do not push (%d problem(s)).\n' "${#fails[@]}"; exit 1
   fi
   [ -z "${1:-}" ] || printf '%s\n' "$1"
+  [ "${2:-}" != sync ] || printf 'After the review, let the Factory merge it (no session has to wait): docs/ci/THREAD-GATE.md, "Hand the merge to the Factory".\n'
   exit 0
 }
 
@@ -265,7 +268,7 @@ else
   elif [ "$rc" = 1 ]; then
     while IFS= read -r line; do [ -z "$line" ] || fail "button allow list: $line"; done <"$tmp/c.out"
   else fail "button allow list check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
-  node tools/ci/check-fidelity-attest.mjs --base "$base" --head HEAD >"$tmp/c.out" 2>&1; rc=$?
+  node tools/ci/check-fidelity-attest.mjs --base "$base" --head HEAD ${PREPUSH_PR_BODY_FILE:+--pr-body-file "$PREPUSH_PR_BODY_FILE"} >"$tmp/c.out" 2>&1; rc=$?
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"; else while IFS= read -r line; do [ -z "$line" ] || fail "fidelity: $line"; done <"$tmp/c.out"; fi
   # What the pull request text must answer for this change (docs/ci/PR-TEXT.md). CI checks the text itself; here it is a reminder.
   node tools/ci/pr-text.mjs --base "$base" --outline ${PREPUSH_PR_BODY_FILE:+--pr-body-file "$PREPUSH_PR_BODY_FILE"} >"$tmp/c.out" 2>&1; rc=$?
@@ -434,15 +437,18 @@ fi
 
 if [ "$web" != 1 ]; then pp_skip 12 "--skip-web" skipped
 elif [ "$web_on" != "true" ]; then pp_skip 12 "web is not affected by this change"
-elif [ ! -d web/node_modules ]; then
-  warn "web/node_modules missing: run  (cd web && npm ci)  once"
+elif [ "$PP_SCOPE" = scoped ] && [ ! -d web/node_modules ]; then
+  # A scoped run has a short limit and is never a full pass, so it installs nothing.
+  warn "web/node_modules missing: a full run installs it"
   pp_skip 12 "web/node_modules is missing" skipped
 else
   pp_begin 12
-  # One slot for both, so a run queues once here. npm test runs even when the check failed, so one run shows both.
-  heavy "web: npm run check and npm test" - "$BASH" -c 'cd web || exit 1; r=0; npm run check || { r=1; echo "FAILED: npm run check"; }; npm test || { r=1; echo "FAILED: npm test"; }; exit $r' || heavy_failed "$?" "web: npm run check and npm test (the lines that start with FAILED say which)"
-  node tools/codemode/check-dts.mjs || fail "code mode declarations"
-  echo "(The web build is not run here: it writes the generated folders. The fast gate builds it.)"
+  if pp_web_deps; then
+    # One slot for both, so a run queues once here. npm test runs even when the check failed, so one run shows both.
+    heavy "web: npm run check and npm test" - "$BASH" -c 'cd web || exit 1; r=0; npm run check || { r=1; echo "FAILED: npm run check"; }; npm test || { r=1; echo "FAILED: npm test"; }; exit $r' || heavy_failed "$?" "web: npm run check and npm test (the lines that start with FAILED say which)"
+    node tools/codemode/check-dts.mjs || fail "code mode declarations"
+    echo "(The web build is not run here: it writes the generated folders. The fast gate builds it.)"
+  else fail "the web checks did not run: their packages are not installed (see above)"; fi
   pp_end
 fi
 

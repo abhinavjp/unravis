@@ -154,6 +154,7 @@ node tools/release/test-check-blackbox-reliability.mjs
 node tools/ci/test-selection-audit.mjs
 node tools/requirements/test-check.mjs
 @1 node tools/release/test-check-release-scope.mjs
+node --test tools/release/test-scope-after-roll.mjs
 node --test tools/release/test-reconcile.mjs
 @22 node --test tools/release/test-rc-cadence.mjs
 node tools/factory/test-usage-report.mjs
@@ -222,7 +223,14 @@ node tools/requirements/test-reconcile-untagged.mjs
 node --test tools/ci/test-linux-tool-tests.mjs
 @1 node tools/ci/test-check-actions-frozen.mjs
 node --test tools/factory/watchdog/test-quiet-watch.mjs
+node --test tools/factory/isolation/test-worker-folders.mjs
+@5 node --test tools/factory/dashboard/test-peer.mjs
 node --test tools/ci/test-merge-backlog.mjs
 node --test tools/factory/watchdog/test-storage-watch.mjs
+node --test tools/factory/watchdog/test-lost-jobs.mjs
 @1 node tools/requirements/test-markers-built.mjs
 node --test tools/factory/watchdog/test-redeploy-start.mjs
+node --test tools/ci/test-docker-owner.mjs
+node --test tools/factory/test-elsewhere.mjs
+@2 node --test tools/ci/test-linux-copy.mjs
+@52 node --test tools/maint/test-maint.mjs

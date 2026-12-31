@@ -13,6 +13,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -241,8 +242,31 @@ func shimSetupGo(ctx context.Context, s *shimEnv) (map[string]string, error) {
 			return nil, fmt.Errorf("setup-go: need go %s, found %s", strings.TrimPrefix(want, "go"), found)
 		}
 	}
+	dir, err := s.runCapture(ctx, "go", "env", "GOTOOLDIR")
+	if err != nil {
+		return nil, fmt.Errorf("setup-go: %w", err)
+	}
+	if missing := missingGoTools(strings.TrimSpace(dir)); len(missing) > 0 {
+		return nil, fmt.Errorf("setup-go: the Go installation on this PC is damaged, not the code: %s cannot be read in %s", strings.Join(missing, ", "), strings.TrimSpace(dir))
+	}
 	s.Logf("setup-go: %s", out)
 	return map[string]string{"go-version": found}, nil
+}
+
+// missingGoTools names the tools every build and test needs that cannot be read. "go version" answers without them, and the
+// jobs then fail much later with "no such tool", as if the code were at fault.
+func missingGoTools(dir string) []string {
+	var missing []string
+	for _, tool := range []string{"compile", "asm", "link", "vet"} {
+		name := tool
+		if runtime.GOOS == "windows" {
+			name += ".exe"
+		}
+		if info, err := os.Stat(filepath.Join(dir, name)); err != nil || info.Size() == 0 {
+			missing = append(missing, tool)
+		}
+	}
+	return missing
 }
 
 func shimSetupNode(ctx context.Context, s *shimEnv) (map[string]string, error) {

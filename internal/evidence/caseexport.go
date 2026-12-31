@@ -152,7 +152,7 @@ func polPerson(prefix string) attrPolicy { return attrPolicy{rule: rulePerson, p
 
 // blackboxInstance is every counter instance the Blackbox source writes: a total, its own volume, a worker's process id, the place number of an HTTP queue or a disk
 // and the ASP.NET total. None of them is a client name.
-var blackboxInstance = regexp.MustCompile(`^(?:_Total|recordings-volume|pid-[0-9]{1,10}|queue-[0-9]{1,3}|disk-[0-9]{1,3}|__Total__)$`)
+var blackboxInstance = regexp.MustCompile(`^(?:_Total|recordings-volume|pid-[0-9]{1,10}|queue-[0-9]{1,3}|W3SVC[0-9]{1,9}|disk-[0-9]{1,3}|__Total__)$`)
 
 var (
 	counterPolicy = map[string]attrPolicy{"object": polObject, "counter": polEnum(counterNames),
@@ -195,7 +195,8 @@ var exportPolicy = map[string]map[string]attrPolicy{
 	"blackbox-source": {"object": polObject, "counter": polEnum(counterNames), "instance": polNameKeep("instance", blackboxInstance), "sqlinstance": polNum, "intervals": polNum,
 		"metric": polEnum(blackboxMetrics), "process": procName, "pid": polNum, "role": polEnum(redisRoles), "command": polEnum(redisCommands), "id": polNum,
 		"event": polEnum(redisLatencyEvents), "log": polEnum(winEventLogs), "error_number": polNum, "sql_severity": polNum,
-		"op": polEnum(mongoOps), "ns": polName("ns"), "waitingForLock": polEnum(boolValues),
+		"pool": polName("pool"), // the case label of a HTTP queue's app pool (bbsource/httppool.go)
+		"op":   polEnum(mongoOps), "ns": polName("ns"), "waitingForLock": polEnum(boolValues),
 		"numYields": polNum, "planSummary": polList(mongoStages),
 		"service": polEnum(blackboxServices), "state": polEnum(blackboxServiceStates),
 		"provider": polEnum(blackboxEventProviders), "reason": polEnum(winEventReasons)},

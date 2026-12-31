@@ -52,7 +52,48 @@ func cleanGlanceText(s string, max int) string {
 
 // BlackboxGlancer reads the saved Blackboxes for the tray. It shares the saved list and the readers of the Blackbox pages, so it sees
 // exactly what those pages see.
-type BlackboxGlancer struct{ hub *blackboxHub }
+type BlackboxGlancer struct {
+	hub      *blackboxHub
+	mu       sync.Mutex
+	scanning *glanceScan // the look at this PC's service still running, if any
+}
+
+// glanceScanWait is how long a look waits for this PC to say which Blackbox it runs (BL-843). It is well under the whole look's limit,
+// so a hung scan still leaves time to read the saved Blackboxes.
+var glanceScanWait = 5 * time.Second
+
+type glanceScan struct {
+	done  chan struct{}
+	found *blackbox.LocalFound
+}
+
+// scanWithin is the hub's scan with a time limit. The scan takes no context, so a hung one is left running and no second one is started
+// until it ends; meanwhile the answer is nil, the same as a scan that failed.
+func (g *BlackboxGlancer) scanWithin(ctx context.Context) *blackbox.LocalFound {
+	g.mu.Lock()
+	s := g.scanning
+	if s == nil {
+		s = &glanceScan{done: make(chan struct{})}
+		g.scanning = s
+		go func() {
+			s.found, _ = g.hub.scan()
+			g.mu.Lock()
+			g.scanning = nil
+			g.mu.Unlock()
+			close(s.done)
+		}()
+	}
+	g.mu.Unlock()
+	t := time.NewTimer(glanceScanWait)
+	defer t.Stop()
+	select {
+	case <-s.done:
+		return s.found
+	case <-t.C:
+	case <-ctx.Done():
+	}
+	return nil
+}
 
 // NewBlackboxGlancer builds a glancer over the same dependencies as WithBlackbox. A list with no Store gives nil.
 func NewBlackboxGlancer(d BlackboxDeps) *BlackboxGlancer {
@@ -76,7 +117,7 @@ func (g *BlackboxGlancer) Glance(ctx context.Context) []BlackboxGlance {
 	if len(entries) > maxGlances {
 		entries = entries[:maxGlances]
 	}
-	found, _ := b.scan()
+	found := g.scanWithin(ctx)
 	out := make([]BlackboxGlance, len(entries))
 	var wg sync.WaitGroup
 	for i := range entries {

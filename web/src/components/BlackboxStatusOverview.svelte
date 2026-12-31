@@ -87,7 +87,7 @@
   @media (max-width: 859px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 600px) {
     .grid { gap: var(--space-2); }
-    .card { height: 160px; padding: var(--space-3) 10px; }
+    .card { min-height: 160px; height: 100%; padding: var(--space-3) 10px; }
     .card.bad, .card.warn { padding-left: 14px; }
     .headline { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 112px; }
     .hl-act { grid-column: 1 / -1; margin-left: 0; flex-wrap: wrap; }

@@ -6,10 +6,10 @@
   import WindowPicker from '../lib/components/WindowPicker.svelte';
   import { COVERAGE_TEXT as T } from '../lib/copy/coverageScreenCopy';
   import {
-    CoverageError, ROW_TYPES, caseWindows, dayBefore, headline, lastDay, nowChip, quickRanges, readCoverage, retentionLine, sameRange, sqlCommandHelps,
+    CoverageError, ROW_TYPES, caseHeadline, caseWindows, checkedNote, dayBefore, headline, sqlRowNote, typeReason, lastDay, nowChip, quickRanges, readCoverage, retentionLine, sameRange, sqlCommandHelps,
     stamp, windowChip, windowProblem, type CoverageAnswer, type Stretch
   } from '../lib/coverageScreen';
-  import type { Range } from '../lib/tracing/pickerModel';
+  import { parseStamp, type Range } from '../lib/tracing/pickerModel';
 
   // What one Blackbox recorded, kind by kind (BL-1005). The window is this screen's own: a case only gives its starting windows.
   let { item, onClose, onOpenCase }: { item: BlackboxItem; onClose: () => void; onOpenCase?: (caseId: string) => void } = $props();
@@ -29,6 +29,9 @@
   let showHelp = $state(false);
   let copied = $state(false);
   let gaps = $state<{ title: string; list: Stretch[]; more: number } | null>(null);
+  let note = $state('');
+  let sqlOpen = $state(false);
+  let referenceHelp = $state(false);
   // Not the start windows of a case and not the last 24 hours: the person chose them.
   let chosen = $state(false);
   let run = 0;
@@ -38,11 +41,13 @@
   const reference = $derived<Range | null>(refStart && refEnd ? { start: refStart, end: refEnd } : null);
   const row = $derived(answer?.items[0] ?? null);
   const now = $derived(answer?.now ?? new Date().toISOString());
-  const head = $derived(row ? headline(row, now) : null);
+  const head = $derived(row ? (fromCase ? caseHeadline(row, now) : headline(row, now)) : null);
   const changed = $derived(!!fromCase && !(sameRange(incident, fromCase.incident) && sameRange(reference, fromCase.reference)));
   const source = $derived(fromCase ? (fromCase.title ? T.fromCase(fromCase.title) : T.fromOpenCase)
-    : chosen ? T.chosen : caseWithout ? T.noCaseWindows : T.noCase);
-  const quick = () => quickRanges(Date.now(), maxDays);
+    : chosen ? T.chosen : row?.copy ? T.copyDay : caseWithout ? T.noCaseWindows : T.noCase);
+  // A saved copy ends at its pull, so its "last 24 hours" and quick ranges count back from there.
+  const latest = () => (row?.copy ? Date.parse(row.copy.pulledThrough) : Date.now());
+  const quick = () => quickRanges(latest(), maxDays);
 
   function setWindows(next: { incident: Range; reference: Range | null }) {
     incStart = next.incident.start;
@@ -57,7 +62,14 @@
     void load();
   }
 
+  /** Refresh reads the same windows again and then says what that read found. */
+  async function refresh() {
+    await load();
+    if (row && !failed) note = checkedNote(row);
+  }
+
   async function load() {
+    note = '';
     const comparison = refStart && refEnd ? { start: refStart, end: refEnd } : null;
     // A table read for other windows is never left under the new ones, and an older read still on its way is dropped.
     const asked = [incStart, incEnd, refStart, refEnd].join('|');
@@ -72,6 +84,8 @@
     try {
       const got = await readCoverage(item.id, { start: incStart, end: incEnd }, comparison);
       if (mine !== run) return;
+      const pulled = Date.parse(got.items[0]?.copy?.pulledThrough ?? '');
+      if (!chosen && !fromCase && parseStamp(incEnd) > pulled) { setWindows({ incident: lastDay(pulled), reference: null }); return; }
       answer = got;
       maxDays = got.items[0]?.windows?.maxWindowDays ?? maxDays;
     } catch (error) {
@@ -112,7 +126,7 @@
 
   function last24() {
     chosen = false;
-    setWindows({ incident: lastDay(Date.now()), reference: null });
+    setWindows({ incident: lastDay(latest()), reference: null });
   }
 
   async function copyCommand() {
@@ -134,7 +148,7 @@
 <dialog bind:this={dialog} class="cov" aria-labelledby="cov-title" onclose={onClose}>
   <header class="cov-head">
     <div class="cov-title"><h2 id="cov-title">{T.title}</h2><p>{T.host(item.name)}</p></div>
-    <button type="button" class="secondary-button" disabled={busy} onclick={() => void load()}>{T.refresh}</button>
+    <button type="button" class="secondary-button" disabled={busy} onclick={() => void refresh()}>{T.refresh}</button>
     <button type="button" class="secondary-button cov-q" aria-label={T.help} aria-expanded={showHelp} aria-controls="cov-help" onclick={() => (showHelp = !showHelp)}>?</button>
   </header>
   <div class="cov-body">
@@ -147,6 +161,8 @@
         <section class="cov-headline {head.tone}"><span aria-hidden="true">{head.mark}</span><div><p>{head.text}</p>{#if head.hint}<p class="cov-hint">{head.hint}</p>{/if}{#if head.retry}<button type="button" class="primary-button" disabled={busy} onclick={() => void load()}>{T.retry}</button>{/if}</div></section>
       {/if}
     </div>
+
+    <p class="cov-hint" role="status" data-checked-note hidden={!note}>{note}</p>
 
     {#if row && sqlCommandHelps(row)}
       <div class="cov-box">
@@ -180,7 +196,7 @@
             {#if !fromCase}<button type="button" class="secondary-button" disabled={busy} onclick={last24}>{T.last24}</button>{/if}
             {#if changed}<button type="button" class="secondary-button" disabled={busy} onclick={() => fromCase && setWindows(fromCase)}>{T.reset}</button><span class="cov-hint">{T.changed}</span>{/if}
           </div>
-          <p class="cov-hint">{T.rightNowHint}</p>
+          <p class="cov-hint">{row?.copy ? T.whenPulledHint : T.rightNowHint}</p>
         </div>
       </section>
     {/if}
@@ -191,13 +207,20 @@
       {@const columns = comparison ? [{ name: T.incident, result: investigation }, { name: T.reference, result: comparison }] : [{ name: T.incident, result: investigation }]}
       <div class="cov-table" aria-busy={busy}>
         <table aria-label={T.tableLabel}>
-          <thead><tr><th scope="col">{T.data}</th><th scope="col">{T.rightNow}</th>{#each columns as column (column.name)}<th scope="col">{column.name}</th>{/each}</tr></thead>
+          <thead><tr><th scope="col">{T.data}</th><th scope="col">{row.copy ? T.whenPulled : T.rightNow}</th>{#each columns as column, i (column.name)}<th scope="col">{column.name}{#if i === 1}<button type="button" class="quiet-button cov-thq" aria-label={T.referenceHelp} title={T.referenceHint} aria-expanded={referenceHelp} aria-controls="cov-ref-help" onclick={() => (referenceHelp = !referenceHelp)}>?</button>{/if}</th>{/each}</tr></thead>
           <tbody>
             {#each ROW_TYPES as type (type)}
               {@const data = row.dataTypes?.find((d) => d.type === type)}
               {@const state = nowChip(row, data)}
+              {@const sql = type === 'sql' ? sqlRowNote(row) : null}
               <tr data-type={type}>
-                <th scope="row">{T.typeName(type)}{#if T.typeHint(type)}<span class="cov-rowhint">{T.typeHint(type)}</span>{/if}</th>
+                <th scope="row">{T.typeName(type)}{#if T.typeHint(type)}<span class="cov-rowhint">{T.typeHint(type)}</span>{/if}
+                  {#if typeReason(data)}<span class="cov-rowhint" data-reason>{typeReason(data)}</span>{/if}
+                  {#if sql}
+                    <span class="cov-rowhint">{sql.cause}</span>
+                    {#if sql.details}<button type="button" class="quiet-button cov-more" aria-expanded={sqlOpen} aria-controls="cov-sql-detail" onclick={() => (sqlOpen = !sqlOpen)}>{sqlOpen ? T.hideDetails : T.showDetails}</button>{/if}
+                  {/if}
+                </th>
                 <td><span class="cov-chip {state.tone}" title={state.note}><span aria-hidden="true">{state.mark}</span>{state.word}</span></td>
                 {#each columns as column (column.name)}
                   <td>
@@ -213,15 +236,18 @@
                   </td>
                 {/each}
               </tr>
+              {#if sql?.details}<tr id="cov-sql-detail" hidden={!sqlOpen}><td class="cov-hint" colspan={2 + columns.length}>{sql.details}</td></tr>{/if}
             {/each}
           </tbody>
         </table>
       </div>
+      {#if row.copy && columns.some((c) => c.result?.clampedToPull)}<p class="cov-hint">{T.copyWindow(stamp(row.copy.pulledThrough, now))}</p>{/if}
       <p class="cov-hint">{T.notRecordedHint}{#if comparison?.kinds.some((k) => k.state === 'not-recorded')}{' '}{T.referenceHint}{/if}</p>
+      {#if comparison}<p class="cov-hint" id="cov-ref-help" hidden={!referenceHelp}>{T.referenceHint}</p>{/if}
       {#if gaps}
         <div class="cov-box cov-gaps">
           <p class="cov-row"><strong>{gaps.title}</strong><button type="button" class="secondary-button" onclick={() => (gaps = null)}>{T.closeList}</button></p>
-          <ul>{#each gaps.list as g (g.from)}<li>{T.gapLine(stamp(g.from, now), stamp(g.to, now))}</li>{/each}{#if gaps.more}<li>{T.moreGaps(gaps.more)}</li>{/if}</ul>
+          <ul aria-label={T.gapList}>{#each gaps.list as g (g.from)}<li>{T.gapLine(stamp(g.from, now), stamp(g.to, now))}</li>{/each}{#if gaps.more}<li>{T.moreGaps(gaps.more)}</li>{/if}</ul>
         </div>
       {/if}
       <p class="cov-hint">{retentionLine(row, now)}</p>
@@ -259,6 +285,8 @@
   tbody tr { border-top: 1px solid var(--line); }
   .cov-rowhint { display: block; color: var(--text-2); font-size: 12px; font-weight: 400; }
   .cov-chip { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 5px; padding: 2px 8px; border-radius: 12px; background: var(--surface-2); font-size: 12px; font-weight: 600; }
+  .cov-thq, .cov-more { padding: 0 6px; margin-left: 4px; }
+  .cov-more { margin-left: 0; text-decoration: underline; font-size: 12px; }
   .cov-gapbtn { padding: 2px 8px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; color: var(--warn); font-size: 12px; font-weight: 600; text-align: left; text-decoration: underline; }
   .cov-gaps ul { margin: 0; padding-left: 18px; max-height: 190px; overflow-y: auto; font-size: 13px; }
   @media (max-width: 620px) {

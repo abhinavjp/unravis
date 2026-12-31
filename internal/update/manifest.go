@@ -115,7 +115,7 @@ func (m *Manifest) Validate(now time.Time) error {
 		return errors.New("manifest lifetime is too long")
 	}
 	if !now.Before(m.Expires) {
-		return errors.New("manifest has expired (the signed feed was not refreshed in time; updates resume when the owner publishes again)")
+		return ErrExpired
 	}
 	if m.MinUpdateFrom != "" {
 		floor, err := ParseVersion(m.MinUpdateFrom)
@@ -216,6 +216,9 @@ func parseSignature(text []byte) (keyID string, sig []byte, err error) {
 	}
 	return f[1], sig, nil
 }
+
+// ErrExpired says the signed manifest's lifetime is over.
+var ErrExpired = errors.New("manifest has expired (the signed feed was not refreshed in time; updates resume when the owner publishes again)")
 
 // Verify checks the detached signature over the exact manifest bytes, then the manifest fields.
 // It returns the parsed manifest only when every check passes. Nothing is read from the manifest before the signature is good.

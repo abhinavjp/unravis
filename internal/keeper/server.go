@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"api-audit-explorer/internal/stall"
 )
 
 // Handler runs one operation. It returns the result to encode, or an error (a *WireError, or a store/driver error that classify turns
@@ -31,7 +33,7 @@ type Call struct {
 	Reason string
 	// at is when the connection was taken up, before its request was read (R4b-3: a process must have started before it).
 	at time.Time
-	// begin writes the "start" line of an ops read and reports whether it was written. Set by the server for ops.read.
+	// begin writes a durable "start" line and reports whether it was written. Set by the server for ops.read and ops.mark.
 	begin  func(reason string) error
 	stream StreamFunc
 	// gone closes when the client's side of the connection ended (set for audit reads, which watch for it).
@@ -58,6 +60,7 @@ type opEntry struct {
 	class   string
 	timeout time.Duration
 	h       Handler
+	stream  bool // timeout is how long nothing may arrive, not the total (HandleStream)
 }
 
 // ServerOptions configures a Server.
@@ -209,6 +212,28 @@ func (s *Server) Handle(op, class string, timeout time.Duration, h Handler) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ops[op] = opEntry{class: class, timeout: timeout, h: h}
+}
+
+// HandleStream is Handle for an operation that passes a file through: timeout is how long it may receive nothing (stall.With), and the
+// client has streamIdle to take each piece. A stream that keeps moving is not cut (BL-814); the connection and rate limits are the same.
+func (s *Server) HandleStream(op, class string, timeout time.Duration, h Handler) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ops[op] = opEntry{class: class, timeout: timeout, h: h, stream: true}
+}
+
+// streamIdle is how long one piece of a stream may wait for the other side of the keeper connection.
+const streamIdle = time.Minute
+
+// rollingConn gives each write its own time.
+type rollingConn struct {
+	Conn
+	now func() time.Time
+}
+
+func (c rollingConn) Write(p []byte) (int, error) {
+	_ = c.SetDeadline(c.now().Add(streamIdle))
+	return c.Conn.Write(p)
 }
 
 // Serve accepts connections until ctx ends or the listener fails.
@@ -365,7 +390,7 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 		return
 	}
 	call := &Call{Caller: caller, Op: req.Op, Args: req.Args, at: connectedAt}
-	if op.class == classOpsRead {
+	if op.class == classOpsRead || req.Op == OpOpsMark {
 		call.begin = func(reason string) error {
 			return s.log.Try(AuditEntry{SID: caller.SID, Name: caller.Name, PID: caller.PID, Session: caller.Session, Op: call.Op, Record: call.Record, Outcome: "start", ReqID: call.ReqID, Reason: reason})
 		}
@@ -410,9 +435,16 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 			return
 		}
 	}
-	opCtx, cancel := context.WithTimeout(ctx, op.timeout)
+	limit := context.WithTimeout
+	if op.stream {
+		limit = stall.With
+	}
+	opCtx, cancel := limit(ctx, op.timeout)
 	defer cancel()
 	_ = c.SetDeadline(s.now().Add(op.timeout + 10*time.Second))
+	if op.stream {
+		c = rollingConn{Conn: c, now: s.now}
+	}
 	if audit {
 		// An audit read can run a long time. Watch the client: when it goes away the read stops and its connection and run slot are freed
 		// at once, rather than when the read would have ended.

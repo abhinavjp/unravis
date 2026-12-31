@@ -55,27 +55,45 @@ func TrustedPublicConfigPath() string {
 	return p
 }
 
+// ensurePublicDir makes the public folder when it is missing and locks it (administrators and SYSTEM write, everyone reads). It
+// returns the folder. The settings copy and the capture results (capture_store.go) share it.
+func ensurePublicDir(env interface {
+	SecureDir(dir string, usersRead bool) error
+}) (string, error) {
+	return ensureSecureDir(env, PublicConfigDir(), true)
+}
+
+// ensureSecureDir makes dir when it is missing, already locked, and locks it again when it is there. usersRead lets every account read it.
+func ensureSecureDir(env interface {
+	SecureDir(dir string, usersRead bool) error
+}, dir string, usersRead bool) (string, error) {
+	if dir == "" {
+		return "", errors.New("this PC has no ProgramData folder")
+	}
+	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+		if creator, ok := env.(SecureCreator); ok {
+			if err := creator.CreateSecureDir(dir, usersRead); err != nil && !errors.Is(err, os.ErrExist) {
+				return "", err
+			}
+		} else if err := os.MkdirAll(dir, 0o750); err != nil {
+			return "", err
+		}
+	} else if err != nil {
+		return "", err
+	}
+	if err := env.SecureDir(dir, usersRead); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
 // PublishThisPC writes the copy. The folder is locked first (administrators and SYSTEM write, everyone reads), so a person cannot put a
 // file of their own there for the scan to trust. It is best effort for the caller: the recorder works without the copy.
 func PublishThisPC(env interface {
 	SecureDir(dir string, usersRead bool) error
 }, cfg Config) error {
-	dir := PublicConfigDir()
-	if dir == "" {
-		return errors.New("this PC has no ProgramData folder")
-	}
-	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
-		if creator, ok := env.(SecureCreator); ok {
-			if err := creator.CreateSecureDir(dir, true); err != nil && !errors.Is(err, os.ErrExist) {
-				return err
-			}
-		} else if err := os.MkdirAll(dir, 0o750); err != nil {
-			return err
-		}
-	} else if err != nil {
-		return err
-	}
-	if err := env.SecureDir(dir, true); err != nil {
+	dir, err := ensurePublicDir(env)
+	if err != nil {
 		return err
 	}
 	if err := cfg.Validate(); err != nil {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFileSync, mkdtempSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -82,6 +82,34 @@ assert.equal(editCheck({ diff: 'src/x.go', body: '' }).length, 0, 'unrelated fil
   assert.equal(release(['c1', 'c2'], () => '', { c1: '+cmsg_0154i2a1DFEjyop1DCimMhQMabc' }), 1, 'an in-text cite in one commit does not cover a later uncited one');
   assert.equal(release(['c1'], () => { throw new Error('gh failed'); }), 1, 'failed lookup fails');
   assert.equal(release([], () => cite), 1, 'no commit found fails');
+}
+// The first merge after a release, with real git: a path-limited first-parent log leaves it out, which failed a cited edit.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'approved-'));
+  const run = (...x) => {
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...x], { cwd: dir, encoding: 'utf8', windowsHide: true });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  const file = 'web/prototype/x-PROTOTYPE.html';
+  mkdirSync(join(dir, 'web/prototype'), { recursive: true });
+  const put = (text, msg) => { writeFileSync(join(dir, file), text); run('add', '.'); run('commit', '-qm', msg); };
+  run('init', '-q', '-b', 'develop');
+  put('one', 'start');
+  run('checkout', '-qb', 'promote');
+  run('commit', '-qm', 'promotion', '--allow-empty');
+  run('checkout', '-q', 'develop');
+  run('checkout', '-qb', 'work');
+  put('two', 'edit');
+  run('checkout', '-q', 'develop');
+  run('merge', '-q', '--no-ff', '-m', 'merge work', 'work');
+  // the release tag sits on master's merge of the old develop tip
+  run('checkout', '-qb', 'master', 'develop^1');
+  run('merge', '-q', '--no-ff', '-m', 'release', 'promote');
+  const judged = body => checkRelease({ base: 'master', head: 'develop', run, sourceOf: h => h, bodyOf: () => body }).length;
+  assert.equal(judged('Owner-Cite: cmsg_0154i2a1DFEjyop1DCimMhQMabc'), 0, 'the cited first merge after a release passes');
+  assert.equal(judged('no cite'), 1, 'and uncited it still fails');
+  rmSync(dir, { recursive: true, force: true });
 }
 // --files-from-ref judges the files of that commit, and "could not read them" is exit 2, never the exit 1 of a broken chain
 {

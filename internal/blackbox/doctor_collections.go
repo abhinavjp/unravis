@@ -53,6 +53,9 @@ const (
 	CollectionNotSetUp     = "not-set-up"           // none seen and none configured
 	CollectionUnreadable   = "state-unreadable"     // the settings could not be read
 	CollectionNoSamples    = "samples-unreadable"   // the recent samples could not be read, or not all of them
+	// CollectionNotHere is the recorder's own word (Sample.Absent) that this server has nothing of the group, for example no IIS; coverage
+	// answers service_unavailable for the same evidence.
+	CollectionNotHere = "does-not-apply"
 )
 
 // Class ids, the ones of docs/blackbox/collection-expectations.json (a test holds the two together).
@@ -66,6 +69,13 @@ const (
 	ClassMongo         = "mongo"
 	ClassHostFiles     = "host-files-config"
 	ClassSQLService    = "sql-service"
+)
+
+// iisRoutesEntry is the entry of web.iisroutes, a split inside the iisLog group, so it has no catalogue group of its own.
+// The entry is given only while the split is switched on.
+const (
+	ClassIISRoutes = "iis-routes"
+	iisRoutesEntry = "iisRoutes"
 )
 
 // sqlExtraPrefix marks the entry of one optional SQL kind that this server does not record.
@@ -97,6 +107,14 @@ func CollectionGuidance(group, reason string) (class, say string, fix []string, 
 			[]string{"Optional. Run as administrator: unravis-blackbox config set sql.extras add " + kind}, state.StateDisabled, true
 	}
 	col, found := CollectorOfGroup(group)
+	if group == iisRoutesEntry {
+		col, found = CollectorOfGroup("iisLog")
+		col.ID, col.Class = IISRoutesCollector, ClassIISRoutes
+		if reason == CollectionOff { // the split is on (else there is no entry), so what is off is the log it splits
+			return ClassIISRoutes, "Routes are switched on, but the IIS request log they are split from is switched off.",
+				[]string{"Run as administrator: unravis-blackbox config set web.iislog on"}, state.StateDisabled, true
+		}
+	}
 	class = col.Class
 	if !found || col.Class == "" {
 		return "", "", nil, "", false
@@ -154,6 +172,8 @@ func CollectionGuidance(group, reason string) (class, say string, fix []string, 
 		return class, "Recorded, but at least one IIS log folder could not be read or has no time-taken column, so figures are missing.",
 			[]string{"In IIS Manager, open Logging for the site, keep one log file per day, and select the time-taken field.",
 				"Give the SYSTEM account read access to the site's log folder.", "unravis-blackbox doctor (to check again)"}, state.StateStaleOrFailed, true
+	case CollectionNotHere:
+		return class, "The recorder says this does not apply on this server, so there is nothing to record.", nil, state.StateServiceUnavailable, true
 	case CollectionUnreadable:
 		return class, "Whether this is recorded could not be checked: the settings could not be read.",
 			[]string{"Run this command from an elevated (Run as administrator) prompt: unravis-blackbox doctor"}, state.StateStaleOrFailed, true
@@ -311,6 +331,9 @@ func evalCollections(in collectionInput) []DoctorCollection {
 			add(col.Group, judgeGroup(in, col))
 		}
 	}
+	if in.cfgOK && in.cfg.CollectorOn(IISRoutesCollector) {
+		add(iisRoutesEntry, iisRoutesReason(in, out))
+	}
 	// The SQL service's own kinds are recorded only when SQL recording is set up; the sql-service check says so.
 	if in.cfgOK && !in.unconfigured[ClassSQLService] {
 		on := in.cfg.SQLEffectiveExtras()
@@ -330,9 +353,33 @@ func evalCollections(in collectionInput) []DoctorCollection {
 	return out
 }
 
+// iisRoutesReason is the reason of the iisLog entry, except that routes are recorded only when a fresh sample holds some.
+func iisRoutesReason(in collectionInput, entries []DoctorCollection) string {
+	i := slices.IndexFunc(entries, func(c DoctorCollection) bool { return c.Group == "iisLog" })
+	if i < 0 {
+		return CollectionNoData
+	}
+	reason := entries[i].Reason
+	if reason != CollectionRecording && reason != CollectionPartial {
+		return reason
+	}
+	fresh := max(collectionMinFresh, 2*in.cfg.CollectorEvery("web.iislog")+time.Minute)
+	for _, s := range in.evidence.Samples {
+		if s.IISLog == nil || in.now.Sub(s.T) > fresh {
+			continue
+		}
+		for _, site := range s.IISLog.Sites {
+			if site.Routes != nil {
+				return reason
+			}
+		}
+	}
+	return CollectionNoData
+}
+
 func judgeGroup(in collectionInput, col CollectorInfo) string {
 	fresh := max(collectionMinFresh, 2*in.cfg.CollectorEvery(col.ID)+time.Minute)
-	var seen, missed time.Time
+	var seen, missed, notHere time.Time
 	held := holdsFigures
 	for i := range in.evidence.Samples {
 		s := &in.evidence.Samples[i]
@@ -341,6 +388,9 @@ func judgeGroup(in collectionInput, col CollectorInfo) string {
 		}
 		if s.T.After(missed) && slices.ContainsFunc(s.Missing, func(m string) bool { return m == col.Group || strings.HasPrefix(m, col.Group+":") }) {
 			missed = s.T
+		}
+		if s.T.After(notHere) && slices.Contains(s.Absent, col.Group) {
+			notHere = s.T
 		}
 	}
 	switch {
@@ -352,6 +402,8 @@ func judgeGroup(in collectionInput, col CollectorInfo) string {
 			return CollectionSourceFailed
 		}
 		return CollectionRecording
+	case notHere.After(seen):
+		return CollectionNotHere
 	case in.evidence.Failed[col.Group].After(seen):
 		return CollectionNotRead
 	case held == holdsFailure:

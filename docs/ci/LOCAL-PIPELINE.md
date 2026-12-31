@@ -114,12 +114,13 @@ Rollback at any phase: revert the trigger PR (the workflows are intact); phase 2
 
 The runner runs `ubuntu-*` jobs on the Windows host through Git Bash, so a test that only fails on Linux (a Windows path, a file mode, a case-sensitive name) passed here and failed on GitHub: a false green. `.github/local-ci.yml` can now run one step in a Linux container instead (`step-docker: step name -> {image, build}`):
 
-- The image is Ubuntu 24.04 with the Go and Node versions the workflows pin (`tools/ci/linux-leg/Dockerfile`). It is built the first time it is missing, and a test checks the Go version agrees with `go.mod` and `local-ci.yml`.
+- The image is Ubuntu 24.04 with the Go and Node versions the workflows pin (`tools/ci/linux-leg/Dockerfile`). PowerShell comes from its official release, pinned by checksum. It is built the first time it is missing; its tag names the Go and PowerShell versions, so a change of either builds a new one, and a test checks they agree with `go.mod`, the Dockerfile and `local-ci.yml`.
 - The step runs as an ordinary user (uid 1001, like the GitHub runner), never root, which hides permission errors. The checkout is mounted at `/work`, the job temp folder at `/ci-tmp`. The Go build and module caches are named volumes (`localci-gocache`, `localci-gomod`).
 - Only variables the workflow or `local-ci.yml` set go in. The host's own (PATH, profile folders, Go cache paths) are dropped, and paths are mapped to the mount points.
-- Steps wired today: the `linux-tests` Go step and its baseline comparison, and the `go-race` step. They no longer take the `desktop-first-instance` lock, because nothing in the container touches this PC's desktop app. Lint stays on the host with `GOOS=linux`.
+- Steps wired today: the `linux-tests` Go step and its baseline comparison, the `go-race` step, and the tests of the CI tools (`ci-tools`). They no longer take the `desktop-first-instance` lock, because nothing in the container touches this PC's desktop app. Lint stays on the host with `GOOS=linux`.
 - Needs Docker Desktop running. When it is not, the step fails with a message that says so; it is never skipped to green. Docker also holds the Runner Hub, so the leg never prunes or removes images or volumes it did not make.
-- A per-job checkout is a git worktree, whose `.git` file names a folder on this PC. The container gets that folder (writable) and the shared repository (read-only) mounted, with `GIT_DIR`, `GIT_COMMON_DIR` and `GIT_WORK_TREE` pointing at them, so git commands on the repository work. A test that writes to the shared repository fails here, a false red and the safe direction.
+- A per-job checkout is a git worktree, whose `.git` file names a folder on this PC. The container gets that folder (writable) and the shared repository (read-only) mounted, and a replacement `.git` file that names them there, so git commands on the repository work. A test that writes to the shared repository fails here, a false red and the safe direction.
+- The tests of the CI tools start hundreds of short processes, which is slow on Windows and over the mount. In the container `run-tool-tests.mjs` first copies the checkout to the container's own disk (`tools/ci/linux-copy.mjs`) and runs there. The copy is the working tree, so protected files keep the base's content, and a copy that fails is a failed step. Cases that only run on Windows are skipped, as on GitHub. The image has the PowerShell version of GitHub's Ubuntu runner, so the ten cases that need `pwsh` (in `test-rc-cadence.mjs`, `test-update-live-ci-agent.mjs` and `test-redeploy-start.mjs`) run here too since BL-1654 (`CUTOVER.md`, G10).
 
 ### Fail-fast and current PR text
 
@@ -127,11 +128,29 @@ The runner runs `ubuntu-*` jobs on the Windows host through Git Bash, so a test 
 
 At execution time the runner fetches the current PR body and labels for `github.event.pull_request`, so edits while queued are visible. If that metadata fetch fails, a log line records the fallback to the queued snapshot. Checkout head/base and trust verification still require the host as before.
 
-`serve --job-slots` defaults to **4** jobs within each request; `--slots` remains **2** requests. On 7 December the owner's 32-core PC was only 34 to 40 percent CPU busy with 31 GB free during local runs, leaving measured headroom for more jobs. A PC under heavy load can set `--job-slots 2` again. Actual wall time depends on caches, locks and workload.
+`serve --job-slots` defaults to **4** jobs within each request; `--slots` remains **2** requests. On 7 December the owner's 32-core PC was only 34 to 40 percent CPU busy with 31 GB free during local runs, leaving measured headroom for more jobs. A PC under heavy load can set `--job-slots 2` again. Only one run of the full workflow (`ci.yml`) goes at a time on a PC; a second one waits in the queue, and smaller runs still go beside it, such as the checks of a pull request into develop. A pull request into master runs the full workflow, so it waits too. On 29 December the develop and master runs overlapped and every Windows test shard took up to three times longer, so shards that pass alone hit their time limit. Actual wall time depends on caches, locks and workload.
 
 ### Advisory jobs (BL-889)
 
 A job the workflow's own gate does not wait for (the lint job of `fast-gate.yml`: its `fast-build` job lists the jobs it needs and leaves lint out) is advisory on GitHub: it can fail and the required status still passes. `.github/local-ci.yml` marks such a job `advisory: <why>`: its failure is reported (and posted as its own `local/<job>` status), `needs.<id>.result` is still `failure` for jobs after it, but it does not fail the run. Without this the local `fast-build` was stricter than GitHub's and every lint-only failure counted as a disagreement in the streak.
+
+## Schedules of our own
+
+A workflow can be scheduled here without a GitHub `on.schedule` trigger. Name it in `.github/local-ci.yml` with its cron entries (five fields, UTC):
+
+```yaml
+schedule:
+  release-scope.yml: ["7 * * * *"]
+```
+
+- The agent reads this from the tip of the schedule branch only (`serve --schedule-branch`, default `develop`). A pull request's own copy never causes a scheduled run.
+- No command line flag is needed. `--schedule file.yml` still works for a workflow the map does not name (it reads the workflow's `on.schedule`). If a workflow is in both, the map wins.
+- A new entry starts counting when the agent first sees it; nothing from the past is made up. A removed entry stops firing.
+- While the setting cannot be read (a failed read or a broken file), no schedule fires, `--schedule` ones included, and nothing is forgotten. It is logged once per commit. A 404 for the file is looked at again on the next poll before it counts as "no file".
+- An entry whose name the agent cannot claim is a broken setting; one naming no workflow on the branch is logged.
+- A scheduled run that still waits when the next one falls due is replaced by it (BL-1655): the newest commit is checked, and the new run keeps the waiting time of the old one.
+- The agent keeps polling and queueing pull requests and pushes, but a run whose own checkout holds a broken `local-ci.yml` still fails with that error.
+- Redeploy the agent before adding the map to the real file: an older agent refuses the unknown `schedule` key.
 
 ## Modules, config and extraction (owner direction 2026-11-25: modular, reusable for other projects)
 
@@ -175,7 +194,7 @@ Backlog items and the checklist live in [../BACKLOG.md](../BACKLOG.md); an item 
 
 - Windows-host runs of `ubuntu` jobs: the `go-race` job needs a C compiler on Windows; if the PC has none, that job is `skip` with the reason shown until one is installed.
 - macOS entries of `desktop-sidecar` cannot run on a Windows PC; they stay on GitHub as a manual job and are listed as not run locally.
-- Disk: worktree plus caches about 3 to 6 GB per active run; the agent prunes work areas older than 24 h and caches over a size limit.
+- Disk: worktree plus caches about 3 to 6 GB per active run; the agent removes the worktrees, profile and temp folder that a killed run left behind after 24 h, finished runs' logs and work areas after 7 days or over 10 GB, and caches over a size limit.
   Housekeeping on the developer PC (session scratch, merged worktrees, Temp probes, Go cache) is separate: `tools/maint/Housekeeping.ps1` (CLAUDE.md, BL-597). It never touches the agent's work areas or caches. It caps the developer's own Go build caches at 8 GB each (the same cap as the runner cache, `DefaultCacheLimit` in `internal/localci/cachetrim.go`), including the one the Claude desktop app keeps under `Packages\Claude_*\LocalCache\Local\go-build` (BL-730).
 
 ## Future work (not in scope now)

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isAppFile, noVisibleReason, noteProblems } from './check-whatsnew-note.mjs';
+import { isAppFile, noVisibleReason, noteProblems, releaseProblems } from './check-whatsnew-note.mjs';
 
 const M = (...files) => files.map((file) => ({ status: 'M', file }));
 const app = 'internal/blackbox/facts.go';
@@ -86,4 +86,16 @@ test('the command reads the real change: 1 without a note, 0 with one, 2 when gi
   assert.equal(run('--base', 'withapp').status, 0);
   assert.equal(run('--base', 'no-such-ref').status, 2);
   assert.equal(run().status, 2);
+});
+
+test('at release time each app change needs its note or its reason', () => {
+  const merge = (subject, changes) => ({ commit: 'abcdef1234567', subject, changes });
+  const bodies = { 1: 'No visible change: only internal reads moved', 2: 'nothing said' };
+  const found = releaseProblems({
+    merges: [merge('Merge pull request #1 from a/b', M(app)), merge('Merge pull request #2 from a/b', M(app)), merge('direct push', M(app)), merge('Merge pull request #3 from a/b', M('docs/a.md'))],
+    bodyOf: (n) => bodies[n],
+  });
+  assert.equal(found.length, 2);
+  assert.match(found[0], /pull request #2/);
+  assert.match(found[1], /commit abcdef123/);
 });

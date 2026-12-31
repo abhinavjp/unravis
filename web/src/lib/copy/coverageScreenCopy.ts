@@ -1,10 +1,19 @@
 /** Every word of the coverage screen (BL-1005), as the approved prototype says it. */
 const TYPE_NAMES: Record<string, string> = {
   host_metrics: 'Host numbers', processes: 'Programs running', events: 'Windows events', sql: 'SQL Server',
-  iis_log: 'IIS request logs', queue: 'Waiting requests per pool', services: 'Windows services'
+  iis_log: 'IIS request logs', queue: 'Waiting requests per pool', services: 'Windows services', redis: 'Redis', mongo: 'MongoDB'
 };
 const TYPE_HINTS: Record<string, string> = { host_metrics: 'Processor, memory, disk', iis_log: 'Web request log', queue: 'Queued requests' };
 const s = (n: number) => (n === 1 ? '' : 's');
+/** The line under the SQL row: what is wrong, and what "Show details" adds. Keyed by the answer's SQL code or verdict (BL-AUD-079). */
+const SQL_ROW: Record<string, { cause: string; details?: string }> = {
+  'login-failed': { cause: 'The SQL login password was refused.', details: 'The saved password for the SQL login did not work. Run the command above and send the output to your database administrator.' },
+  'too-many-rights': { cause: 'The SQL login has too many rights, so Unravis refused to use it. Ask your database administrator to give it read-only rights.', details: 'Unravis only uses a read-only SQL login for safety. Run the command above if your database administrator needs the exact rights.' },
+  'needs-grant': { cause: 'The SQL login is missing a right the recorder needs.', details: 'The recorder tried to sign in, but SQL Server blocked it. Run the command above and send the output to your database administrator.' },
+  denied: { cause: 'The SQL server refused the recorder.', details: 'SQL Server refused the connection for another reason. Run the command above and send the output to your database administrator.' },
+  'not-recording': { cause: 'SQL is not running or is turned off.' },
+  'not-reported': { cause: 'This recorder cannot say why SQL is off.', details: 'This older recorder does not send the SQL error. Run the command above on that computer to see why SQL is off.' }
+};
 
 export const COVERAGE_TEXT = {
   open: 'Coverage',
@@ -12,6 +21,20 @@ export const COVERAGE_TEXT = {
   title: 'Coverage',
   host: (name: string) => 'the computer called ' + name,
   refresh: 'Refresh',
+  checked: 'Checked again just now.',
+  checkedCopy: 'Checked again just now. This computer holds nothing newer.',
+  checkedStopped: (ago: string) => 'Checked again just now. Still stopped. Last reading ' + ago + ' ago.',
+  checkedNewest: (ago: string) => 'Checked again just now. Newest reading ' + ago + ' ago.',
+  sqlRow: (key: string) => SQL_ROW[key],
+  sqlRowAbsent: (name: string) => 'SQL Server is not installed on the computer called ' + name + '.',
+  showDetails: 'Show details',
+  hideDetails: 'Hide details',
+  noComparisonHeadline: 'Recording now. There is no recording to compare with for your comparison period.',
+  gapHeadline: 'Recording now, but the investigation window has a gap.',
+  gapHeadlineHint: 'Nothing to do. The gaps are already counted; open Partly recorded in the table to see when.',
+  referenceHelp: 'About the comparison period',
+  gapList: 'List of gaps',
+  tooLong: (days: number) => 'Longer than the ' + days + ' day' + s(days) + ' allowed here',
   close: 'Close',
   help: 'Help with coverage',
   helpLines: [
@@ -33,6 +56,12 @@ export const COVERAGE_TEXT = {
   cutShort: 'The read was cut short. Some readings may be missing.',
   cutShortHint: 'Press Try again to read the recording once more.',
   stoppedSince: (ago: string, at: string) => 'Stopped. Last reading ' + ago + ' ago, ' + at + '.',
+  copyHint: 'This is a copy pulled from the server, not the live recording. Pull it again to see later minutes.',
+  copyProblem: (what: string) => 'When it was pulled: ' + what,
+  copyWindow: (at: string) => 'This copy ends at ' + at + '. Later minutes are not counted.',
+  copyDay: 'No window is chosen, so this shows the last 24 hours before the pull.',
+  whenPulled: 'When pulled',
+  whenPulledHint: 'When pulled = the last reading before the pull.',
   stoppedHint: 'The recorder is not running on this computer. Start the Unravis Blackbox service on that computer, then press Refresh.',
   sqlNeedsGrant: 'SQL login needs permission.',
   sqlTooMany: 'SQL login has too many rights.',

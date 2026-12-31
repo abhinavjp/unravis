@@ -210,6 +210,8 @@ type EventEntry struct {
 	Level    uint8     `json:"level"`
 	Count    uint32    `json:"count"`
 	T        time.Time `json:"t"`
+	// Reason is the numeric reason code of a User32 1074 restart request; 0 is not read. Never its text.
+	Reason uint32 `json:"reason,omitempty"`
 }
 
 type TCPGroup struct {
@@ -247,6 +249,9 @@ type TCPGroup struct {
 	// When StatesTruncated is true the ranking covers only the part of the
 	// table that was scanned, so it may not be the true top.
 	Owners []TCPOwner `json:"owners,omitempty"`
+	// DynamicPorts is the dynamic port range and the TIME_WAIT connections on it
+	// (BL-818, dynports.go). Absent unless "host.tcpports" is switched on.
+	DynamicPorts *TCPDynamicPorts `json:"dynamicPorts,omitempty"`
 }
 
 // TCPOwner is one process's socket count. Only the owning process id and the

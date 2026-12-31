@@ -65,6 +65,7 @@ func serverStatusDoc() bson.D {
 		{"repl", 0}, {"metrics", 0}, {"locks", 0}, {"tcmalloc", 0},
 		{"wiredTiger", 1}, {"connections", 1}, {"opcounters", 1}, {"network", 1},
 		{"mem", 1}, {"globalLock", 1}, {"asserts", 1}, {"extra_info", 1},
+		{"opLatencies", 1},
 	} {
 		d = append(d, bson.E{Key: s.k, Value: s.v})
 	}

@@ -22,6 +22,12 @@ const (
 	SnapDriveFull SnapshotReason = "drive-full"
 	SnapFileOpen  SnapshotReason = "file-open"
 	SnapOther     SnapshotReason = "other"
+	// A bundle names these two apart.
+	SnapTooBig       SnapshotReason = "too-big"
+	SnapNoRecordings SnapshotReason = "no-recordings"
+	// Only a bundle the recorder makes by itself ends with these.
+	SnapNoReading SnapshotReason = "free-space-unknown"
+	SnapStopped   SnapshotReason = "stopped"
 )
 
 // SnapshotError is a snapshot that failed. A half snapshot was removed.

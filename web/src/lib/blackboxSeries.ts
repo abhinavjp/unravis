@@ -4,6 +4,7 @@
  * same Windows counters as Perfmon (PDH), so these charts show the same numbers Perfmon would, downsampled by the server.
  * A value that was not read is absent in the answer and stays absent here: a line breaks, it never drops to 0.
  */
+import { readSqlTop } from './blackboxSqlTop';
 import { SERIES_BODY_CAP } from './binaryBody';
 import { readCpuPoints, readSqlCards } from './blackboxSqlChecks';
 import { SQL_DMV_GROUP, sqlDmvLine, type SeriesSql } from './blackboxSqlNames';
@@ -21,6 +22,26 @@ export interface SeriesProc { name: string; peakCpuPct: number; cpu: SeriesPoint
 export interface SeriesGap { from: string; to: string; seconds: number; cause: string }
 export interface SeriesMarker { t: string; kind: string; detail?: string }
 export interface SeriesEventId { channel: number; eventId: number; level: number; count: number }
+/**
+ * One Windows event row split by its source (BL-1141). provider is the recorder's fixed code: absent on a recording made before
+ * the source was kept, 254 an unlisted source, 255 a source that could not be read. The words (providerName, providerPlain,
+ * providerLabel, meaning) come from the server's fixed table, never from the recorded PC.
+ */
+export interface SeriesEventProvider extends SeriesEventId {
+  provider?: number; providerName?: string; providerPlain?: string; providerLabel?: string; meaning?: string; firstAt?: string; lastAt?: string;
+}
+const text = (v: unknown): string | undefined => typeof v === 'string' && v ? v : undefined;
+/** Keeps only the known fields of an event row, each in its own type, so nothing else from the answer reaches the table. */
+function eventProvider(e: SeriesEventId): SeriesEventProvider {
+  const r = e as unknown as Record<string, unknown>;
+  const stamp = (v: unknown) => typeof v === 'string' && Number.isFinite(Date.parse(v)) ? v : undefined;
+  return {
+    channel: e.channel, eventId: e.eventId, level: e.level, count: e.count,
+    provider: typeof r.provider === 'number' && Number.isFinite(r.provider) && r.provider > 0 ? r.provider : undefined,
+    providerName: text(r.providerName), providerPlain: text(r.providerPlain), providerLabel: text(r.providerLabel), meaning: text(r.meaning),
+    firstAt: stamp(r.firstAt), lastAt: stamp(r.lastAt)
+  };
+}
 export interface SeriesDump { name: string; size: number; mtime: string; target?: string }
 export interface SeriesAnswer {
   start: string; end: string; bucketSeconds: number; intervalSeconds: number; samples: number; first?: string; last?: string;
@@ -28,6 +49,8 @@ export interface SeriesAnswer {
   /** From when this answer read everything saved, the oldest saved reading, and the days-to-keep setting (absent when the source does not say, or from an older server). */
   coveredFrom?: string; oldestSaved?: string; keepDays?: number;
   lines: SeriesLine[]; groups: SeriesGroupCover[]; processes: SeriesProc[]; eventIds: SeriesEventId[]; dumps: SeriesDump[];
+  /** The event rows split by source, with their words and times. Absent from an older server: the table then reads eventIds. */
+  eventProviders?: SeriesEventProvider[];
   gaps: SeriesGap[];
   /** Runs of samples whose reading of the PC itself (CPU, memory, disk, network) was slow: those lines break across them, the other lines carry on. Absent from an older server. */
   hostBreaks?: SeriesGap[];
@@ -36,7 +59,7 @@ export interface SeriesAnswer {
   /** What the SQL service's part of the answer rests on. Absent from an older server. */
   sql?: SeriesSql;
 }
-export interface SeriesRequest { start: string; end: string; points?: number; width?: number; shape?: 'm4'; /** Also the five SQL Server cards (sql.checks). */ sqlChecks?: boolean }
+export interface SeriesRequest { start: string; end: string; points?: number; width?: number; shape?: 'm4'; /** Also the five SQL Server cards (sql.checks). */ sqlChecks?: boolean; /** The per-minute summaries on a window over 2 hours, and only the stored ones (blackboxSummaryFirst.ts). */ resolution?: 'auto'; storedOnly?: boolean; /** Also the slow Redis command, latency spike and MongoDB operation lists (blackboxRows.ts). */ rows?: boolean }
 
 /** An own property of a plain lookup table, never one inherited from Object (recorded text can say "constructor"). */
 export const own = <T>(rec: Record<string, T>, key: unknown): T | undefined => (typeof key === 'string' && Object.prototype.hasOwnProperty.call(rec, key) ? rec[key] : undefined);
@@ -53,7 +76,7 @@ function readSql(v: unknown): SeriesSql | undefined {
   return {
     files: num(v.files), samples: num(v.samples), missing: num(v.missing), dropped: num(v.dropped), corrupt: num(v.corrupt), torn: num(v.torn), truncated: num(v.truncated),
     locked: v.locked === true, unsupported: v.unsupported === true, limited: v.limited === true, newer: v.newer === true, failed: v.failed === true,
-    ...(checks ? { checks } : {}), ...(cpuPoints ? { cpuPoints } : {})
+    ...(checks ? { checks } : {}), ...(cpuPoints ? { cpuPoints } : {}), ...readSqlTop(v)
   };
 }
 
@@ -79,6 +102,7 @@ export function readSeriesAnswer(v: unknown): SeriesAnswer | null {
     lines: v.lines as SeriesLine[], groups: v.groups as SeriesGroupCover[], processes: (isArr(v.processes) ? v.processes : []) as SeriesProc[],
     targetStates: (isArr(v.targetStates) ? v.targetStates : []).filter((t): t is SeriesTargetState => isObj(t) && [t.kind, t.name, t.state].every((s) => typeof s === 'string') && typeof t.samples === 'number'),
     eventIds: (isArr(v.eventIds) ? v.eventIds : []).filter((e): e is SeriesEventId => isObj(e) && [e.channel, e.eventId, e.level, e.count].every((n) => typeof n === 'number' && Number.isFinite(n))),
+    eventProviders: isArr(v.eventProviders) ? v.eventProviders.filter((e): e is SeriesEventId => isObj(e) && [e.channel, e.eventId, e.level, e.count].every((n) => typeof n === 'number' && Number.isFinite(n))).map(eventProvider) : undefined,
     dumps: (isArr(v.dumps) ? v.dumps : []).filter((d): d is SeriesDump => isObj(d) && typeof d.name === 'string' && typeof d.mtime === 'string' && typeof d.size === 'number'),
     state: isObj(v.state) && typeof v.state.label === 'string' ? { state: typeof v.state.state === 'string' ? v.state.state : '', label: v.state.label, detail: typeof v.state.detail === 'string' ? v.state.detail : '', tone: typeof v.state.tone === 'string' ? v.state.tone : '' } : undefined,
     gaps: (v.gaps as unknown[]).filter(isGap),
@@ -170,7 +194,7 @@ export const GROUP_TITLES: Record<string, string> = {
   host: 'Machine', diskCpu: 'Disks and processor detail', memPressure: 'Memory pressure', vm: 'Virtual machine', tcp: 'Network (TCP)',
   http: 'HTTP.sys request queues', iis: 'IIS worker processes', aspnet: 'ASP.NET', clr: '.NET runtime', proc10: 'Watched programs',
   procIO: 'Watched programs: disk and memory', sqlHost: 'SQL Server', sqlDmv: 'SQL Server: deeper checks', events: 'Windows events',
-  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log', iisSites: 'IIS sites', netCore: '.NET Core runtime', volumes: 'Drive free space', facts: 'Server details (counts)'
+  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log', saltLog: 'Salt minion log', iisSites: 'IIS sites', netCore: '.NET Core runtime', volumes: 'Drive free space', facts: 'Server details (counts)', iisLog: 'IIS request logs', extraCounters: 'Extra Windows readings', dumps: 'Crash dump files'
 };
 export const GROUP_ORDER = Object.keys(GROUP_TITLES);
 
@@ -182,6 +206,7 @@ const FIELD_NAMES: Record<string, string> = {
   cpu: 'Processor busy (% Processor Time)', memAvail: 'Memory available (Available Bytes)', memCommit: 'Memory committed (Committed Bytes)',
   diskQueue: 'Disk queue (Current Disk Queue Length)', diskMs: 'Disk time per transfer (Avg. Disk sec/Transfer)',
   diskFreePct: 'Free space on the recordings drive', netInBps: 'Network data in (Bytes Received/sec)', netOutBps: 'Network data out (Bytes Sent/sec)',
+  netInLinkPct: 'Network data in (percent of link speed)', netOutLinkPct: 'Network data out (percent of link speed)', // BL-821
   currentQueueSize: 'Requests waiting in queue (CurrentQueueSize)', maxQueueItemAge: 'Oldest waiting request (MaxQueueItemAge)',
   rejectedRequests: 'Requests turned away (RejectedRequests)', arrivalRate: 'Requests arriving (ArrivalRate)',
   applicationQueueRequests: 'Requests waiting in app queues (Requests In Application Queue; 0 is normal in Integrated mode)',
@@ -242,6 +267,7 @@ const SERVICE_FIELD_NAMES: Record<string, string> = {
   getmorePerSec: 'MongoDB cursor reads', commandPerSec: 'MongoDB commands', pageFaultsPerSec: 'MongoDB page faults',
   queueReaders: 'Reads waiting', queueWriters: 'Writes waiting', activeReaders: 'Reads running', activeWriters: 'Writes running',
   asserts: 'MongoDB asserts',
+  readLatencyMs: 'MongoDB read time', writeLatencyMs: 'MongoDB write time', commandLatencyMs: 'MongoDB command time',
   cacheBytes: 'MongoDB cache in use', cacheDirtyBytes: 'MongoDB cache not yet saved', cacheMaxBytes: 'MongoDB cache size',
   cacheUsedPct: 'MongoDB cache full', cacheDirtyPct: 'MongoDB cache not yet saved (share)',
   ticketsReadOut: 'Read slots in use', ticketsReadAvail: 'Read slots free', ticketsWriteOut: 'Write slots in use', ticketsWriteAvail: 'Write slots free',
@@ -264,7 +290,22 @@ const SERVICE_FIELD_NAMES: Record<string, string> = {
   rdb_last_bgsave_time_sec: 'Redis last save took', rdb_last_cow_size: 'Redis memory copied by last save',
   aof_current_size: 'Redis write log size', aof_base_size: 'Redis write log size after rewrite', aof_last_rewrite_time_sec: 'Redis last log rewrite took',
   aof_delayed_fsync: 'Redis delayed disk writes', total_error_replies: 'Redis errors returned', total_forks: 'Redis process copies made',
-  sync_full: 'Redis full copy resyncs', sync_partial_err: 'Redis failed partial resyncs', cluster_enabled: 'Redis cluster mode on'
+  sync_full: 'Redis full copy resyncs', sync_partial_err: 'Redis failed partial resyncs', cluster_enabled: 'Redis cluster mode on',
+  cfg_maxmemory: 'Redis memory limit (setting)', cfg_maxclients: 'Redis client limit (setting)', cfg_timeout: 'Redis idle client timeout', cfg_tcp_keepalive: 'Redis keep-alive time',
+  cfg_hz: 'Redis background task rate', cfg_databases: 'Redis databases', cfg_slowlog_log_slower_than: 'Redis slow command threshold', cfg_latency_monitor_threshold: 'Redis latency threshold',
+  cfg_repl_backlog_size: 'Redis copy backlog size', cfg_appendonly: 'Redis write log setting on', cfg_stop_writes_on_bgsave_error: 'Redis stops writes when a save fails',
+  cfg_save_rules: 'Redis save rules', cfg_save_shortest_sec: 'Redis shortest save rule', rdb_file_bytes: 'Redis snapshot file size', rdb_file_age_sec: 'Redis snapshot file age',
+  aof_file_bytes: 'Redis write log files size', aof_file_age_sec: 'Redis write log files age', errors_other: 'Redis other errors', errors_ERR: 'Redis command errors',
+  errors_OOM: 'Redis out of memory errors', errors_WRONGTYPE: 'Redis wrong type errors', cluster_state_ok: 'Redis cluster working', cluster_slots_assigned: 'Redis cluster slots assigned',
+  errors_NOAUTH: 'Redis refusals: not signed in', errors_NOPERM: 'Redis refusals: no permission', errors_WRONGPASS: 'Redis refusals: wrong password', errors_BUSY: 'Redis refusals: busy running a script',
+  errors_BUSYKEY: 'Redis errors: key already exists', errors_BUSYGROUP: 'Redis errors: stream group already exists', errors_NOGROUP: 'Redis errors: stream or group missing', errors_LOADING: 'Redis refusals: still loading data',
+  errors_READONLY: 'Redis refusals: write sent to a read-only copy', errors_MASTERDOWN: 'Redis refusals: copy has lost its main server', errors_MISCONF: 'Redis refusals: settings or save problem', errors_NOREPLICAS: 'Redis refusals: too few copies for a write',
+  errors_NOSCRIPT: 'Redis errors: script not found', errors_EXECABORT: 'Redis errors: transaction dropped', errors_CROSSSLOT: 'Redis errors: keys on different cluster slots', errors_MOVED: 'Redis redirects: slot moved to another node',
+  errors_ASK: 'Redis redirects: slot is being moved', errors_CLUSTERDOWN: 'Redis refusals: cluster is down', errors_TRYAGAIN: 'Redis refusals: try again during a slot move', errors_UNBLOCKED: 'Redis errors: waiting command was released',
+  errors_NOTBUSY: 'Redis errors: no script to stop',
+  cluster_slots_ok: 'Redis cluster slots working', cluster_slots_pfail: 'Redis cluster slots doubtful', cluster_slots_fail: 'Redis cluster slots failed',
+  cluster_known_nodes: 'Redis cluster nodes known', cluster_size: 'Redis cluster primaries', sentinel_masters: 'Sentinel watched servers',
+  sentinel_masters_not_ok: 'Sentinel watched servers not ok', sentinel_replicas: 'Sentinel replicas', sentinel_sentinels: 'Sentinels watching', sentinel_tilt: 'Sentinel tilt mode'
 
 };
 const SERVICE_GROUPS = ['redis', 'mongo', 'mongoOps'];
@@ -281,9 +322,22 @@ function split(key: string): { group: string; where: string; field: string } {
   return { group, where, field };
 }
 
+/** Whose a line is, in plain words: a watched target ("svc:x", "pool:x"), an HTTP.sys queue Windows gave no name ("---1"), a disk ("0 C: D:"). */
+function plainWhere(group: string, where: string): string {
+  const target = /^(svc|pool):(.+)$/.exec(where);
+  if (target) return (target[1] === 'svc' ? 'service ' : 'app pool ') + target[2];
+  const unnamed = group === 'http' ? /^---(\d+)$/.exec(where) : null;
+  if (unnamed) return 'unnamed queue ' + unnamed[1];
+  const disk = group === 'diskCpu' ? /^(\d+)((?: [A-Za-z]:)*)$/.exec(where) : null;
+  if (disk) return 'disk ' + disk[1] + (disk[2] ? ' (' + disk[2].trim() + ')' : '');
+  return where;
+}
+
 /** The plain name of a measurement and, for a named thing (pool, instance, disk, program), whose it is. */
 export function seriesName(key: string): { name: string; where: string; group: string } {
-  const { group, where, field } = split(key);
+  const parts = split(key);
+  const { group, field } = parts;
+  const where = plainWhere(group, parts.where);
   if (group === SQL_DMV_GROUP) {
     const l = sqlDmvLine(key);
     if (l) return { name: l.name, where: l.where, group };
@@ -296,6 +350,10 @@ export function seriesName(key: string): { name: string; where: string; group: s
   if (group === 'redisLog' || group === 'mongoLog') {
     const words = { lines: 'log lines', warnings: 'warnings', errors: 'errors', fatal: 'fatal errors', restarts: 'server starts', saveFailed: 'failed saves', outOfMemory: 'out of memory lines', slowDisk: 'slow disk lines', slowOperations: 'slow operations', elections: 'elections' };
     return { name: (group === 'redisLog' ? 'Redis ' : 'MongoDB ') + (own(words, field) ?? field), where, group };
+  }
+  if (group === 'saltLog') {
+    const words = { lines: 'log lines', warnings: 'warnings', errors: 'errors', fatal: 'critical errors', restarts: 'minion starts', masterUnreachable: 'master not reached lines', authFailed: 'sign-in refused lines', jobFailed: 'failed job lines' };
+    return { name: 'Salt minion ' + (own(words, field) ?? field), where, group };
   }
   if (group === 'services') {
     const name = field === 'state' ? 'Service state (1 stopped, 4 running)' : field === 'restarts' ? 'Service restarts' : field === 'exitCode' ? 'Service last exit code' : field;
@@ -318,6 +376,22 @@ export function spreadLabels(places: number[], minGap: number): boolean[] {
   }
   return show;
 }
+
+/**
+ * Which labels on a chart to print, for the shaded stretches (start, end) and then the marks. A stretch is named only when its name
+ * fits inside it (LABEL_PX), so the words never sit on a line beside it; names that would run into each other are thinned.
+ */
+export function chartLabels(areas: Array<[number, number]>, marks: number[], visibleMs: number, plotPx: number): boolean[] {
+  const perPx = visibleMs / Math.max(1, plotPx);
+  const fits = areas.map(([from, to]) => to - from >= LABEL_PX * perPx);
+  const places = [...areas.map(([from, to]) => (from + to) / 2), ...marks];
+  const wanted = places.map((_, i) => i).filter((i) => i >= areas.length || fits[i]);
+  const spread = spreadLabels(wanted.map((i) => places[i]), Math.max(visibleMs * 0.1, 90 * perPx));
+  const show = places.map(() => false);
+  wanted.forEach((i, n) => { show[i] = spread[n]; });
+  return show;
+}
+const LABEL_PX = 80;
 
 export const seriesTitle = (key: string): string => {
   const n = seriesName(key);
@@ -480,16 +554,20 @@ export function pickerGroups(lines: SeriesLine[]): Array<{ group: string; title:
   }));
 }
 
-/** The units of the picked lines, in first-picked order: one chart strip per unit, so no two scales share an axis. */
-export function unitStrips(keys: string[], lines: SeriesLine[]): Array<{ unit: SeriesUnit; keys: string[] }> {
+/**
+ * The units of the picked lines, in first-picked order: one chart strip per unit, so no two scales share an axis. A line that `apart`
+ * names never shares a strip with the others, whatever its unit (the web times of Find the cause beside the disk times).
+ */
+export function unitStrips(keys: string[], lines: SeriesLine[], apart: (l: SeriesLine) => boolean = () => false): Array<{ unit: SeriesUnit; keys: string[]; apart?: true }> {
   const byKey = new Map(lines.map((l) => [l.key, l]));
-  const strips: Array<{ unit: SeriesUnit; keys: string[] }> = [];
+  const strips: Array<{ unit: SeriesUnit; keys: string[]; apart?: true }> = [];
   for (const k of keys) {
     const l = byKey.get(k);
     if (!l) continue;
     const u = seriesUnit(l.key, l.unit);
-    let s = strips.find((x) => x.unit === u);
-    if (!s) { s = { unit: u, keys: [] }; strips.push(s); }
+    const own = apart(l);
+    let s = strips.find((x) => x.unit === u && !!x.apart === own);
+    if (!s) { s = own ? { unit: u, keys: [], apart: true } : { unit: u, keys: [] }; strips.push(s); }
     s.keys.push(k);
   }
   return strips;

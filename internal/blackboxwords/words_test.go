@@ -117,3 +117,17 @@ func TestRecordedTextIsNotRepeated(t *testing.T) {
 		t.Fatalf("recorded text got through: %s", out)
 	}
 }
+
+// BL-1351: history cut short by a nearly full drive says so in What happened; an ordinary removal has no sentence.
+func TestSpaceRemovalSaysWhy(t *testing.T) {
+	for detail, want := range map[string]string{
+		"removed 144 file(s), 140 of them to keep 10% of the drive free, oldest first: bb-20261215-00.ndjson to bb-20261220-23.ndjson": "140 recording files were deleted to keep 10% of the drive free. Free some space on that drive to keep a longer history.",
+		"removed 1 file(s), oldest first: bb-20261215-00.ndjson to bb-20261215-00.ndjson":                                              "",
+	} {
+		a := Answer{Start: "2026-12-20T10:00:00Z", End: "2026-12-20T11:00:00Z", Markers: []Marker{{T: "2026-12-20T10:05:00Z", Kind: "housekeeping", Detail: detail}}}
+		got := Say(a, nil, nil)
+		if len(got.Items) != 1 || got.Items[0].Title != "Old recordings were removed" || got.Items[0].Detail != want {
+			t.Errorf("%q: %+v, want detail %q", detail, got.Items, want)
+		}
+	}
+}

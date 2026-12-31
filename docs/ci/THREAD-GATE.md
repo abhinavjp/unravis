@@ -21,7 +21,7 @@ It works in Git Bash on the PC and in a Linux container. It repeats what GitHub 
 7. Go tests of the affected packages, compared with the baseline, like `fast-build`.
 8. `go mod tidy` when `go.mod` or `go.sum` changed.
 9. `golangci-lint --new-from-rev` (the pull request's lint job).
-10. Web type check and tests when `web/` or a file the web tests read changed (needs `cd web && npm ci` once). It never runs `npm run build`: that rewrites the generated folders.
+10. Web type check and tests when `web/` or a file the web tests read changed (a worktree without `web/node_modules` gets it by `npm ci` first; a link to shared packages is used as it is). It never runs `npm run build`: that rewrites the generated folders.
 
 Every check that waits for no lock and no slot runs first: steps 2, 3, 13, 5 and 6, then `go vet` (7) and lint (11). If one fails, the steps that wait (tool tests, Go tests, web) are skipped and the run ends (PREPUSH_FAILFAST=0 runs everything anyway). The step numbers are names, not the order (BL-1260).
 
@@ -35,6 +35,8 @@ Options: `--skip-tests` (the slow step; only when the change is docs or tooling 
 Settings (environment): `PREPUSH_PR_BODY_FILE` (the written pull request description, so that a `Matrix: unchanged, <reason>` line answers matrix rule R3 before the push), `PREPUSH_LOCK_WAIT_SECS` (default 2700, the queue of the CI agent and other gates is often longer than 10 minutes, `0` = wait for ever), `PREPUSH_LOCK_PROGRESS_SECS` (default 30), `PREPUSH_LOCK_STATE_DIR` (a CI store folder other than the agent's, for trying this out with a fake lock). Not a number: the default is used and a line says so. To go on after a failed wait: wait for the holder and run the gate again, or `PREPUSH_LOCK_WAIT_SECS=5400 bash tools/ci/prepush.sh`. Each of steps 8 and 9 can wait that long, and steps 4, 9 and 12 can also wait for a heavy slot (below). A builder's own timeout should be longer than all of that plus the tests, or it should set a shorter `PREPUSH_LOCK_WAIT_SECS`, so the gate's message, not a kill, ends the run. Same command by hand: `homestretch ci exclusive <resource> --max-wait 10m --progress-every 30s --no-steal -- <command>`.
 
 **The PC-wide limit on heavy checks (steps 4, 9 and 12, BL-1250).** On Windows the tool tests, the Go tests and the web checks each take one of two machine-wide slots (`tools/ci/heavy-slot.mjs`, locks `prepush-heavy-1` and `prepush-heavy-2` in the same lock folder as the desktop lock), run at below-normal priority and share the cores between the slots. A third pre-push run waits and says so once a minute. Step 9 holds its slot for the ordinary packages only: the desktop packages run after it, without a slot, so a run that waits for the desktop lock never blocks another run's checks (BL-1257). Steps 7, 8 and 11 take no slot but also run at below-normal priority. After 90 minutes without a slot the step fails as "did not run", never as a pass. A step that was stopped halfway fails as "cut off", and the Go step also fails when a package has no final result, one that never started included. A slot whose holder was killed is freed on its own, also when Windows gave the holder's process id to another program. A waiting run whose terminal was closed gives up. Order: slot first, desktop lock second.
+
+**Memory (same helper).** On Windows a heavy check does not start while less than 8 GB of memory is free or more than 88% of the commit limit is in use; it waits and says why, and starts again at 10 GB and 85% (`PREPUSH_MIN_FREE_RAM_GB`, `PREPUSH_MAX_COMMIT_PCT`, `0` = off). The free memory limit shrinks on a PC with less than 64 GB. Running checks are not touched. The local CI agent holds new runs at the same limits (state `low-memory`).
 Settings: `PREPUSH_HEAVY_SLOTS` (default 2, `0` = no limit), `PREPUSH_HEAVY_WAIT_SECS` (default 5400, `0` = wait for ever). Not covered: the Home Stretch agent's own CI jobs, which have their own limits, scoped runs, and the Factory implement worker (`tools/factory/actors/implement.mjs` runs the gate with `CI=1`, because its 30-minute limit is shorter than the wait for a slot). The queue has no fixed order: a run that looks at the right moment may go before one that waited longer.
 
 Also run (not numbered above): the scope (`fast-scope.mjs`), the action-pin check, and `go test -tags tauri_sidecar .` like the Fast gate.
@@ -89,6 +91,15 @@ Check these first; they are where the 277 failures came from. Read the pull requ
 - [ ] **Self-documenting** (owner rule 2026-12-03): every new CLI command has a Short line, an example and a usage line on each flag; every new MCP tool and input has a description; the Code mode typings come from those descriptions. The tests `TestEveryCommandIsSelfDocumenting` and `TestEveryToolIsSelfDocumenting` fail a new gap. The reviewer reads the help as a stranger would: could an AI use the command from `--help` alone? Never add a line to a `*-debt.txt` file to make the test pass.
 
 Findings are labelled MUST (red on CI or breaks Windows) or SHOULD. A reviewer does not re-run the whole gate; one `windows-risk.mjs` run and the evidence lines are enough.
+
+### Hand the merge to the Factory
+
+When the review of the pushed commit is clean and written on the pull request, register it and end the turn. Do not keep a session open to wait for GitHub:
+
+`node tools/factory/watchdog/merge-when-green.mjs register --pr <n> --head <full sha> --reviewed-by "<who>" --review "<verdict and where it is>"`
+
+It waits for the required check on that exact commit, then merges it; a new commit needs a new review and a new registration.
+Rules and limits: `docs/factory/DURABLE-DEVELOPMENT.md`, "Merging a reviewed pull request with no session open".
 
 ## 4a. Completeness: does a person reach this?
 A ticked backlog item needs an entry point, a click path, a named test and a verified tag; a new route, MCP tool, CLI command or collector needs a caller or entry; backend-only work is never "done". `bash tools/ci/prepush.sh` step 13 and the `ci-tools` job run `tools/completeness/check.mjs`; only new gaps block, and the baseline may grow only with the PR label `gate-change`. Details: docs/ci/COMPLETENESS-GATES.md.

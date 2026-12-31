@@ -41,6 +41,11 @@
   --setup-neutral: #93a39b;
   --focus: #7ff0d0;
   --scrim: rgb(2 5 9 / 62%);
+  /* "Let the AI agent read this", with its approved prototype's values. */
+  --ai-warn: #e3b341;
+  --ai-tint: rgb(63 214 176 / 9%);
+  --ai-scrim: rgb(2 5 9 / 72%);
+  --ai-lift: 0 12px 32px rgb(0 0 0 / 40%);
   --shadow-pop: 0 18px 60px rgb(0 0 0 / 40%);
   --chart-empty: #0a0f0d;
   --heat-1: #1d3a52;
@@ -94,6 +99,10 @@
     --setup-neutral: #4a525c;
     --focus: #0b6b57;
     --scrim: rgb(20 28 40 / 38%);
+    --ai-warn: #8a5609;
+    --ai-tint: rgb(11 107 87 / 7%);
+    --ai-scrim: rgb(20 28 40 / 45%);
+    --ai-lift: 0 12px 32px rgb(20 28 40 / 10%);
     --chart-empty: #efefec;
     --heat-1: #dce9f6;
     --heat-2: #83bdb5;
@@ -146,6 +155,10 @@
   --setup-neutral: #4a525c;
   --focus: #0b6b57;
   --scrim: rgb(20 28 40 / 38%);
+  --ai-warn: #8a5609;
+  --ai-tint: rgb(11 107 87 / 7%);
+  --ai-scrim: rgb(20 28 40 / 45%);
+  --ai-lift: 0 12px 32px rgb(20 28 40 / 10%);
   --chart-empty: #efefec;
   --heat-1: #dce9f6;
   --heat-2: #83bdb5;

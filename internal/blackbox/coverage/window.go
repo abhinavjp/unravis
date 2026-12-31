@@ -34,6 +34,8 @@ type WindowInput struct {
 	IntervalSeconds       int
 	Times                 map[string][]int64
 	Truncated, ClockAhead bool
+	// PulledThrough is set only for a saved copy pulled from a server: what happened later is not in it, so later minutes are not judged.
+	PulledThrough *time.Time
 	// Unread names the kinds that have their own files and could not be read (SQL: only an administrator may open them).
 	Unread map[string]bool
 	// SampleTimes holds the time in milliseconds of every sample the recorder wrote in the window, whatever it carried: proof the recorder
@@ -72,9 +74,11 @@ type WindowKind struct {
 
 // WindowResult is the answer for one window: the window actually judged and the kinds of WindowKinds.
 type WindowResult struct {
-	From            time.Time    `json:"from"`
-	To              time.Time    `json:"to"`
-	ClampedToNow    bool         `json:"clampedToNow,omitempty"`
+	From         time.Time `json:"from"`
+	To           time.Time `json:"to"`
+	ClampedToNow bool      `json:"clampedToNow,omitempty"`
+	// ClampedToPull: the recording is a saved copy and the window reached past its last pull; To is the pull.
+	ClampedToPull   bool         `json:"clampedToPull,omitempty"`
 	BeforeRecording bool         `json:"beforeRecording,omitempty"`
 	TotalMinutes    int          `json:"totalMinutes"`
 	Kinds           []WindowKind `json:"kinds"`
@@ -112,6 +116,9 @@ func HoleLimit(typ string, intervalSeconds int) time.Duration {
 // hourlyShortSay is the sentence for that case; the shared window sentences do not cover it.
 const hourlyShortSay = "This data is read once an hour, so a window this short may hold no reading. Choose a window of at least 75 minutes to tell."
 
+// afterPullSay is the sentence for a window that starts after a saved copy was last pulled: the server may well have recorded it.
+const afterPullSay = "This window is later than the last pull, so this saved copy cannot tell."
+
 const factsHoleLimit = 75 * time.Minute
 
 const defaultIntervalSeconds = 15
@@ -128,6 +135,10 @@ func JudgeWindow(in WindowInput) WindowResult {
 		to = in.Now.UTC()
 		res.ClampedToNow = true
 	}
+	if in.PulledThrough != nil && to.After(*in.PulledThrough) {
+		to = in.PulledThrough.UTC()
+		res.ClampedToPull = true
+	}
 	// Minutes before the recording began stay in the window: they are missing minutes, counted like any other, so a window
 	// that reaches back past the recording never reads "recorded".
 	res.BeforeRecording = in.Earliest != nil && from.Before(*in.Earliest)
@@ -135,8 +146,12 @@ func JudgeWindow(in WindowInput) WindowResult {
 	if !to.After(from) {
 		res.From, res.To = from, from
 		res.TotalMinutes = 0
+		state, say := WindowNotRecorded, sentences.States[WindowNotRecorded]
+		if res.ClampedToPull {
+			state, say = WindowCannotTell, afterPullSay
+		}
 		for _, typ := range WindowKinds {
-			res.Kinds = append(res.Kinds, WindowKind{Type: typ, State: WindowNotRecorded, Say: sentences.States[WindowNotRecorded]})
+			res.Kinds = append(res.Kinds, WindowKind{Type: typ, State: state, Say: say})
 		}
 		return res
 	}

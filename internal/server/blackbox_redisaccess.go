@@ -53,6 +53,7 @@ type bbRedisCredentialReq struct {
 	Address      string `json:"address"`
 	AcceptRemote bool   `json:"acceptRemote"`
 	savedPort    int
+	thisPC       bool // this PC's Redis was named on purpose: a local address, or a saved connection of this PC
 }
 
 // tls is the setting handed to the helper. A saved Redis connection carries no encryption setting (its record has host, port, user and
@@ -154,7 +155,7 @@ func (h *handler) readRedisCredential(w http.ResponseWriter, r *http.Request, re
 				writeRedisFailure(w, http.StatusBadRequest, "redis-tls-mode") // a saved id of this PC comes alone
 				return false
 			}
-			req.savedPort = saved.Port
+			req.savedPort, req.thisPC = saved.Port, true
 		} else {
 			req.Address = net.JoinHostPort(strings.Trim(saved.Host, "[]"), strconv.Itoa(saved.Port))
 		}
@@ -189,7 +190,7 @@ func (r *bbRedisCredentialReq) remoteTarget(w http.ResponseWriter) bool {
 	host, port, err := bbmongo.ParseAddress(r.Address)
 	if err == nil && !strings.Contains(r.Address, "://") && redisHostIsThisPC(host) {
 		// The helper's rule: this machine's own name or address is this PC's Redis, read on 127.0.0.1 on the recorder's port.
-		r.Address, r.AcceptRemote, r.savedPort = "", false, port
+		r.Address, r.AcceptRemote, r.savedPort, r.thisPC = "", false, port, true
 		if (r.TLSMode == bbredis.TLSModeSystem || r.TLSMode == bbredis.TLSModeCustom) && r.ServerName == "" {
 			r.ServerName = strings.ToLower(host)
 		}
@@ -274,11 +275,24 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
 	defer cancel()
+	thisPCPort := 0
+	if req.Address == "" && !h.demo {
+		if port, remote := h.bb.redisRemoteRead(ctx); remote {
+			// BL-1205: the recorder reads another server. A bare password (no address, no Encryption choice, as the small pop-up sends it)
+			// may be that server's, so it is not handed on. The whole form always sends the Encryption choice of the server it names.
+			if !req.thisPC && req.TLSMode == "" {
+				writeRedisFailure(w, http.StatusConflict, "redis-saved-remote")
+				return
+			}
+			thisPCPort = port
+		}
+	}
 	// Both routes (keeper and private pipe) show the Windows prompt, so both are marked (BL-1049).
 	ctx = h.bb.beginRestart(ctx, restartHandover)
 	defer h.bb.restart.End()
 	hasUser := req.User != ""
 	tl := req.tls() // the keeper hand-over below blanks req; a mode, a path and a name are not secrets
+	tl.ThisPCPort = thisPCPort
 	ho := keeper.SecretHandover{ID: bbRedisDemoHandoverID}
 	if !h.demo && !viaPipe {
 		var err error
@@ -333,6 +347,26 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, response, 1024)
+}
+
+// redisRemoteRead says whether the recorder on this PC reads a Redis on another server now, and the port its settings give for this PC's.
+func (b *blackboxHub) redisRemoteRead(ctx context.Context) (thisPCPort int, remote bool) {
+	if b.deps.RedisStatus == nil {
+		return 0, false
+	}
+	found, err := b.scan()
+	if err != nil || found == nil {
+		return 0, false
+	}
+	pc := bbThisPC{Available: true, Installed: found.Installed}
+	b.fillRedis(blackbox.FreshRedisStatus(ctx), &pc)
+	if pc.RedisRemoteAddress == "" {
+		return 0, false
+	}
+	if found.Settings != nil {
+		thisPCPort = found.Settings.RedisPort()
+	}
+	return thisPCPort, true
 }
 
 // bbRedisClearCredential deletes the saved Redis password on this PC (one prompt).

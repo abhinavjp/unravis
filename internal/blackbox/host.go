@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"runtime"
 	"runtime/debug"
 	"sync/atomic"
 	"time"
@@ -18,7 +19,23 @@ import (
 const (
 	hostMemoryLimit = 64 << 20
 	hostGCPercent   = 40
+	// hostMaxProcs caps the processors Go runs on (BL-1676). The recorder is one
+	// tick every few seconds; on a many-core server every extra one adds cost to
+	// each collection of the small heap (idle mark workers, per-processor caches)
+	// and nothing to the recording. Blocking Windows calls do not count here.
+	hostMaxProcs = 4
 )
+
+// limitMaxProcs applies hostMaxProcs and returns the undo. It never raises the
+// number, and a GOMAXPROCS set in the environment wins.
+func limitMaxProcs() (undo func()) {
+	prev := runtime.GOMAXPROCS(0)
+	if os.Getenv("GOMAXPROCS") != "" || prev <= hostMaxProcs {
+		return func() {}
+	}
+	runtime.GOMAXPROCS(hostMaxProcs)
+	return func() { runtime.GOMAXPROCS(prev) }
+}
 
 // HostOptions wire one run of the recorder: store, sampler loop and status
 // server. The service and the foreground command both call RunHost. Zero values
@@ -123,6 +140,7 @@ func RunHost(ctx context.Context, o HostOptions) error {
 	// previous values are put back when the run ends (tests share the process).
 	prevLimit := debug.SetMemoryLimit(hostMemoryLimit)
 	prevGC := debug.SetGCPercent(hostGCPercent)
+	defer limitMaxProcs()()
 	defer func() {
 		debug.SetMemoryLimit(prevLimit)
 		debug.SetGCPercent(prevGC)
@@ -145,6 +163,13 @@ func RunHost(ctx context.Context, o HostOptions) error {
 	defer diag.Close()
 	diag.SetOnStuck(func() { store.Event(EventDiagStopped, "diag-log-stuck") })
 	diag.SetOnResumed(func() { store.Event(EventDiagResumed, "diag-log-ok") })
+	sqlCtx, sqlStop := context.WithCancel(ctx)
+	sqlDone := make(chan struct{})
+	go func() {
+		defer close(sqlDone)
+		newSQLTroubleWatch(cfg.Folder, store.Manifest().Events, store.Event).run(sqlCtx)
+	}()
+	defer func() { sqlStop(); <-sqlDone }()
 	deps := GroupDeps{Config: cfg, Diag: diag, Cores: CoreCount(), Event: store.Event,
 		Generation:    func() uint64 { return gate.currentView().gen },
 		SQLProcessSig: func() uint64 { return gate.currentView().sqlSig }}

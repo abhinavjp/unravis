@@ -413,6 +413,39 @@ func TestUninstallInvalidConfigRevokesSQLLaunchAccessBL1105(t *testing.T) {
 	}
 }
 
+// BL-1105: the SQL service was deleted by hand (sc.exe), so uninstall itself takes its launch entries back from the install record.
+func TestUninstallRevokesSQLLaunchAccessWhenServiceAlreadyGoneBL1105(t *testing.T) {
+	e := newEnv(t, "1.0.0")
+	o := e.machineOpts()
+	e.mustRun(OpInstall, o, UninstallOptions{})
+	l := NewLayout(o, e.dirs)
+	e.f.Svc.Put(ServiceSpec{Name: blackbox.ServiceName}, blackbox.SvcRunning)
+	exe, cfgPath, _ := l.BlackboxPaths()
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, []byte("exe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(map[string]string{"folder": filepath.Join(e.root, "rec"), "config": cfgPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(l.BlackboxDir, "sql-install.json")
+	if err := os.WriteFile(marker, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.f.SQLRevoked = nil
+
+	e.run(OpUninstall, Options{}, UninstallOptions{})
+	if len(e.f.SQLRevoked) != 1 || !strings.Contains(e.f.SQLRevoked[0], cfgPath) {
+		t.Fatalf("expected 1 SQL launch revoke call for %s, got %v", cfgPath, e.f.SQLRevoked)
+	}
+	if exists(marker) {
+		t.Fatal("sql-install.json survived uninstall")
+	}
+}
+
 // BL-1105: sqlCleanupLeftover maps each post-delete cleanup stage to its own
 // fixed sentence without sc.exe text or leaked error details.
 func TestSQLCleanupLeftoverSentencesBL1105(t *testing.T) {

@@ -177,6 +177,53 @@ type UpdateStatus struct {
 	Checked *time.Time `json:"checked,omitempty"`
 	// Result is one plain sentence about the last check.
 	Result string `json:"result,omitempty"`
+	// Reason says why self-update is off (BL-763): one of the fixed codes OffReasonWords knows, only with state "off".
+	Reason string `json:"reason,omitempty"`
+}
+
+// The reasons self-update can be off in a running service (BL-763).
+const (
+	OffTurnedOff  = "turned-off"
+	OffDevBuild   = "development-build"
+	OffNoKeys     = "no-trusted-keys"
+	OffNotStarted = "could-not-start"
+)
+
+var (
+	errUpdateTurnedOff = errors.New("automatic update is off")
+	errUpdateDevBuild  = errors.New("a development build does not update itself")
+	errUpdateNoKeys    = errors.New("no trusted update keys")
+)
+
+// OffReasonWords is the fixed sentence for a self-update off reason, or "" for a code it does not know.
+func OffReasonWords(reason string) string {
+	switch reason {
+	case OffTurnedOff:
+		return "Self-update is off: the recorder's settings turn it off."
+	case OffDevBuild:
+		return "Self-update is off: this is a development build."
+	case OffNoKeys:
+		return "Self-update is off: this build has no trusted update keys."
+	case OffNotStarted:
+		return "Self-update is off: it could not start. See the Application event log."
+	}
+	return ""
+}
+
+// UpdateOffStatus is what /status says when the service runs with no updater, err being why NewServiceUpdater refused (nil when
+// it was never asked). The error's own text is never repeated.
+func UpdateOffStatus(mode string, err error) func() *UpdateStatus {
+	reason := OffNotStarted
+	switch {
+	case errors.Is(err, errUpdateTurnedOff):
+		reason = OffTurnedOff
+	case errors.Is(err, errUpdateDevBuild):
+		reason = OffDevBuild
+	case errors.Is(err, errUpdateNoKeys):
+		reason = OffNoKeys
+	}
+	s := UpdateStatus{Mode: mode, State: "off", Reason: reason, Result: OffReasonWords(reason)}
+	return func() *UpdateStatus { c := s; return &c }
 }
 
 // SelfUpdater is the update goroutine's logic. Every outside effect is a field, so tests run it with fakes.
@@ -192,9 +239,11 @@ type SelfUpdater struct {
 	Stage func(ctx context.Context, m *update.Manifest) (path, sha string, err error)
 	// Apply starts the verified program's update command.
 	Apply func(path, sha string) error
-	Log   func(format string, a ...any)
-	Now   func() time.Time
-	Rand  *rand.Rand
+	// Lite (optional) brings an unravis-lite.exe beside the recorder to this version; it says whether it replaced the file.
+	Lite func(ctx context.Context, m *update.Manifest) (bool, error)
+	Log  func(format string, a ...any)
+	Now  func() time.Time
+	Rand *rand.Rand
 	// Managed (optional) says Unravis updates this Blackbox. It is asked before every check, because the marker can appear after the
 	// service started (Unravis installs, then marks). A managed Blackbox checks nothing and installs nothing.
 	Managed func() bool
@@ -364,7 +413,7 @@ func (u *SelfUpdater) cleanStage() {
 		switch {
 		case e.IsDir() && strings.HasPrefix(n, "stage-"):
 			_ = os.RemoveAll(filepath.Join(u.Dir, n))
-		case e.Type().IsRegular() && (strings.HasPrefix(n, ".part-") || (strings.HasPrefix(n, "unravis-blackbox-v") && strings.HasSuffix(n, ".zip"))):
+		case e.Type().IsRegular() && (strings.HasPrefix(n, ".part-") || (strings.HasPrefix(n, liteZipPrefix) && strings.HasSuffix(n, ".zip")) || (strings.HasPrefix(n, "unravis-blackbox-v") && strings.HasSuffix(n, ".zip"))):
 			_ = os.Remove(filepath.Join(u.Dir, n))
 		}
 	}
@@ -387,11 +436,26 @@ func (u *SelfUpdater) CheckOnce(ctx context.Context) update.Result {
 		u.set("held", res.Manifest.Version, "A newer version is on hold: "+res.Detail+".")
 		return res
 	}
+	// BL-617: only for the release this recorder is, so Lite never runs ahead of a recorder that did not (or could not) update.
+	if u.Lite != nil && u.Mode == UpdateInstall && res.Status == update.StatusLatest && res.Manifest != nil && res.Manifest.Version == u.Version {
+		if done, err := u.Lite(ctx, res.Manifest); err != nil {
+			u.logf("Unravis Lite beside the recorder was not updated: %v", err)
+		} else if done {
+			u.logf("Unravis Lite beside the recorder updated to %s", u.Version)
+		}
+	}
 	if res.Status != update.StatusAvailable || res.Manifest == nil {
 		u.set("idle", "", resultSentence(res))
 		return res
 	}
 	v := res.Manifest.Version
+	// BL-1550: an update that never swapped the program no longer restarts this service, so its result is judged here, not at the
+	// next start: without this the version would be tried again at every check, not once.
+	if p, ok := readPendingMarker(u.Dir); ok && p.To != u.Version {
+		if outcome, ok := readUpdateResult(u.Dir, p); ok && outcome == UpdateNeverStarted {
+			u.Reconcile(ctx)
+		}
+	}
 	if u.tracker().Skipped(v) {
 		u.set("skipped", v, "Version "+v+" failed on this server before, so it is not offered again.")
 		return res
@@ -502,15 +566,15 @@ func (u *SelfUpdater) Run(ctx context.Context) {
 // update can be trusted on this server (no trusted keys in this build, or a development build); the service then runs as before.
 func NewServiceUpdater(cfg Config, version, exe string, logf func(string, ...any)) (*SelfUpdater, error) {
 	if cfg.UpdateMode() == UpdateOff {
-		return nil, errors.New("automatic update is off")
+		return nil, errUpdateTurnedOff
 	}
 	v, err := update.ParseVersion(version)
 	if err != nil {
-		return nil, errors.New("a development build does not update itself")
+		return nil, errUpdateDevBuild
 	}
 	keys, err := update.TrustedKeys()
 	if err != nil {
-		return nil, fmt.Errorf("no trusted update keys: %w", err)
+		return nil, fmt.Errorf("%w: %w", errUpdateNoKeys, err)
 	}
 	dir := filepath.Join(filepath.Dir(exe), "updates")
 	fetcher := &update.Fetcher{Keys: keys, Build: update.ChannelOf(v), Current: v.String(), StatePath: filepath.Join(dir, "state.json")}
@@ -540,8 +604,9 @@ func NewServiceUpdater(cfg Config, version, exe string, logf func(string, ...any
 			return stageFromZip(got.Path, filepath.Join(dir, "stage-"+m.Version), m.BlackboxExeSHA256)
 		},
 		Apply:   applyUpdateHelper(dir, update.StartVerified),
-		Confirm: 2 * time.Minute,
+		Confirm: selfUpdateConfirm,
 	}
+	u.Lite = newLiteRefresher(filepath.Dir(exe), dl).run
 	// Managed by Unravis: updated with it, unless the settings ask for self-update by name.
 	if src != "" && logf != nil {
 		if _, merr := os.Stat(filepath.Join(filepath.Dir(exe), ManagedMarkerName)); merr == nil {
@@ -572,17 +637,9 @@ func stageFromZip(zipPath, stageDir, want string) (string, string, error) {
 		return "", "", errors.New("the Blackbox package cannot be opened")
 	}
 	defer zr.Close()
-	var found *zip.File
-	for _, f := range zr.File {
-		if strings.EqualFold(f.Name, programName) {
-			if found != nil {
-				return "", "", errors.New("the Blackbox package has more than one program")
-			}
-			found = f
-		}
-	}
-	if found == nil || found.UncompressedSize64 == 0 || found.UncompressedSize64 > maxProgramSize {
-		return "", "", errors.New("the Blackbox package does not hold the program")
+	found, ok := oneInZip(&zr.Reader, programName)
+	if !ok {
+		return "", "", errors.New("the Blackbox package does not hold exactly one program")
 	}
 	if err := os.RemoveAll(stageDir); err != nil {
 		return "", "", errors.New("could not clear the staging folder")
@@ -632,10 +689,16 @@ func fileSHA256Hex(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// DropStalePending removes a pending update marker beside exe without judging it. The service calls it when self-update cannot run
-// (off, development build, no keys), so an old marker is not read later, after self-update is switched on, and wrongly skip a version.
+// DropStalePending removes a pending update marker beside exe. The service calls it when self-update cannot run (off, development
+// build, no keys), so an old marker is not read later, after self-update is switched on, and wrongly skip a version. Only a
+// rollback the helper recorded for that very marker is kept: the version goes on the skip list first (BL-717).
 func DropStalePending(exe string) {
 	dir := filepath.Join(filepath.Dir(exe), "updates")
+	if p, ok := readPendingMarker(dir); ok {
+		if outcome, ok := readUpdateResult(dir, p); ok && outcome == UpdateRolledBack {
+			(&update.Tracker{StateDir: dir}).Skip(p.To)
+		}
+	}
 	_ = os.Remove(filepath.Join(dir, pendingName))
 	_ = os.Remove(updateResultPath(dir))
 }

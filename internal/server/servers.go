@@ -29,6 +29,7 @@ import (
 	"api-audit-explorer/internal/remote/service"
 	"api-audit-explorer/internal/remote/sshdirect"
 	"api-audit-explorer/internal/remote/transport"
+	"api-audit-explorer/internal/stall"
 )
 
 // Servers in Unravis: the saved list of servers (sealed), the host key check, the test, the folder browser and the pulls that bring a
@@ -823,10 +824,11 @@ func (h *handler) srvBrowse(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	rec, ok := h.srvAuditBefore(w, r, id, "browse", b.Machine, b.Dir)
+	w = lateAnswer{w}
 	if !ok {
 		return
 	}
-	ctx, cancel := srvAction(r)
+	ctx, cancel := stall.With(r.Context(), srvActionTimeout) // a long list that keeps coming is not cut (BL-814)
 	defer cancel()
 	files, err := h.servers.deps.Svc.Browse(ctx, id, b.Machine, b.Dir)
 	if err != nil {
@@ -868,6 +870,7 @@ func (h *handler) srvPlan(w http.ResponseWriter, r *http.Request, id string) {
 	if !h.srvReady(w) || !h.srvAllow(w) {
 		return
 	}
+	w = lateAnswer{w}
 	var b srvPullBody
 	if !decodeJSON(w, r, &b) {
 		return
@@ -881,7 +884,7 @@ func (h *handler) srvPlan(w http.ResponseWriter, r *http.Request, id string) {
 	if !ok {
 		return
 	}
-	ctx, cancel := srvAction(r)
+	ctx, cancel := stall.With(r.Context(), srvActionTimeout) // as srvBrowse
 	defer cancel()
 	plan, err := h.servers.deps.Svc.Plan(ctx, id, b.Machine, req)
 	var tooLarge pull.ErrPlanTooLarge
@@ -1214,6 +1217,15 @@ func srvFailureOf(err error) *srvFailure {
 	return &f
 }
 
+// srvPulledName is what a pulled recording is saved as, and so what a case's timeline picks it by: the server, the machine
+// and when it was pulled (BL-731).
+func srvPulledName(server, machine string, pulled time.Time) string {
+	if machine != "" {
+		server += " / " + machine
+	}
+	return server + " (pulled " + pulled.Local().Format("2 Jan 15:04") + ")"
+}
+
 // srvListPulledBlackbox adds a pulled recorder folder to the Blackbox list, so the Blackbox view reads it like any folder.
 func (h *handler) srvListPulledBlackbox(job *srvJob, res service.Pulled) {
 	note := ""
@@ -1224,11 +1236,7 @@ func (h *handler) srvListPulledBlackbox(job *srvJob, res service.Pulled) {
 	default:
 		label := "Pulled " + job.kind
 		if e, err := h.servers.deps.Reg.Get(job.server); err == nil {
-			label = e.Name
-			if job.machine != "" {
-				label += " / " + job.machine
-			}
-			label += " (pulled " + job.started.Local().Format("2 Jan 15:04") + ")"
+			label = srvPulledName(e.Name, job.machine, job.started)
 		}
 		e, err := h.bb.deps.Store.Add(bbsaved.AddInput{Name: label, Location: *res.BlackboxFolder})
 		if err != nil && !errors.Is(err, bbsaved.ErrDuplicate) {

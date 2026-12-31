@@ -9,6 +9,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { listenerIsMine } from '../../dashboard/peer.mjs';
 
 export const REDEPLOY_TASK = 'Homestretch-AutoRedeploy';
 export const DASHBOARD_TASK = 'Unravis-FactoryDashboard';
@@ -81,10 +82,12 @@ export function probeHttp(url, timeoutMs = 3000) {
 }
 
 // The status page must answer and be a build that reports its version: an older process left on the port is not the merged page.
-export async function probeDashboard({ env = process.env, http: probe = probeHttp } = {}) {
-  const base = `http://127.0.0.1:${env?.UNRAVIS_DASHBOARD_PORT ?? 8791}`;
+export async function probeDashboard({ env = process.env, http: probe = probeHttp, mine = listenerIsMine } = {}) {
+  const port = env?.UNRAVIS_DASHBOARD_PORT ?? 8791;
+  const base = `http://127.0.0.1:${port}`;
   const health = await probe(`${base}/healthz`);
   if (!health.ok) return health;
+  if (!await mine(port)) return { ok: false, reason: `the program answering on ${base} was not started by this Windows account` };
   const version = await probe(`${base}/api/version`);
   return version.ok ? health : { ok: false, reason: `an older status page build answers on ${base} (no /api/version)` };
 }

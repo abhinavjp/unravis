@@ -25,7 +25,7 @@
         {
           "id": "everything",
           "label": "Everything",
-          "plain": "Adds 21 extra checks, all read only.",
+          "plain": "Adds 37 extra checks, all read only.",
           "itemIds": [
             "batchRequestsPerSec",
             "userConnections",
@@ -56,6 +56,22 @@
             "backups",
             "checkdb",
             "suspect",
+            "traceflags",
+            "logreuse",
+            "connerrors",
+            "exceptions",
+            "vlf",
+            "memnodes",
+            "versionstore",
+            "replica",
+            "spinlocks",
+            "plancache",
+            "mirroring",
+            "quorum",
+            "clusternodes",
+            "pvs",
+            "membrokers",
+            "clockhands",
             "rg",
             "perfctr",
             "pendingio",
@@ -97,6 +113,22 @@
             "backups",
             "checkdb",
             "suspect",
+            "traceflags",
+            "logreuse",
+            "connerrors",
+            "exceptions",
+            "vlf",
+            "memnodes",
+            "versionstore",
+            "replica",
+            "spinlocks",
+            "plancache",
+            "mirroring",
+            "quorum",
+            "clusternodes",
+            "pvs",
+            "membrokers",
+            "clockhands",
             "rg",
             "perfctr",
             "pendingio",
@@ -149,6 +181,9 @@
           "figures": [
             "Running requests"
           ],
+          "details": [
+            {"what": "Requests SQL Server is running at this moment.", "why": "Shows how much work is under way when things slow down.", "watch": "Many requests, or ones that run far longer than usual.", "stored": "Numbers and wait type names per reading. No statement text, login or computer name."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -164,6 +199,9 @@
           "cadence": "Every minute",
           "figures": [
             "Wait types"
+          ],
+          "details": [
+            {"what": "What held SQL Server work back, and for how long.", "why": "Points to the shortage behind slowness, such as disk, locks or processor.", "watch": "One wait type that jumps above its usual level.", "stored": "Wait type names with time and task counts since the reading before."}
           ],
           "needs": [],
           "needsRight": "",
@@ -181,6 +219,9 @@
           "figures": [
             "Processor queues"
           ],
+          "details": [
+            {"what": "Tasks lined up for each processor inside SQL Server.", "why": "A line means work is ready but no processor is free.", "watch": "Runnable tasks that stay above zero.", "stored": "Counts of current and runnable tasks. Numbers only."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -196,6 +237,9 @@
           "cadence": "Every 15 s",
           "figures": [
             "Memory grant queues"
+          ],
+          "details": [
+            {"what": "The queue of queries that need working memory.", "why": "A query cannot start until it gets this memory.", "watch": "Waiters above zero, or grant timeouts.", "stored": "Counts of queries that hold or lack memory, and timeouts. Numbers only."}
           ],
           "needs": [],
           "needsRight": "",
@@ -213,6 +257,9 @@
           "figures": [
             "Tempdb use"
           ],
+          "details": [
+            {"what": "How much of the scratch database is in use.", "why": "A full tempdb stops queries on every database.", "watch": "Use that climbs steadily towards the size of its files.", "stored": "Page counts for tempdb, the shared scratch database. No table names."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -228,6 +275,9 @@
           "cadence": "Every minute",
           "figures": [
             "Database file reads and writes"
+          ],
+          "details": [
+            {"what": "Reads, writes and waiting time for each database file.", "why": "Shows which database is slowed by its disk.", "watch": "Waiting time per read or write that stays in the tens of milliseconds.", "stored": "Database and file numbers with times and counts. No file paths."}
           ],
           "needs": [],
           "needsRight": "",
@@ -245,6 +295,9 @@
           "figures": [
             "Availability group health"
           ],
+          "details": [
+            {"what": "Are the copies on other servers up to date?", "why": "A broken copy puts failover at risk.", "watch": "A state other than synchronised where you expect it.", "stored": "Database numbers and a state number. No server or replica names."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -260,6 +313,9 @@
           "cadence": "Every 15 s",
           "figures": [
             "Batch requests per second"
+          ],
+          "details": [
+            {"what": "How many batches of work SQL Server receives each second.", "why": "This is a simple measure of how busy SQL Server is.", "watch": "A sudden change from the usual level, or a low value while people report active work.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
           ],
           "needs": [],
           "needsRight": "",
@@ -277,6 +333,9 @@
           "figures": [
             "User connections"
           ],
+          "details": [
+            {"what": "How many apps and people have a SQL Server connection right now.", "why": "A count that only climbs can show that apps are not closing connections.", "watch": "A steady climb over hours, or a sharp change from the usual count.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -292,6 +351,9 @@
           "cadence": "Every 15 s",
           "figures": [
             "Lock waits per second"
+          ],
+          "details": [
+            {"what": "How often a request pauses each second while another request holds a lock on data.", "why": "Locks protect data, but lock waits can slow requests down.", "watch": "Values that stay above 0 or rise during busy periods.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
           ],
           "needs": [],
           "needsRight": "",
@@ -309,6 +371,9 @@
           "figures": [
             "Processes blocked"
           ],
+          "details": [
+            {"what": "Requests held up right now while another request holds the data they need.", "why": "A blocked process cannot finish its current request yet.", "watch": "A value above 0 for several samples in a row.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -324,6 +389,9 @@
           "cadence": "Every 15 s",
           "figures": [
             "Memory grants pending"
+          ],
+          "details": [
+            {"what": "Queries that are ready to run but still need SQL Server to give them memory.", "why": "These queries cannot start until SQL Server gives them memory.", "watch": "A value above 0 that lasts for several samples.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
           ],
           "needs": [],
           "needsRight": "",
@@ -341,6 +409,9 @@
           "figures": [
             "Page life expectancy"
           ],
+          "details": [
+            {"what": "How many seconds a page of data stays in SQL Server memory.", "why": "A short stay can mean SQL Server reads the same data from disk more often.", "watch": "A sudden fall or a lasting drop from the usual value for this server.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -356,6 +427,9 @@
           "cadence": "Every 15 s",
           "figures": [
             "Free list stalls per second"
+          ],
+          "details": [
+            {"what": "How often a request pauses each second while no free memory page is ready.", "why": "This can appear when SQL Server has little free memory for new work.", "watch": "Numbers that are often above 0, most of all when page life drops.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
           ],
           "needs": [],
           "needsRight": "",
@@ -373,6 +447,9 @@
           "figures": [
             "Compilations per second"
           ],
+          "details": [
+            {"what": "How often SQL Server builds a new plan for running a query each second.", "why": "Building query plans uses processor time.", "watch": "A high value compared with batch requests, or a rise from the usual level.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -388,6 +465,9 @@
           "cadence": "Every 15 s",
           "figures": [
             "Re-compilations per second"
+          ],
+          "details": [
+            {"what": "How often SQL Server replaces a saved query plan with a new one each second.", "why": "Rebuilding plans uses processor time and can change how long a query takes.", "watch": "A rise together with higher processor use or slower queries.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
           ],
           "needs": [],
           "needsRight": "",
@@ -405,6 +485,9 @@
           "figures": [
             "Deadlocks per second"
           ],
+          "details": [
+            {"what": "How often requests lock each other and SQL Server cancels one of them.", "why": "A cancelled request can fail for the person or app that sent it.", "watch": "Any value that stays above 0.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -420,6 +503,9 @@
           "cadence": "Every 15 s",
           "figures": [
             "Lock wait time in milliseconds"
+          ],
+          "details": [
+            {"what": "The time spent on lock waits in the last second, in milliseconds.", "why": "This adds how long requests waited to the count of lock waits.", "watch": "A rise together with more lock waits or blocked processes.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
           ],
           "needs": [],
           "needsRight": "",
@@ -437,6 +523,9 @@
           "figures": [
             "Log flush wait time in milliseconds"
           ],
+          "details": [
+            {"what": "Time in the last second spent on writes to the SQL Server transaction log.", "why": "Slow log writes can add delay to database changes.", "watch": "A lasting rise from the usual value for this server.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -452,6 +541,9 @@
           "cadence": "Every 15 s",
           "figures": [
             "Forwarded records per second"
+          ],
+          "details": [
+            {"what": "Reads that had to follow a pointer to a row that had moved, counted each second.", "why": "Many forwarded records can add work to table reads.", "watch": "A high value compared with batch requests or the usual level for this server.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
           ],
           "needs": [],
           "needsRight": "",
@@ -470,6 +562,11 @@
             "Locks by database",
             "Locks by kind and mode",
             "Locks waiting to be granted"
+          ],
+          "details": [
+            {"what": "Locks grouped by database.", "why": "Shows which database is busy with locking.", "watch": "One database holding far more locks than usual.", "stored": "Database numbers, lock kind, mode, state and count. Never what is locked."},
+            {"what": "Locks grouped by kind and mode.", "why": "Wide, exclusive locks block more work than narrow shared ones.", "watch": "Many table-wide or exclusive locks.", "stored": "Database numbers, lock kind, mode, state and count. Never what is locked."},
+            {"what": "Locks requested but not yet given.", "why": "Each one is work standing still.", "watch": "Any number that stays above zero.", "stored": "Database numbers, lock kind, mode, state and count. Never what is locked."}
           ],
           "needs": [],
           "needsRight": "View server state",
@@ -490,6 +587,12 @@
             "Blocked tasks and distinct blockers",
             "Longest blocked wait"
           ],
+          "details": [
+            {"what": "Tasks waiting right now, grouped by reason.", "why": "Shows the reason for a stall while it happens.", "watch": "A sudden crowd under one wait type.", "stored": "Wait type names, counts and times. No session numbers or query text."},
+            {"what": "The longest single wait of each type.", "why": "One very long wait can hide behind small averages.", "watch": "Waits of many seconds.", "stored": "Wait type names, counts and times. No session numbers or query text."},
+            {"what": "How many tasks are blocked and by how many others.", "why": "Many tasks behind few blockers means one place to look.", "watch": "Blocked tasks rising while blockers stay at one or two.", "stored": "Wait type names, counts and times. No session numbers or query text."},
+            {"what": "The longest time any task has been blocked.", "why": "Long blocking is what users feel as a freeze.", "watch": "More than a few seconds.", "stored": "Wait type names, counts and times. No session numbers or query text."}
+          ],
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "These come from one query, so they are ticked together.",
@@ -508,6 +611,11 @@
             "Resource class and wait type",
             "Query fingerprints of both sessions"
           ],
+          "details": [
+            {"what": "Which session waits and which session holds it up.", "why": "Leads you to the head of the chain.", "watch": "One blocker with many sessions behind it.", "stored": "Session numbers, wait type, resource class and query fingerprints. No query text."},
+            {"what": "What kind of thing they wait on.", "why": "Tells row or table locks from other waits.", "watch": "Object or database level locks.", "stored": "Session numbers, wait type, resource class and query fingerprints. No query text."},
+            {"what": "A fingerprint of each query involved.", "why": "Lets you match the same query across time without its text.", "watch": "The same fingerprint blocking again and again.", "stored": "Session numbers, wait type, resource class and query fingerprints. No query text."}
+          ],
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "These come from one query, so they are ticked together.",
@@ -524,6 +632,10 @@
           "figures": [
             "Waits per latch class",
             "Wait time per latch class"
+          ],
+          "details": [
+            {"what": "How often each kind of internal lock made work wait.", "why": "Shows contention inside SQL Server.", "watch": "One class rising sharply.", "stored": "Latch class names, wait counts and wait time."},
+            {"what": "Time lost to each kind.", "why": "Time matters more than count.", "watch": "Wait time growing faster than the count.", "stored": "Latch class names, wait counts and wait time."}
           ],
           "needs": [],
           "needsRight": "View server state",
@@ -543,6 +655,11 @@
             "Age of the oldest one",
             "Transactions rolling back"
           ],
+          "details": [
+            {"what": "Writing transactions that have not finished.", "why": "Open transactions keep locks and stop the log being reused.", "watch": "A count that keeps growing.", "stored": "Counts and one age in seconds."},
+            {"what": "How long the oldest one has been open.", "why": "An old one is often a forgotten or stuck job.", "watch": "Many minutes or hours.", "stored": "Counts and one age in seconds."},
+            {"what": "Transactions being undone.", "why": "Undoing can take a long time and hold locks.", "watch": "One that stays for a long time.", "stored": "Counts and one age in seconds."}
+          ],
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "These come from one query, so they are ticked together.",
@@ -560,6 +677,11 @@
             "Queries waiting for a grant",
             "Memory requested, granted and used",
             "Longest wait for a grant"
+          ],
+          "details": [
+            {"what": "Queries that still have no working memory.", "why": "They have not started yet.", "watch": "Any number that stays above zero.", "stored": "Counts, sizes in KB and one wait time."},
+            {"what": "Memory asked for, given and really used.", "why": "Large unused grants leave less for other queries.", "watch": "Much more given than used.", "stored": "Counts, sizes in KB and one wait time."},
+            {"what": "The longest time a query had no memory.", "why": "Users see this as a slow start.", "watch": "Waits of several seconds.", "stored": "Counts, sizes in KB and one wait time."}
           ],
           "needs": [],
           "needsRight": "View server state",
@@ -584,6 +706,16 @@
             "Low memory signals",
             "Page faults"
           ],
+          "details": [
+            {"what": "Memory SQL Server itself is using.", "why": "Compare it with the limit you set for it.", "watch": "A sudden drop, which means memory was taken back.", "stored": "Sizes, percentages and yes or no signals. No process names."},
+            {"what": "Share of its committed memory that is in physical memory.", "why": "Below full means some was paged out.", "watch": "A value well under 100.", "stored": "Sizes, percentages and yes or no signals. No process names."},
+            {"what": "Memory kept from being paged out, and large pages.", "why": "Explains why Windows cannot reclaim it.", "watch": "A change after a restart that you did not plan.", "stored": "Sizes, percentages and yes or no signals. No process names."},
+            {"what": "Room left in the page file.", "why": "When it runs out, programs fail.", "watch": "Little space left.", "stored": "Sizes, percentages and yes or no signals. No process names."},
+            {"what": "Physical memory in the server and how much is free.", "why": "Shows whether the whole server is short.", "watch": "Very little available.", "stored": "Sizes, percentages and yes or no signals. No process names."},
+            {"what": "Windows file cache and kernel memory pools.", "why": "Growth here can squeeze programs.", "watch": "Steady growth without falling back.", "stored": "Sizes, percentages and yes or no signals. No process names."},
+            {"what": "Windows and SQL Server warnings that memory is low.", "why": "A direct sign of memory pressure.", "watch": "Any low signal.", "stored": "Sizes, percentages and yes or no signals. No process names."},
+            {"what": "Count of page faults since the server started.", "why": "Rising fast can mean paging.", "watch": "A steep rise during slow times.", "stored": "Sizes, percentages and yes or no signals. No process names."}
+          ],
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "These come from one query, so they are ticked together.",
@@ -599,6 +731,9 @@
           "cadence": "Every minute",
           "figures": [
             "Pages and committed memory per clerk"
+          ],
+          "details": [
+            {"what": "Memory held by each of the 10 largest internal users.", "why": "Shows where SQL Server memory went.", "watch": "One clerk growing much larger than usual.", "stored": "Clerk names (SQL Server internal parts) with sizes."}
           ],
           "needs": [],
           "needsRight": "View server state",
@@ -619,6 +754,12 @@
             "Sessions in a transaction",
             "Longest idle transaction"
           ],
+          "details": [
+            {"what": "All sessions, and those from applications.", "why": "A jump can exhaust workers or memory.", "watch": "Far more than usual.", "stored": "Counts and one age in seconds. No login, computer or program names."},
+            {"what": "Sessions working and sessions idle.", "why": "Many idle sessions can point to connections not being closed.", "watch": "Sleeping sessions that only grow.", "stored": "Counts and one age in seconds. No login, computer or program names."},
+            {"what": "Sessions with a transaction open.", "why": "Idle ones keep locks.", "watch": "Sleeping sessions in a transaction.", "stored": "Counts and one age in seconds. No login, computer or program names."},
+            {"what": "How long the longest idle transaction has sat.", "why": "These often sit in front of blocked work.", "watch": "More than a minute.", "stored": "Counts and one age in seconds. No login, computer or program names."}
+          ],
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "These come from one query, so they are ticked together.",
@@ -637,6 +778,11 @@
             "Running, runnable and suspended",
             "Sick and preemptive workers"
           ],
+          "details": [
+            {"what": "All worker threads.", "why": "Each running request needs one.", "watch": "A number near the server limit.", "stored": "Counts of worker threads."},
+            {"what": "Workers running, ready and paused.", "why": "Shows whether they need a processor or something else.", "watch": "Many ready to run.", "stored": "Counts of worker threads."},
+            {"what": "Workers that are stuck or run outside SQL Server scheduling.", "why": "Stuck workers take capacity away.", "watch": "Any sick worker.", "stored": "Counts of worker threads."}
+          ],
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "These come from one query, so they are ticked together.",
@@ -654,6 +800,11 @@
             "Memory used and target per pool",
             "Waiters and active grants",
             "Processor time, grant timeouts and out-of-memory counts"
+          ],
+          "details": [
+            {"what": "Memory each resource pool uses and aims for.", "why": "A pool at its limit slows only its own users.", "watch": "Used close to the target.", "stored": "Pool numbers with sizes and counts. Never pool names."},
+            {"what": "Queries that lack or hold memory in each pool.", "why": "Shows which pool is short.", "watch": "Waiters above zero.", "stored": "Pool numbers with sizes and counts. Never pool names."},
+            {"what": "For each pool, work time and times it ran out.", "why": "Shows limits being hit.", "watch": "Any out of memory count.", "stored": "Pool numbers with sizes and counts. Never pool names."}
           ],
           "needs": [],
           "needsRight": "View server state",
@@ -674,6 +825,12 @@
             "Log flushes and log growths",
             "Transactions, locks and latches per database"
           ],
+          "details": [
+            {"what": "How many batches and query compiles happen.", "why": "Many compiles waste processor time.", "watch": "Compiles close to the number of batches.", "stored": "Counter names, database names as SQL Server reports them in its counters, and numbers."},
+            {"what": "How long pages stay in memory and related buffer figures.", "why": "Short stays mean more disk reads.", "watch": "A sharp fall.", "stored": "Counter names, database names as SQL Server reports them in its counters, and numbers."},
+            {"what": "Log writes and log file growths.", "why": "Growing a log pauses writes.", "watch": "Repeated growths or long flush waits.", "stored": "Counter names, database names as SQL Server reports them in its counters, and numbers."},
+            {"what": "Activity, locks and latches for each database.", "why": "Shows which database is busy.", "watch": "One database far above the rest.", "stored": "Counter names, database names as SQL Server reports them in its counters, and numbers."}
+          ],
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "These come from one query, so they are ticked together.",
@@ -691,6 +848,11 @@
             "Pending requests in total",
             "Pending on disk",
             "Pending in Windows or in SQL Server"
+          ],
+          "details": [
+            {"what": "Disk requests SQL Server has not had back yet.", "why": "A backlog means storage is behind.", "watch": "A number that stays high.", "stored": "Counts only."},
+            {"what": "Those still waiting at the disk.", "why": "Points at storage.", "watch": "Most of the total waiting here.", "stored": "Counts only."},
+            {"what": "Those waiting in Windows, or finished but not yet picked up by SQL Server.", "why": "Tells a disk problem from a processor problem.", "watch": "Many waiting inside SQL Server.", "stored": "Counts only."}
           ],
           "needs": [],
           "needsRight": "View server state",
@@ -710,6 +872,11 @@
             "Log send queue and rate",
             "Redo queue and rate"
           ],
+          "details": [
+            {"what": "Health and paused state of each copied database.", "why": "A paused copy falls further behind.", "watch": "Suspended, or not healthy.", "stored": "Database numbers, states, queue sizes and rates. No server names."},
+            {"what": "Changes waiting to be sent and the sending speed.", "why": "Unsent changes can be lost on failover.", "watch": "A queue that keeps growing.", "stored": "Database numbers, states, queue sizes and rates. No server names."},
+            {"what": "Changes waiting to be applied on the copy.", "why": "Delays failover and stale reads.", "watch": "A queue that keeps growing.", "stored": "Database numbers, states, queue sizes and rates. No server names."}
+          ],
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "These come from one query, so they are ticked together.",
@@ -728,6 +895,11 @@
             "Other programs’ share",
             "Idle share"
           ],
+          "details": [
+            {"what": "Processor time SQL Server used.", "why": "Shows whether SQL Server is the busy one.", "watch": "High and rising.", "stored": "Three percentages per minute."},
+            {"what": "Processor time other programs used.", "why": "Another program may be taking the time SQL Server needs.", "watch": "A high share.", "stored": "Three percentages per minute."},
+            {"what": "Processor time left unused.", "why": "No idle time means everything queues.", "watch": "Close to zero for long.", "stored": "Three percentages per minute."}
+          ],
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "These come from one query, so they are ticked together.",
@@ -744,6 +916,10 @@
           "figures": [
             "Jobs running",
             "How long each has run"
+          ],
+          "details": [
+            {"what": "SQL Server Agent jobs running now.", "why": "A heavy job can explain a slow time.", "watch": "Jobs running at the time of the problem.", "stored": "The first eight characters of each job id and seconds. Never job names."},
+            {"what": "How long each has been running.", "why": "An overrunning job may be stuck.", "watch": "Much longer than usual.", "stored": "The first eight characters of each job id and seconds. Never job names."}
           ],
           "needs": [],
           "needsRight": "Read two msdb job tables",
@@ -762,6 +938,10 @@
             "Failed and cancelled runs",
             "When and for how long"
           ],
+          "details": [
+            {"what": "Job runs that failed or were cancelled in the last day.", "why": "Backups or maintenance may not have happened.", "watch": "Any repeat failure.", "stored": "The first eight characters of each job id, status and times. Never job names or messages."},
+            {"what": "When each ran and for how long.", "why": "Lets you line a failure up with a slow time.", "watch": "Failures at the same hour.", "stored": "The first eight characters of each job id, status and times. Never job names or messages."}
+          ],
           "needs": [],
           "needsRight": "Read two msdb job tables",
           "mergedNote": "These come from one query, so they are ticked together.",
@@ -778,6 +958,10 @@
           "figures": [
             "Last full, differential and log backup",
             "Databases with no backup in 35 days"
+          ],
+          "details": [
+            {"what": "Age of the last full, differential and log backup.", "why": "Tells how much data you could lose.", "watch": "An age beyond your backup plan.", "stored": "Database numbers and ages in minutes. Never names or paths."},
+            {"what": "Databases with no recent backup.", "why": "They may not be recoverable.", "watch": "Any database listed.", "stored": "Database numbers and ages in minutes. Never names or paths."}
           ],
           "needs": [],
           "needsRight": "View server state",
@@ -796,6 +980,10 @@
             "Hours since the last clean check",
             "Databases never checked"
           ],
+          "details": [
+            {"what": "Time since each database passed its integrity check.", "why": "Damage goes unnoticed without it.", "watch": "Longer than a week or your own plan.", "stored": "Database numbers and ages in hours."},
+            {"what": "Databases never checked.", "why": "Nobody knows whether they are sound.", "watch": "Any database listed.", "stored": "Database numbers and ages in hours."}
+          ],
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "These come from one query, so they are ticked together.",
@@ -813,6 +1001,336 @@
             "Damaged and repaired pages",
             "When the newest was flagged"
           ],
+          "details": [
+            {"what": "Pages flagged as damaged and pages repaired.", "why": "Damage usually points to failing storage.", "watch": "Any damaged page.", "stored": "Database numbers, page state and age. No data from the page."},
+            {"what": "When the newest was flagged.", "why": "Shows whether the damage is new.", "watch": "A recent time.", "stored": "Database numbers, page state and age. No data from the page."}
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "traceflags",
+          "kind": "check",
+          "group": "disk",
+          "label": "Trace flags",
+          "plain": "Which SQL Server trace flags are switched on for every session. Numbers only.",
+          "cost": "Light",
+          "cadence": "Every hour",
+          "figures": [
+            "Flags switched on"
+          ],
+          "details": [
+            {"what": "Special server switches that are on.", "why": "They change how SQL Server behaves.", "watch": "A flag nobody remembers turning on.", "stored": "Flag numbers and their scope."}
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "logreuse",
+          "kind": "check",
+          "group": "disk",
+          "label": "Why the log is not reused",
+          "plain": "The reason SQL Server gives when a transaction log cannot be reused, per database. Databases show as numbers.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Reason per database"
+          ],
+          "details": [
+            {"what": "Why each transaction log cannot free its space.", "why": "A log that cannot be reused grows until the disk fills.", "watch": "The same reason for a long time, such as a missing log backup.", "stored": "Database numbers and the reason code."}
+          ],
+          "needs": [],
+          "needsRight": "View any database",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "connerrors",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Connection errors",
+          "plain": "Counts of refused, timed out, dropped and closed connections SQL Server noted, by error number. No logins or addresses.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Connection records",
+            "Error numbers"
+          ],
+          "details": [
+            {"what": "Records of connections refused, dropped or closed.", "why": "Shows users failing to reach the server.", "watch": "A burst of records.", "stored": "Error numbers, record kinds and counts. No logins or addresses."},
+            {"what": "The error number behind each.", "why": "Narrows down where to look.", "watch": "One number repeating.", "stored": "Error numbers, record kinds and counts. No logins or addresses."}
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "exceptions",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Errors raised",
+          "plain": "Counts of the errors SQL Server raised, by error number. No messages or statements.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Errors by number"
+          ],
+          "details": [
+            {"what": "How many errors of each number SQL Server raised.", "why": "A rise can show a failing application or server.", "watch": "A sudden increase in one number.", "stored": "Error numbers and counts. No messages or statements."}
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "vlf",
+          "kind": "check",
+          "group": "disk",
+          "label": "Virtual log files",
+          "plain": "How many virtual log files each database's log has. Needs SQL Server 2016 SP2 or later.",
+          "cost": "Light",
+          "cadence": "Every hour",
+          "figures": [
+            "Log files per database"
+          ],
+          "details": [
+            {"what": "How many internal pieces each log is split into.", "why": "Very many slow down restart and recovery.", "watch": "More than a thousand.", "stored": "Database numbers and counts."}
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "memnodes",
+          "kind": "check",
+          "group": "memory",
+          "label": "Processor nodes",
+          "plain": "The state and scheduler count of each processor node.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Nodes online",
+            "Schedulers per node"
+          ],
+          "details": [
+            {"what": "Which processor and memory groups are online.", "why": "An offline node means capacity is missing.", "watch": "A node not online.", "stored": "Node numbers, states and counts."},
+            {"what": "Processor schedulers on each node.", "why": "Uneven numbers can unbalance work.", "watch": "Unequal counts.", "stored": "Node numbers, states and counts."}
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "versionstore",
+          "kind": "check",
+          "group": "disk",
+          "label": "Row versions by database",
+          "plain": "Space in tempdb that each database's row versions reserve. Needs SQL Server 2016 SP2 or later.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Space per database"
+          ],
+          "details": [
+            {"what": "Scratch space used to keep old row versions.", "why": "A long open transaction makes it grow.", "watch": "Steady growth.", "stored": "Database numbers and sizes."}
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "replica",
+          "kind": "check",
+          "group": "disk",
+          "label": "Availability replicas",
+          "plain": "Whether each availability replica is connected and healthy, and this server's role. No replica names.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Connected and health",
+            "This server's role"
+          ],
+          "details": [
+            {"what": "Is each copy of the data connected and well?", "why": "A lost copy removes your failover protection.", "watch": "Disconnected or not healthy.", "stored": "Role and state numbers. No replica names."},
+            {"what": "Whether this server is primary or secondary.", "why": "Shows when a failover happened.", "watch": "A role change you did not plan.", "stored": "Role and state numbers. No replica names."}
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "spinlocks",
+          "kind": "check",
+          "group": "waiting",
+          "label": "Spinlocks",
+          "plain": "Spins and backoffs on SQL Server's internal locks since the reading before.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Spins",
+            "Backoffs"
+          ],
+          "details": [
+            {"what": "Times a thread looped to get an internal lock.", "why": "Looping uses processor time without doing work.", "watch": "A large rise on one lock.", "stored": "Internal lock names and counts."},
+            {"what": "Times a thread gave up and slept.", "why": "Shows heavy contention.", "watch": "Backoffs rising with processor use.", "stored": "Internal lock names and counts."}
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "plancache",
+          "kind": "check",
+          "group": "memory",
+          "label": "Plan cache",
+          "plain": "Size of the plan cache by object type, and how much is used only once. No query text.",
+          "cost": "Light",
+          "cadence": "Every 5 minutes",
+          "figures": [
+            "Plans and memory",
+            "Used only once"
+          ],
+          "details": [
+            {"what": "Saved query plans and the memory they take.", "why": "A bloated cache takes memory from data.", "watch": "Unusual growth.", "stored": "Object types, plan counts and sizes. No query text."},
+            {"what": "Plans used only one time.", "why": "Often a sign of queries built with values inside.", "watch": "A large share used once.", "stored": "Object types, plan counts and sizes. No query text."}
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "mirroring",
+          "kind": "check",
+          "group": "disk",
+          "label": "Database mirroring",
+          "plain": "The mirroring state of each mirrored database. Databases show as numbers.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "State per database"
+          ],
+          "details": [
+            {"what": "The state of each mirrored database.", "why": "A broken mirror removes the standby.", "watch": "Suspended or disconnected.", "stored": "Database numbers, state and role numbers."}
+          ],
+          "needs": [],
+          "needsRight": "View any database",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "quorum",
+          "kind": "check",
+          "group": "disk",
+          "label": "Failover cluster quorum",
+          "plain": "The quorum state of the Windows failover cluster and how many of its members and votes are online. No member names. Records nothing without availability groups turned on.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Quorum state",
+            "Members online and offline",
+            "Votes online"
+          ],
+          "details": [
+            {"what": "Whether the failover cluster has agreement to run.", "why": "Without it the cluster stops.", "watch": "Any state other than normal.", "stored": "Quorum state and counts. No member names."},
+            {"what": "Members online and offline.", "why": "Each lost member narrows the margin.", "watch": "Any member offline.", "stored": "Quorum state and counts. No member names."},
+            {"what": "Votes available.", "why": "Too few votes stops the cluster.", "watch": "Votes close to half.", "stored": "Quorum state and counts. No member names."}
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "clusternodes",
+          "kind": "check",
+          "group": "disk",
+          "label": "Failover cluster instance nodes",
+          "plain": "How many nodes of a failover cluster instance are up. No node names. Records nothing on a server that is not one.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Nodes",
+            "Nodes not up"
+          ],
+          "details": [
+            {"what": "How many servers belong to the cluster instance.", "why": "Shows the spare capacity for failover.", "watch": "A change in the count.", "stored": "Node counts and states. No node names."},
+            {"what": "Servers not up.", "why": "Failover may have nowhere to go.", "watch": "Any number above zero.", "stored": "Node counts and states. No node names."}
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "pvs",
+          "kind": "check",
+          "group": "disk",
+          "label": "Persistent version store",
+          "plain": "The space old row versions take inside each database that uses accelerated database recovery. Needs SQL Server 2019 or later. Databases show as numbers.",
+          "cost": "Light",
+          "cadence": "Every 5 minutes",
+          "figures": [
+            "Size per database",
+            "Rolled back transactions not yet cleaned up"
+          ],
+          "details": [
+            {"what": "Space old row versions take in each database.", "why": "It can fill the database files.", "watch": "Steady growth.", "stored": "Database numbers, sizes and counts."},
+            {"what": "Undone transactions not yet cleaned up.", "why": "They stop the space being freed.", "watch": "A count that keeps growing.", "stored": "Database numbers, sizes and counts."}
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "membrokers",
+          "kind": "check",
+          "group": "memory",
+          "label": "Memory brokers",
+          "plain": "How much memory each of the engine's memory brokers holds, and whether it was told to give memory back.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Memory per broker",
+            "Brokers told to shrink"
+          ],
+          "details": [
+            {"what": "Memory held by each internal memory manager.", "why": "Shows how SQL Server is sharing its memory.", "watch": "A large swing.", "stored": "Broker names (SQL Server internal parts), sizes and notices."},
+            {"what": "Managers told to give memory back.", "why": "A sign of memory pressure inside SQL Server.", "watch": "Repeated shrink notices.", "stored": "Broker names (SQL Server internal parts), sizes and notices."}
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "clockhands",
+          "kind": "check",
+          "group": "memory",
+          "label": "Cache clock hands",
+          "plain": "How many entries memory pressure threw out of each cache.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Entries thrown out per cache",
+            "Sweeps per cache"
+          ],
+          "details": [
+            {"what": "Entries removed from each cache.", "why": "Removed entries must be rebuilt, which costs time.", "watch": "Many removals.", "stored": "Cache names and counts."},
+            {"what": "Passes made looking for entries to remove.", "why": "Constant passes mean constant pressure.", "watch": "A steady rise.", "stored": "Cache names and counts."}
+          ],
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "These come from one query, so they are ticked together.",
@@ -827,6 +1345,9 @@
           "cost": "Heavier",
           "cadence": "Once an hour",
           "figures": ["UTC time of each deadlock"],
+          "details": [
+            {"what": "When two sessions blocked each other and one was stopped.", "why": "The stopped user sees an error.", "watch": "Deadlocks that cluster in time.", "stored": "Only the time of each deadlock. No query, login or object name."}
+          ],
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "",
@@ -845,6 +1366,12 @@
             "Processors, schedulers and memory size",
             "Database options such as recovery and Query Store",
             "Server settings"
+          ],
+          "details": [
+            {"what": "SQL Server version, edition and time since start.", "why": "A recent restart explains empty caches.", "watch": "An uptime shorter than expected.", "stored": "One record a day of version, sizes, options and settings, with database numbers."},
+            {"what": "Processors and memory available to SQL Server.", "why": "Shows the capacity it really has.", "watch": "Fewer than the server has.", "stored": "One record a day of version, sizes, options and settings, with database numbers."},
+            {"what": "Options set on each database.", "why": "Some options hurt speed or recovery.", "watch": "Auto shrink or auto close turned on.", "stored": "One record a day of version, sizes, options and settings, with database numbers."},
+            {"what": "Server-wide settings.", "why": "A changed setting can explain a change in behaviour.", "watch": "Values changed recently.", "stored": "One record a day of version, sizes, options and settings, with database numbers."}
           ],
           "needs": [],
           "needsRight": "View server state",
@@ -868,6 +1395,10 @@
             "Query and plan fingerprints",
             "Runs, processor time, elapsed time and reads per query and plan pair"
           ],
+          "details": [
+            {"what": "A fingerprint for each query shape and its plan.", "why": "Spots the same query without keeping its text.", "watch": "A new plan for an old query.", "stored": "Fingerprints and counts. Never query text."},
+            {"what": "Runs, time and reads for each.", "why": "Shows which queries cost the most.", "watch": "A jump in time per run.", "stored": "Fingerprints and counts. Never query text."}
+          ],
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "",
@@ -883,6 +1414,9 @@
           "cadence": "Every 5 minutes",
           "figures": [
             "Cleaned query text for each heavy fingerprint"
+          ],
+          "details": [
+            {"what": "The cleaned text of the heaviest queries.", "why": "Lets you find the query in your application.", "watch": "Queries that read far more than they need.", "stored": "Query text with values, comments and anything like a password removed. Table and column names remain."}
           ],
           "needs": [
             "qhash"
@@ -930,6 +1464,9 @@
           "cost": "Light",
           "cadence": "",
           "figures": [],
+          "details": [
+            {"what": "Redis work each second, memory, clients, hits and saves to disk.", "why": "Shows whether Redis was busy or short of memory.", "watch": "Memory near its limit, a falling hit rate or a failed save.", "stored": "Numbers only. No keys or values."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -944,6 +1481,9 @@
           "cost": "Light",
           "cadence": "",
           "figures": [],
+          "details": [
+            {"what": "Commands Redis noted as slow.", "why": "Redis runs one command at a time, so one slow command delays all.", "watch": "Commands that take many milliseconds.", "stored": "Time, duration and command name. No values. Key names are kept only if you tick Also keep the first argument of slow commands."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -958,6 +1498,9 @@
           "cost": "Light",
           "cadence": "",
           "figures": [],
+          "details": [
+            {"what": "Delay spikes Redis noted, by event name.", "why": "Points to what stalled Redis.", "watch": "Spikes at the time of the problem.", "stored": "Event names and spike times in milliseconds."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -972,6 +1515,9 @@
           "cost": "Light",
           "cadence": "",
           "figures": [],
+          "details": [
+            {"what": "Connected clients by state and idle time.", "why": "Too many clients can be refused.", "watch": "A sharp rise or many very idle clients.", "stored": "Counts only. No addresses or client names."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -986,6 +1532,9 @@
           "cost": "Light",
           "cadence": "",
           "figures": [],
+          "details": [
+            {"what": "What the slow command was working on.", "why": "Helps find the part of the application responsible.", "watch": "The same key appearing again and again.", "stored": "The first argument of slow commands with values removed. A key name can still show."}
+          ],
           "needs": [
             "slowlog"
           ],
@@ -1029,6 +1578,9 @@
           "cost": "Light",
           "cadence": "",
           "figures": [],
+          "details": [
+            {"what": "Operations the MongoDB server is working on now.", "why": "A pile-up means operations are not finishing.", "watch": "A count far above usual.", "stored": "A count only."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -1043,6 +1595,9 @@
           "cost": "Light",
           "cadence": "",
           "figures": [],
+          "details": [
+            {"what": "Slow operations noted by the MongoDB profiler.", "why": "Shows when the database struggled.", "watch": "A rise at the time of the problem.", "stored": "A count only. No queries or names."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -1075,7 +1630,7 @@
         {
           "id": "included",
           "label": "Included"
-        }
+        }, {"id": "optional", "label": "Off until you switch it on"}
       ],
       "items": [
         {
@@ -1092,6 +1647,13 @@
             "Memory detail",
             "Disk detail",
             "Network detail"
+          ],
+          "details": [
+            {"what": "The main processor, memory, disk and network figures. It also includes free space on the save drive.", "why": "These figures show whether the whole server was busy or short of resources.", "watch": "High processor use, little free memory, slow disks, or a save drive that is nearly full.", "stored": "One number per available figure per sample. Network bytes are running totals. Missing figures are left out, never saved as 0."},
+            {"what": "How busy the processor is. It counts jobs waiting in line and time spent on system work.", "why": "A long queue means programs are ready but cannot run yet. The other figures show where processor time went.", "watch": "A queue that stays long, or an unusual rise in Windows or interrupt time.", "stored": "One number for each available figure per sample. A figure Windows cannot read is left out, never saved as 0."},
+            {"what": "Hard page faults, the two Windows memory pools, and page file use.", "why": "Hard faults and a busy page file can appear when Windows has little memory left.", "watch": "Hard faults that stay high, memory pools that keep growing, or a page file that is nearly full.", "stored": "Faults per second, pool sizes in bytes, and page file use as a percent. Missing figures are left out, never saved as 0."},
+            {"what": "Read and write times, reads and writes per second, and split disk operations for each disk.", "why": "Slow disk reads and writes can add delay to work across the server.", "watch": "Read or write times that stay in the tens of milliseconds, or an unusual change in disk activity.", "stored": "A row per disk with its name and available figures. Missing figures are left out, never saved as 0."},
+            {"what": "How healthy the network is. It counts data sent again, dropped connections and data waiting to go out.", "why": "Resends and resets can show trouble on the network path. Queued data can show a slow path.", "watch": "Resends, resets or outgoing queues that rise over time.", "stored": "Counts and rates only, plus markers for partial reads. Never addresses, ports or network content."}
           ],
           "needs": [],
           "needsRight": "",
@@ -1112,6 +1674,12 @@
             "ASP.NET requests and restarts",
             ".NET Framework memory and threads"
           ],
+          "details": [
+            {"what": "The queue size, oldest queue item age, rejected requests and new request rate for each web app pool.", "why": "Requests gather here before website code runs. Rejected requests did not get through.", "watch": "A growing queue or oldest item age, and any rejected requests.", "stored": "A row per app pool with its available queue figures. Missing figures are left out, never saved as 0."},
+            {"what": "Active requests, active threads and ping time for workers of the web app pools you watch.", "why": "These figures show whether a watched website was busy and whether its worker answered a ping.", "watch": "Requests or threads that keep growing, and ping times that rise.", "stored": "The app pool, the process number and when it started, plus the activity figures. Only app pools you watch are included."},
+            {"what": "How many ASP.NET requests are waiting, running or turned away. Also how long they wait and how often the app restarts.", "why": "Queues and restarts can help explain pauses that people using a website noticed.", "watch": "A queue that stays above 0, longer waits, rejected requests, or a restart you did not expect.", "stored": "One number for each available figure per sample. A figure Windows cannot read is left out, never saved as 0."},
+            {"what": "How the .NET runtime uses memory. It counts memory size, cleanup time, locks, threads and errors.", "why": "These figures show how a watched .NET Framework program used memory and processor time.", "watch": "Memory cleanup time that stays high, growing heaps, or a rise in contention or exceptions.", "stored": "One row per watched target with its available figures. A missing figure is left out, never saved as 0. Only watched .NET Framework targets are included."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -1127,6 +1695,9 @@
           "cadence": "",
           "figures": [
             "Busiest programs and programs you watch"
+          ],
+          "details": [
+            {"what": "The top 10 programs by processor use and top 5 by memory, plus every program you watch.", "why": "This shows which programs used the machine, not just that the machine was busy.", "watch": "One program using most of the processor or memory, or a handle count that keeps growing.", "stored": "Process number, program name and start time, plus processor, memory, handle and thread figures. Never the path or command line."}
           ],
           "needs": [],
           "needsRight": "",
@@ -1145,6 +1716,10 @@
             ".NET 10 processor and memory",
             "Disk and memory activity for watched programs"
           ],
+          "details": [
+            {"what": "How much processor and memory each watched program uses.", "why": "These figures separate one watched program from the load on the whole machine.", "watch": "A watched program with high processor use or memory that keeps growing.", "stored": "One row per watched target with its available figures. A missing figure is left out, never saved as 0. Only watched targets are included, whatever .NET version they run."},
+            {"what": "Bytes read and written per second, page file and virtual memory use, and running time.", "why": "This shows disk and memory use for one watched program. A reset running time can mark a restart.", "watch": "A lot of disk use, memory that keeps growing, or a program that keeps restarting.", "stored": "One row per watched target with its available figures. A missing figure is left out, never saved as 0. Only watched targets are included."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -1162,6 +1737,10 @@
             "System log",
             "Application log"
           ],
+          "details": [
+            {"what": "Chosen System events. They cover disk problems, low resources, and web app pools that fail or restart.", "why": "These events can add a precise time to a disk, resource or website problem.", "watch": "A disk error, resource warning, or app pool recycle near the time of the problem.", "stored": "Event ID, level, time and count. Never the event message or account names."},
+            {"what": "Chosen Application events. They cover programs that crash and .NET errors.", "why": "A crash or runtime failure can help explain a sudden stop or restart.", "watch": "A crash or runtime failure close to the start of the problem.", "stored": "Event ID, level, time and count. Never the event message or program paths."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -1177,6 +1756,9 @@
           "cadence": "",
           "figures": [
             "Log file names, sizes and times"
+          ],
+          "details": [
+            {"what": "The newest 200 .log files in the log folders you choose. The default folder holds IIS logs.", "why": "This helps you find the right log for the hour of an incident without reading its content.", "watch": "A log that stopped growing, grew very fast, or is not in the folders you chose.", "stored": "Full file path, size and last write time. Never the content of the log."}
           ],
           "needs": [],
           "needsRight": "",
@@ -1194,6 +1776,9 @@
           "figures": [
             "Log files from the snapshot window"
           ],
+          "details": [
+            {"what": "Copies log files from the snapshot window, only when you take a snapshot.", "why": "The copies keep the log evidence with that snapshot before old logs are removed.", "watch": "These copies use extra disk space. This setting is off in Recommended.", "stored": "A copy of each selected log file at snapshot time. Nothing is copied at other times."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -1209,6 +1794,9 @@
           "cadence": "",
           "figures": [
             "Crash dump files found"
+          ],
+          "details": [
+            {"what": "The newest 200 crash dump files in the standard Windows crash folders.", "why": "A new dump can show that Windows or a program crashed.", "watch": "Any new dump near the time of the problem.", "stored": "File name, size, time and target when known. Never the dump content. The Blackbox never creates dumps."}
           ],
           "needs": [],
           "needsRight": "",
@@ -1238,6 +1826,21 @@
             "Log flush wait time in milliseconds",
             "Forwarded records per second"
           ],
+          "details": [
+            {"what": "How many batches of work SQL Server receives each second.", "why": "This is a simple measure of how busy SQL Server is.", "watch": "A sudden change from the usual level, or a low value while people report active work.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
+            {"what": "How many apps and people have a SQL Server connection right now.", "why": "A count that only climbs can show that apps are not closing connections.", "watch": "A steady climb over hours, or a sharp change from the usual count.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
+            {"what": "How often a request pauses each second while another request holds a lock on data.", "why": "Locks protect data, but lock waits can slow requests down.", "watch": "Values that stay above 0 or rise during busy periods.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
+            {"what": "Requests held up right now while another request holds the data they need.", "why": "A blocked process cannot finish its current request yet.", "watch": "A value above 0 for several samples in a row.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
+            {"what": "Queries that are ready to run but still need SQL Server to give them memory.", "why": "These queries cannot start until SQL Server gives them memory.", "watch": "A value above 0 that lasts for several samples.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
+            {"what": "How many seconds a page of data stays in SQL Server memory.", "why": "A short stay can mean SQL Server reads the same data from disk more often.", "watch": "A sudden fall or a lasting drop from the usual value for this server.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
+            {"what": "How often a request pauses each second while no free memory page is ready.", "why": "This can appear when SQL Server has little free memory for new work.", "watch": "Numbers that are often above 0, most of all when page life drops.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
+            {"what": "How often SQL Server builds a new plan for running a query each second.", "why": "Building query plans uses processor time.", "watch": "A high value compared with batch requests, or a rise from the usual level.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
+            {"what": "How often SQL Server replaces a saved query plan with a new one each second.", "why": "Rebuilding plans uses processor time and can change how long a query takes.", "watch": "A rise together with higher processor use or slower queries.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
+            {"what": "How often requests lock each other and SQL Server cancels one of them.", "why": "A cancelled request can fail for the person or app that sent it.", "watch": "Any value that stays above 0.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
+            {"what": "The time spent on lock waits in the last second, in milliseconds.", "why": "This adds how long requests waited to the count of lock waits.", "watch": "A rise together with more lock waits or blocked processes.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
+            {"what": "Time in the last second spent on writes to the SQL Server transaction log.", "why": "Slow log writes can add delay to database changes.", "watch": "A lasting rise from the usual value for this server.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
+            {"what": "Reads that had to follow a pointer to a row that had moved, counted each second.", "why": "Many forwarded records can add work to table reads.", "watch": "A high value compared with batch requests or the usual level for this server.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
@@ -1256,6 +1859,12 @@
             "Services and their state",
             "Certificate expiry dates",
             "Time sync and pending reboot"
+          ],
+          "details": [
+            {"what": "The versions of Windows, .NET, IIS, SQL Server and Redis, and the folder of each.", "why": "Servers on other versions can act in other ways.", "watch": "A version that changed between two recordings, or that differs from a server that works.", "stored": "Product names, version numbers and folder paths, once an hour. Content of files and secrets are never read."},
+            {"what": "Each Windows service with its name, whether it is running, and how it starts.", "why": "A service that stopped, or was set to start by hand, can be the start of a problem.", "watch": "A service that is stopped but should start on its own.", "stored": "Service name, state and start type, once an hour. Never the account a service runs as, and never passwords."},
+            {"what": "Each certificate in the computer store, with the date it ends.", "why": "An expired certificate can stop sites and connections from working.", "watch": "A certificate that ends soon, or that has already ended.", "stored": "Subject, thumbprint and end date, once an hour. Never private keys, and never what the certificate protects."},
+            {"what": "How far this server clock is from its time source, and a yes or no for a restart that is still due.", "why": "A clock that is off can confuse logins and make times in different logs disagree. A waiting restart means an update is not finished.", "watch": "A clock that is off by more than a few seconds, or a restart that stays due for days.", "stored": "The clock offset and a yes or no for the restart, once an hour. Nothing else is read."}
           ],
           "needs": [],
           "needsRight": "",
@@ -1277,6 +1886,12 @@
             "Requests slower than 1, 5 and 30 seconds",
             "Typical, slowest 5% and slowest times"
           ],
+          "details": [
+            {"what": "Web requests counted by result group.", "why": "Shows traffic and failures together.", "watch": "More 5xx results or a drop in requests.", "stored": "Counts and times per website. No address, page name or user name."},
+            {"what": "How many of each server error happened.", "why": "The exact code narrows where to look.", "watch": "Any rise in 500, 502, 503 or 504.", "stored": "Counts and times per website. No address, page name or user name."},
+            {"what": "Requests that took longer than each limit.", "why": "These are what users notice.", "watch": "A growing count over 5 seconds.", "stored": "Counts and times per website. No address, page name or user name."},
+            {"what": "How long requests usually take and the slowest ones.", "why": "Averages hide the slow few.", "watch": "The slowest 5% pulling away from the typical time.", "stored": "Counts and times per website. No address, page name or user name."}
+          ],
           "needs": [],
           "needsRight": "Read access to the IIS log folders (daily W3C logs with logging on)",
           "mergedNote": "",
@@ -1293,6 +1908,9 @@
           "cadence": "",
           "figures": [
             "Counters you add"
+          ],
+          "details": [
+            {"what": "Any Windows counter you name, read the same way Performance Monitor reads it.", "why": "Some problems show up in a counter the built-in figures do not include.", "watch": "A counter that rises or falls at the time of the problem.", "stored": "One number per counter and sample. A counter that does not exist is skipped and reported, never saved as 0."}
           ],
           "needs": [],
           "needsRight": "",
@@ -1313,12 +1931,142 @@
             "Salt minion log",
             "Unravis and Blackbox own logs"
           ],
+          "details": [
+            {"what": "The folders where IIS, HTTP.sys and failed request tracing write their logs.", "why": "Knowing where the web logs are saves time when you need to open them.", "watch": "A log folder that moved, or that is on a drive that is nearly full.", "stored": "Folder paths, sizes and times only. The content of files is never read."},
+            {"what": "Where the SQL Server error log, the Redis settings file and the Redis log are.", "why": "These files often hold the reason a database or cache misbehaved.", "watch": "A log with a recent time when the problem started.", "stored": "Path, size and time only. The content of files and any secret in them are never read."},
+            {"what": "Where the Salt minion log is, and when it was last written to.", "why": "A recent write shows that Salt was active near the time of a change.", "watch": "Salt activity just before the problem started.", "stored": "Path and time of the last write only. The content of the log is never read."},
+            {"what": "Where the Unravis and Blackbox logs are, with their size and last write time.", "why": "These logs say what the recorder itself did, such as a figure it could not read.", "watch": "A log that grows fast, or that stopped being written.", "stored": "Path, size and time only. The content of files is never read."}
+          ],
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
           "tag": "new",
           "collector": "paths.files"
-        }
+        },
+{
+ "id": "iisRoutes",
+ "kind": "check",
+ "group": "optional",
+ "label": "IIS requests by page pattern",
+ "plain": "Counts and times for each method and path pattern, with ids and values taken out. Never a full address.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Requests by method and path pattern"
+ ],
+          "details": [
+            {"what": "Requests grouped by kind of address.", "why": "Shows which part of a site is slow.", "watch": "One pattern far slower than the rest.", "stored": "Method and path pattern with ids and values removed, with counts and times."}
+          ],
+ "needs": [
+  "iisLog"
+ ],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "collector": "web.iisroutes",
+ "defaultOff": true
+},
+{
+ "id": "tcpPorts",
+ "kind": "check",
+ "group": "optional",
+ "label": "Outgoing port use",
+ "plain": "The range of ports Windows hands out, and how many closed connections still wait on it.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Dynamic port range and waiting connections"
+ ],
+          "details": [
+            {"what": "The ports Windows hands out and closed connections still waiting.", "why": "Running out stops new outgoing connections.", "watch": "Waiting connections close to the range size.", "stored": "Numbers only. No addresses."}
+          ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "collector": "host.tcpports",
+ "defaultOff": true
+},
+{
+ "id": "autoCrashDump",
+ "kind": "flag",
+ "group": "optional",
+ "label": "Snapshot when a program crashes",
+ "plain": "Saves a small bundle by itself when a new crash file appears. At most 5 are kept, 500 MB in all.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Automatic snapshot after a crash"
+ ],
+          "details": [
+            {"what": "Saves a bundle when a new crash file appears.", "why": "Keeps the evidence before it is deleted by age.", "watch": "Bundles you did not expect.", "stored": "A small bundle of recorded files; at most 5 kept, 500 MB in all."}
+          ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "autoTrigger": "crash-dump"
+},
+{
+ "id": "autoServiceRestart",
+ "kind": "flag",
+ "group": "optional",
+ "label": "Snapshot when a service restarts",
+ "plain": "Saves a small bundle by itself when a watched service restarts. At most 5 are kept, 500 MB in all.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Automatic snapshot after a restart"
+ ],
+          "details": [
+            {"what": "Saves a bundle when a watched service restarts.", "why": "Keeps what led up to the restart.", "watch": "Repeated bundles for one service.", "stored": "A small bundle of recorded files; at most 5 kept, 500 MB in all."}
+          ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "autoTrigger": "service-restart"
+},
+{
+ "id": "autoLowDisk",
+ "kind": "flag",
+ "group": "optional",
+ "label": "Snapshot when a disk runs low",
+ "plain": "Saves a small bundle by itself when a drive is nearly full. At most 5 are kept, 500 MB in all.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Automatic snapshot on low disk space"
+ ],
+          "details": [
+            {"what": "Saves a bundle when a drive is nearly full.", "why": "Keeps the state before writes start failing.", "watch": "A bundle means space needs freeing.", "stored": "A small bundle of recorded files; at most 5 kept, 500 MB in all."}
+          ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "autoTrigger": "low-disk"
+},
+{
+ "id": "autoSqlBlocking",
+ "kind": "flag",
+ "group": "optional",
+ "label": "Snapshot when SQL Server is blocked",
+ "plain": "Saves a small bundle by itself when SQL Server reports blocked work without a break. At most 5 are kept, 500 MB in all.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Automatic snapshot during blocking"
+ ],
+          "details": [
+            {"what": "Saves a bundle while SQL Server reports lasting blocked work.", "why": "Keeps the blocking chain for later.", "watch": "Bundles at the same time each day.", "stored": "A small bundle of recorded files; at most 5 kept, 500 MB in all."}
+          ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "autoTrigger": "sql-blocking"
+}
       ]
     }
   }

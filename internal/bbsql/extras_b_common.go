@@ -14,6 +14,15 @@ func specAll(keys ...string) rowSpec {
 	return rowSpec{cols: m}
 }
 
+// specWith is specAll plus keys that may be absent or NULL.
+func specWith(optional []string, keys ...string) rowSpec {
+	s := specAll(keys...)
+	for _, k := range optional {
+		s.cols[k] = colRule{nullable: true}
+	}
+	return s
+}
+
 // reflectTypeOf is reflect.TypeOf of the zero T, so a registration reads
 // without a value.
 func reflectTypeOf[T any]() reflect.Type { return reflect.TypeOf((*T)(nil)).Elem() }

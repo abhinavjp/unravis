@@ -8,8 +8,8 @@ import (
 	"api-audit-explorer/internal/blackbox/state"
 )
 
-// BL-1177: with row counts from the app the coverage tool names each SQL kind of a working service, and leaves out an
-// optional kind it saw no row of (it cannot see the profile, so "disabled" would be a guess).
+// BL-1177: with row counts from the app the coverage tool names each SQL kind of a working service, and lists an
+// optional kind it saw no row of without calling it disabled (it cannot see the profile, so that would be a guess).
 func TestBBSQLKindsFromRows(t *testing.T) {
 	long := &bbSeriesIn{}
 	if err := json.Unmarshal([]byte(`{"sql":{"rowsByKind":{"qhash":3,"waiting":2}}}`), long); err != nil {
@@ -17,7 +17,7 @@ func TestBBSQLKindsFromRows(t *testing.T) {
 	}
 	read := func(truncated bool) map[string]string {
 		ct := BlackboxCoverageType{Type: bbTypeSQL, ServiceState: coverage.ServiceWorking, Readable: true}
-		bbSQLKindsFromRows(&ct, long, truncated)
+		ct.Kinds = bbSQLKinds(&ct, nil, long, truncated, false)
 		out := map[string]string{}
 		for _, k := range ct.Kinds {
 			out[k.Kind] = k.State
@@ -28,8 +28,8 @@ func TestBBSQLKindsFromRows(t *testing.T) {
 	if got["waiting"] != string(state.StateObserved) || got["qhash"] != string(state.StateObserved) {
 		t.Fatalf("kinds with rows are not observed: %v", got)
 	}
-	if _, listed := got["locks"]; listed {
-		t.Fatalf("an optional kind with no row is listed: %v", got)
+	if got["locks"] != string(state.StateNoData) {
+		t.Fatalf("an optional kind with no row must be listed, never as disabled: %v", got)
 	}
 	var quiet string
 	for _, k := range coverage.StandardSQLKinds() {

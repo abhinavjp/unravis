@@ -65,7 +65,7 @@ Test-Path "$env:LOCALAPPDATA\Unravis\ci\store\PAUSE"        # expect False (True
 go test -count=1 ./internal/localci ./internal/cicli -run "TestTrustedTable|TestTrustedBase|TestRunPRStrangerAndForkNeverRun|TestRunPRNonOwner|TestFallback"
 ```
 
-Checked 2026-11-25 on the real repository and this PC: the two protection reads match the table above; rulesets are `[]`; `status` says "agents: none" and the store folder `%LOCALAPPDATA%\Unravis\ci\store` does not exist yet, so `compare` has nothing to read (streak 0 of 20); `fallback 284 --dry-run` is refused with "fast-gate.yml ... has no workflow_dispatch trigger" (this is the reason for step 1); the trust tests pass.
+Checked 29 December 2026 on this PC: the agent runs in shadow and `compare --limit 40` says 21 agree, 16 disagree, 3 local-only, 36 github-only, 1 in a row of 20 needed. The protection reads, the rulesets and the trust tests were last checked on 25 November 2026. `fallback <N> --dry-run` was refused then with "fast-gate.yml ... has no workflow_dispatch trigger" (this is the reason for step 1).
 
 ## Go / no-go
 
@@ -73,17 +73,24 @@ Every row must be "go" before the phase it guards. Measure it with the command, 
 
 | # | Gate | How to measure | Go when | Today |
 |---|---|---|---|---|
-| G1 | 20 agreeing pull requests in a row | `compare --limit 40 --save`, last line | `20 of 20 needed` or more (it prints "enough") | 0, no data |
-| G2 | No "disagree" unexplained | same output: `N disagree`, and the `disagree` rows | 0 disagree in the window, or each one has a written reason in `docs/ci/` | no data |
-| G3 | Agent saw every pull request | same output: `github-only` count for the last 20 pull requests | 0 (a `github-only` row does not break the streak, so check it yourself) | no data |
-| G4 | Agent alive | `status` | an agent is listed and was seen under 30 s ago (it beats every 10 s) | none running |
+| G1 | 20 agreeing pull requests in a row | `compare --limit 40 --save`, last line | `20 of 20 needed` or more (it prints "enough") | 1 of 20 (29 December 2026) |
+| G2 | No "disagree" unexplained | same output: `N disagree`, and the `disagree` rows | 0 disagree in the window, or each one has a written reason in `docs/ci/` | 16 disagree, each with a reason in [COMPARE-DIFFERENCES.md](COMPARE-DIFFERENCES.md); for one of them the cause is only likely |
+| G3 | Agent saw every pull request | same output: `github-only` count for the last 20 pull requests | 0 (a `github-only` row does not break the streak, so check it yourself) | not met: 36 of the last 76 rows, pull requests merged before Home Stretch was done ([why](COMPARE-DIFFERENCES.md#why-most-pull-requests-have-only-a-github-result-g3)) |
+| G4 | Agent alive | `status` | an agent is listed and was seen under 30 s ago (it beats every 10 s) | go: seen 1 s ago (29 December 2026) |
 | G5 | Trust refusals tested | the `go test` line above, on the commit the agent is built from | all pass (fork and stranger never run; a non-owner only into a trusted base) | pass |
-| G6 | Runner accepts a gate workflow without `pull_request`/`push` | `.\unravis-ci.exe run <step-2 fast-gate.yml> --event pull_request --dry-run` | exit code 0 | exit 2, "does not run on pull_request" (blocker R below; resolved by BL-586d, needs a binary built from that branch) |
+| G6 | Runner accepts a gate workflow without `pull_request`/`push` | `.\unravis-ci.exe run <step-2 fast-gate.yml> --event pull_request --dry-run` | exit code 0 | go: exit 0 with the installed binary on 29 December 2026 |
 | G7 | Fallback tried once on a real pull request | after step 1 is on develop: `unravis-ci fallback <N>`, then `gh run list --repo abhinavjp/unravis --workflow fast-gate.yml --event workflow_dispatch --limit 3` and `gh pr checks <N>` | the run is green and the PR shows `fast-build` pass on its head | not possible before step 1 (refused) |
 | G8 | Real name posts, on a throwaway draft pull request into develop | agent started with `--post-required --context ci.yml=local/build`; `gh api repos/abhinavjp/unravis/commits/<sha>/statuses --jq '.[]\|{context,state}'` | `fast-build` from the agent goes pending then success, `build` is not posted, and the pull request can be merged | never run |
 | G9 | No release running | the release app shows none; the agent log shows no release pause | no release, no hold | not checked |
+| G10 | The local gate runs every tool test case GitHub runs | the skipped cases of the `ci-tools` step here and on GitHub, on one commit | none is skipped only here | none in a run by hand on 29 December 2026, after `pwsh` went into the Linux image (BL-1654; 10 before). Go: the agent's own develop run `20261228-224126-push-develop-fast-gate` and GitHub skipped the same cases on `2dfbef789`, 233 tool tests passed on both |
 
 G1 to G3 are only valid in phase 0. After step 2 GitHub no longer posts `fast-build`, so `compare` would compare the agent with itself.
+
+## Dependabot keeps one small GitHub check (owner decision, 26 December 2026, cmsg_01VVUHoHEyyvssnDwyqE3iAcPhULQ5B2RcCzD7xPEugeBP)
+
+Home Stretch refuses to run Dependabot's pull requests on the owner's PC, so when the other checks move off GitHub
+Actions, one small check stays on GitHub for those pull requests only (standard runners, public repository: no cost).
+Everything else still moves off Actions. Nothing changes before the cutover: today every pull request runs both.
 
 ## Phase 0: shadow (now)
 
@@ -100,7 +107,7 @@ Order matters. Steps 1 and 2 are two separate pull requests into develop (both a
 2. **Try the fallback once (G7)** on a real open pull request, while GitHub still gates:
    `unravis-ci fallback <N>`; watch with the `gh run list` line it prints.
 3. **Switch the agent (G8):** stop the shadow agent (`unravis-ci drain`), start `unravis-ci serve --repo abhinavjp/unravis --post-required --context ci.yml=local/build`. Open a throwaway draft pull request into develop and check the row G8. Also look at what GitHub shows when both a GitHub check and the agent post `fast-build`.
-4. **Step 2, `claude/local-ci-trigger-removal`** (a draft pull request into develop; it contains step 1 as well, so after step 1 is merged with a merge commit it shows only the removal). Do not merge before G6 is go. When merged, GitHub stops starting the fast gate; the agent's `fast-build` is the only one. If the repository ever squash-merges step 1, rebase step 2 on develop first.
+4. **Step 2, `claude/local-ci-trigger-removal`** (a draft pull request into develop; it contains step 1 as well, so after step 1 is merged with a merge commit it shows only the removal). Do not merge before G6 and G10 are go (after this merge GitHub no longer runs the tool test cases that G10 lists). When merged, GitHub stops starting the fast gate; the agent's `fast-build` is the only one. If the repository ever squash-merges step 1, rebase step 2 on develop first.
 5. After the merge: open one small real pull request into develop and see `fast-build` go pending, then green, from the agent (`gh pr checks <N>`).
 
 Rollback: revert the step 2 merge (GitHub gates again within minutes), then stop using `--post-required`.
@@ -185,7 +192,7 @@ Nothing merges unverified. After step 2, a pull request into `develop` shows `fa
 
 ## What the owner must NOT do
 
-- Do not merge step 2 (`claude/local-ci-trigger-removal`) before G6, G7 and G8 are go. It leaves develop with no gate if the agent cannot run it.
+- Do not merge step 2 (`claude/local-ci-trigger-removal`) before G6, G7, G8 and G10 are go. It leaves develop with no gate if the agent cannot run it.
 - Do not use `--post-required` without `--context ci.yml=local/build` in phase 1: it would post the real `build` as well.
 - Do not use `compare` as evidence after step 2. Its streak is only valid in phase 0.
 - Do not merge past a pending or red check as admin to save time (`enforce_admins` is off, so GitHub lets you). A pending check with no agent is what `fallback` is for.

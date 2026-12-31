@@ -24,6 +24,9 @@ const defaultRepo = "abhinavjp/unravis"
 
 var defaultPushWorkflows = map[string][]string{"develop": {"fast-gate.yml", "ci.yml"}, "master": {"ci.yml"}}
 
+// defaultScheduleBranch is the repository's default branch, the one GitHub takes schedules from.
+const defaultScheduleBranch = "develop"
+
 // pauseFileName is the file in the state folder whose presence stops the agent from taking new requests.
 const pauseFileName = localci.PauseFileName
 
@@ -98,7 +101,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	noPush := fs.Bool("no-push", false, "do not run workflows for pushes")
 	postRequired := fs.Bool("post-required", false, "post the REAL required status names (cutover phase 1/2 only; the default is shadow mode: local/<name> only)")
 	noStatus := fs.Bool("no-status", false, "post no commit statuses at all")
-	schedBranch := fs.String("schedule-branch", "master", "branch the schedule workflows are read from")
+	schedBranch := fs.String("schedule-branch", defaultScheduleBranch, "branch the schedule setting (.github/local-ci.yml) and the schedule workflows are read from")
 	noClaims := fs.Bool("no-claims", false, "do not claim requests on the host (with more than one PC watching the repository, two of them may then run the same request)")
 	claimTTL := fs.Duration("claim-ttl", localci.DefaultLeaseTTL, "a claim its PC did not refresh for this long is taken over by another PC")
 	compareEvery := fs.Duration("compare-every", defaultCompareEvery, "how often the comparison with GitHub is saved for the Releases app's Overview (0 turns it off)")
@@ -116,7 +119,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	fs.Var(&ctxFlag, "context", "file.yml=name: the status name GitHub requires for the gate of a workflow (repeatable; added to the defaults fast-gate.yml=fast-build, ci.yml=build)")
 	fs.Var(&vars, "var", "vars context value k=v (repeatable)")
 	fs.Var(&labels, "label", "a label of this agent (repeatable)")
-	fs.Var(&schedule, "schedule", "a workflow file whose on.schedule entries run here (repeatable; off by default)")
+	fs.Var(&schedule, "schedule", "a workflow file whose on.schedule entries run here, unless the schedule setting names it (repeatable)")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return exitUsage
@@ -215,20 +218,20 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	poller := &localci.Poller{
 		Host: host, Queue: queue, Repo: *repo, PRWorkflows: prWorkflows, PushWorkflows: pushWorkflows,
 		ScheduleWorkflows: schedule, ScheduleBranch: *schedBranch, Interval: *interval, Quiet: *quiet,
-		Ran: localci.IndexRan(store), StatePath: filepath.Join(store.Dir, "poller.json"), Log: logw,
+		Ran: localci.IndexRan(store), TextStale: localci.IndexTextStale(store), StatePath: filepath.Join(store.Dir, "poller.json"), Log: logw,
 	}
-	if len(schedule) > 0 {
-		entries, err := poller.Schedules(ctx)
-		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "serve: schedule:", redact(err.Error()))
-			if strings.Contains(err.Error(), "cron ") {
-				return exitUnsupported
-			}
-			return exitUsage
+	// Only a workflow named by --schedule may stop the start. Without the flag, or when the schedule setting is
+	// what is broken, the poller reports the problem and everything else runs.
+	entries, err := poller.Schedules(ctx)
+	if err != nil && len(schedule) > 0 && !errors.Is(err, localci.ErrScheduleSetting) {
+		_, _ = fmt.Fprintln(stderr, "serve: schedule:", redact(err.Error()))
+		if strings.Contains(err.Error(), "cron ") {
+			return exitUnsupported
 		}
-		for _, e := range entries {
-			_, _ = fmt.Fprintf(logw, "schedule %s %q next at %s\n", e.Workflow, e.Cron, e.Next.UTC().Format("2006-01-02 15:04 UTC"))
-		}
+		return exitUsage
+	}
+	for _, e := range entries {
+		_, _ = fmt.Fprintf(logw, "schedule %s %q next at %s\n", e.Workflow, e.Cron, e.Next.UTC().Format("2006-01-02 15:04 UTC"))
 	}
 
 	runner := runnerFor(*inProcess, store, host, *origin, trustCfg{protect: protect, trusted: trustedBases(prWorkflows, trustedBase), allowEnv: allowEnv}, environ, varMap, *jobSlots, *keep, *grace, redact, logw, localci.AgentPausePath(store.Dir, *name))
@@ -265,6 +268,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 		CacheLimit:   cacheLimitBytes(*cacheLimit),
 		MinFree:      cacheLimitBytes(*minFree),
 		StorageState: storageStatePath(*storageState),
+		Memory:       localci.ReadMemory,
 		RunKeep:      runKeepDuration(*runKeepDays),
 		RunsLimit:    cacheLimitBytes(*runsLimit),
 		Paused: func() bool {

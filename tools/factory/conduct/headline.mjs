@@ -47,7 +47,7 @@ export function hostedQueue(runs, now) {
 export function waitedSecs(log) {
   let lock = 0, slot = 0;
   for (const m of log.matchAll(/^exclusive: waiting for .*?waited (?:(\d+)h)?(?:(\d+)m)?(\d+)s/gmu)) lock = Math.max(lock, (m[1] ?? 0) * 3600 + (m[2] ?? 0) * 60 + Number(m[3]));
-  for (const m of log.matchAll(/^heavy-slot: .* waits for one of .*?, (\d+)s so far/gmu)) slot = Math.max(slot, Number(m[1]));
+  for (const m of log.matchAll(/^heavy-slot: .* waits for (?:one of|memory) .*?, (\d+)s so far/gmu)) slot = Math.max(slot, Number(m[1]));
   return lock + slot;
 }
 

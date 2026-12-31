@@ -384,7 +384,7 @@ func (s *BBStore) Key(string) (string, error) { return "", ErrKeeperHeld }
 // reader; only its transport is the keeper.
 func (s *BBStore) KeyedSource(id string, loc blackbox.Location) blackbox.Source {
 	rt := &bbTransport{c: s.c, id: id, base: loc.BaseURL()}
-	return keyedSource{inner: blackbox.NewHTTPSource(loc, "", &http.Client{Transport: rt, Timeout: bbFileTimeout})}
+	return keyedSource{inner: blackbox.NewHTTPSource(loc, "", &http.Client{Transport: rt})}
 }
 
 type bbTransport struct {
@@ -425,6 +425,9 @@ func (t *bbTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			return nil, &keeperNetError{timeout: d.Timeout, cause: we}
 		}
 		return nil, err
+	}
+	if sr, ok := body.(*streamReader); ok {
+		sr.idle = streamIdle
 	}
 	if body == nil {
 		body = http.NoBody

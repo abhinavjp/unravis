@@ -147,14 +147,14 @@ try {
     G $repo remote set-url origin $origin | Out-Null
 
     # ---- ignored files are in no branch: a worktree holding one is kept, one holding only rebuildable folders goes
-    Add-Content -LiteralPath (Join-Path $repo '.git\info\exclude') -Value @('secret.local', 'node_modules/')
+    Add-Content -LiteralPath (Join-Path $repo '.git\info\exclude') -Value @('secret.local', 'node_modules/', '__pycache__/', '.pytest_cache/')
     $wtIgn = Join-Path $scratch 'wt-ignored'; G $repo worktree add -q -b b-ign $wtIgn | Out-Null
     Set-Content -LiteralPath (Join-Path $wtIgn 'secret.local') -Value 'customer extract'; Set-Worktree-Time $wtIgn $now.AddDays(-2)
     $wtNm = Join-Path $scratch 'wt-nodemod'; G $repo worktree add -q -b b-nm $wtNm | Out-Null
-    New-Item -ItemType Directory -Force -Path (Join-Path $wtNm 'node_modules') | Out-Null; Set-Content -LiteralPath (Join-Path $wtNm 'node_modules\x.js') -Value '1'; Set-Worktree-Time $wtNm $now.AddDays(-2)
+    New-Item -ItemType Directory -Force -Path (Join-Path $wtNm 'node_modules') | Out-Null; Set-Content -LiteralPath (Join-Path $wtNm 'node_modules\x.js') -Value '1'; foreach ($c in '__pycache__', '.pytest_cache') { New-Item -ItemType Directory -Force -Path (Join-Path $wtNm $c) | Out-Null; Set-Content -LiteralPath (Join-Path $wtNm "$c\x") -Value '1' }; Set-Worktree-Time $wtNm $now.AddDays(-2)
     $null = Run $true $running
     Check ((Test-Path (Join-Path $wtIgn 'secret.local'))) 'worktree holding an ignored file is kept'
-    Check (-not (Test-Path $wtNm)) 'worktree holding only node_modules is removed'
+    Check (-not (Test-Path $wtNm)) 'worktree holding only rebuildable folders is removed'
 
     # ---- a worktree that is some process's working directory cannot be renamed, so it stays
     $wtCwd = Join-Path $scratch 'wt-cwd'; G $repo worktree add -q -b b-cwd $wtCwd | Out-Null; Set-Worktree-Time $wtCwd $now.AddDays(-2)
@@ -171,6 +171,37 @@ try {
     $lf = Join-Path $projectDir 'jjjjjjjj-livewt.jsonl'; Set-Content -LiteralPath $lf -Value '{}'; (Get-Item -LiteralPath $lf).LastWriteTimeUtc = $clock.AddMinutes(-10)
     $null = Run $true $running
     Check (Test-Path $liveWt) 'worktree of a session with a recent transcript is kept'
+
+    # ---- two sessions with one short name: either could be alive
+    $twinDir = Join-Path $claude 's\000000000077'; $twinWt = Join-Path $twinDir 'wt'; New-Item -ItemType Directory -Force -Path $twinDir | Out-Null
+    G $repo worktree add -q -b b-twinwt $twinWt | Out-Null; Set-Worktree-Time $twinWt $now.AddDays(-2)
+    $why = { Get-WorktreeKeepReason -Path $twinWt -Running @() -Clock $clock -AgeHours 24 -Roots @($claude) -Protect @() -OwnerDirs @($projectDir) }
+    Check ($null -eq (& $why)) 'worktree under an unknown short name: quiet, clean and merged is enough'
+    $twins = foreach ($i in 1, 2) {
+        $id = [guid]::NewGuid().ToString(); $script:ShortNames[$id] = '000000000077'
+        $f = Join-Path $projectDir "$id.jsonl"; Set-Content -LiteralPath $f -Value '{}'; (Get-Item -LiteralPath $f).LastWriteTimeUtc = $clock.AddDays(-2); $f
+    }
+    Check ((& $why) -eq 'its Claude session may be alive') 'worktree under a short name two sessions share is kept'
+    Remove-Item -LiteralPath $twins
+    $idsFor = ${function:Get-SessionIdsFor}
+    try {
+        function Get-SessionIdsFor { throw 'access denied' }
+        Check ((& $why) -eq 'its Claude session may be alive') 'worktree is kept while the project folders cannot be read'
+    } finally { ${function:Get-SessionIdsFor} = $idsFor }
+
+    # ---- the owner's keep list, in both directions; a list that cannot be read keeps everything
+    $keepSaved = $script:KeepFile
+    try {
+        $script:KeepFile = Join-Path $base 'wt-keep.txt'
+        foreach ($line in $twinWt, (Join-Path $twinWt 'inside'), (Split-Path $twinWt)) {
+            Set-Content -LiteralPath $script:KeepFile -Value $line
+            Check ((& $why) -eq 'storage-keep.txt protects it') "worktree kept by the keep list line $(Split-Path -Leaf $line)"
+        }
+        Set-Content -LiteralPath $script:KeepFile -Value ($twinWt + '-other')
+        Check ($null -eq (& $why)) 'a keep line for a neighbour with a longer name does not keep it'
+        Set-Content -LiteralPath $script:KeepFile -Value 'relative\path'
+        Check ((& $why) -eq 'storage-keep.txt could not be read') 'an unreadable keep list keeps the worktree'
+    } finally { $script:KeepFile = $keepSaved }
 
     # ---- prune only touches folders that are gone from our own roots
     $wtGone = Join-Path $base 'gone-wt'; G $repo worktree add -q -b b-gone $wtGone | Out-Null
@@ -374,6 +405,7 @@ try {
     Check ((Test-LocalAppDataRedirect -LocalAppData $pbFile -PackagesRoot $pbPkgs) -eq 'failed') 'redirect probe: a LocalAppData that cannot be written is failed, never direct'
     $dropHook = { param($rel) Remove-Item -LiteralPath (Join-Path $pbLocal $rel) -Recurse -Force }
     Check ((Test-LocalAppDataRedirect -LocalAppData $pbLocal -PackagesRoot $pbPkgs -AfterWrite $dropHook) -eq 'failed') 'redirect probe: a marker that cannot be read back at the real path is failed'
+    Check ((Test-LocalAppDataRedirect -LocalAppData 'NoSuchDrive-bl744:\x' -PackagesRoot $pbPkgs) -eq 'failed') 'BL-744 redirect probe: a path Join-Path cannot use answers failed, it does not throw'
     # the question to Windows about the package identity can be asked (P/Invoke works); '' or a name, never $null
     Check ($null -ne (Get-PackageFullName)) 'install: the package identity can be asked of Windows (P/Invoke works)'
 
@@ -385,6 +417,25 @@ try {
     try { $env:LOCALAPPDATA = $sandboxLocal; try { Register-HousekeepingTask -RepoFolder $repo } catch { $thrown = $_.Exception.Message } } finally { $env:LOCALAPPDATA = $savedLocal }
     Check ($thrown -and $thrown -match 'normal terminal' -and -not $script:registerCalled) 'install: Register-HousekeepingTask throws before registering a task (task cmdlets stubbed)'
     Remove-Item Function:\Register-ScheduledTask, Function:\Unregister-ScheduledTask -ErrorAction SilentlyContinue
+
+    # ---- the installed files are replaced together or not at all
+    $inst = Join-Path $base 'inst'; $src = Join-Path $base 'instsrc'
+    New-Item -ItemType Directory -Force -Path $inst, $src | Out-Null
+    foreach ($n in 'a.ps1', 'b.ps1', 'c.mjs') { Set-Content -LiteralPath (Join-Path $src $n) -Value "'new'"; Set-Content -LiteralPath (Join-Path $inst $n) -Value "'old'" }
+    $files = [ordered]@{ 'a.ps1' = "$src\a.ps1"; 'b.ps1' = "$src\b.ps1"; 'c.mjs' = "$src\c.mjs"; 'sub\d.mjs' = "$src\c.mjs" }
+    function Test-Old { -not (Test-Path "$inst\sub") -and -not (Get-ChildItem $inst -Filter '.install-*' -Force) -and -not (Get-Content "$inst\a.ps1", "$inst\b.ps1", "$inst\c.mjs" | Where-Object { $_ -ne "'old'" }) }
+    function Try-Install { param([Collections.IDictionary]$F) try { Install-CleanupFiles -Dir $inst -Files $F -WaitSeconds 1; $null } catch { $_.Exception.Message } }
+    $gone = [ordered]@{ 'a.ps1' = "$src\a.ps1"; 'b.ps1' = "$src\none.ps1" }
+    Check ((Try-Install $gone) -and (Test-Old)) 'install: a missing source changes no installed file'
+    Set-Content -LiteralPath "$src\b.ps1" -Value 'function {'
+    Check ((Try-Install $files) -match 'b.ps1 is not a valid script' -and (Test-Old)) 'install: a broken script changes no installed file'
+    Set-Content -LiteralPath "$src\b.ps1" -Value "'new'"
+    $lk = [IO.File]::Open("$inst\housekeeping.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+    try { Check ((Try-Install $files) -match 'still running' -and (Test-Old)) 'install: waits for a running cleanup, then gives up unchanged' } finally { $lk.Dispose() }
+    Check ($null -eq (Try-Install $files) -and @(Get-Content "$inst\a.ps1", "$inst\b.ps1", "$inst\c.mjs", "$inst\sub\d.mjs" | Where-Object { $_ -eq "'new'" }).Count -eq 4) 'install: all files are replaced'
+    Set-Content -LiteralPath "$inst\housekeeping.json" -Value (@{ repo = "$base\away" } | ConvertTo-Json)
+    Check ($null -eq (Get-RepoFolder -Dir $inst)) 'install: a saved repository that is away is not replaced by this checkout'
+    Check ((Get-RepoFolder -Explicit $repo -Dir $inst) -eq $repo) 'install: an explicit repository wins'
 
     # ---- owner filter edge cases
     $script:ProcessLinesOverride = $null

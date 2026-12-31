@@ -3,6 +3,7 @@ package mcpsrv
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -401,7 +402,7 @@ func (r *rig) holdCompare(h host, callID string) (release chan struct{}, out cha
 	}()
 	select {
 	case <-r.dash.seen:
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute): // hang guard only: a busy machine can need more than 5 s
 		r.t.Fatal("the call never reached the dashboard")
 	}
 	return release, out
@@ -412,7 +413,7 @@ func waitReply(t *testing.T, out chan reply) reply {
 	select {
 	case a := <-out:
 		return a
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute): // hang guard only: a busy machine can need more than 5 s
 		t.Fatal("no answer")
 		return reply{}
 	}
@@ -474,7 +475,7 @@ func TestRecheckWithholdsTheResultOfADeafBackend(t *testing.T) {
 		if a.OK || len(a.Result) != 0 || a.Error == nil || a.Error.Code != "permission_required" {
 			t.Fatalf("a result was delivered after the revoke: %+v", a)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute): // hang guard only: a busy machine can need more than 5 s
 		t.Fatal("no answer")
 	}
 }
@@ -502,7 +503,7 @@ func TestRecheckWithholdsTheResultAfterExpiry(t *testing.T) {
 		if a.OK || len(a.Result) != 0 || a.Error == nil || !strings.Contains(a.Error.Message, "expired") {
 			t.Fatalf("a result was delivered after the grant expired: %+v", a)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute): // hang guard only: a busy machine can need more than 5 s
 		t.Fatal("no answer")
 	}
 }
@@ -536,7 +537,7 @@ func TestGlobalStopCancelsEveryRunningCall(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		select {
 		case <-r.dash.seen:
-		case <-time.After(5 * time.Second):
+		case <-time.After(time.Minute): // hang guard only: a busy machine can need more than 5 s
 			t.Fatal("calls did not arrive")
 		}
 	}
@@ -767,8 +768,9 @@ func TestFingerprintIsAKeyedDigestOfTheArguments(t *testing.T) {
 	if len(guide) != 2 || len(groups) != 1 || !bytes.Equal(guide[0], guide[1]) || bytes.Equal(guide[0], groups[0]) {
 		t.Errorf("fingerprints: %x %x", guide, groups)
 	}
-	if bytes.Contains(guide[0], []byte("{}")) {
-		t.Error("the fingerprint holds the arguments")
+	// Look for a long piece of the arguments: a random digest holds a short one such as "{}" by chance, about once in 2,000 runs.
+	if len(guide[0]) != sha256.Size || len(groups[0]) != sha256.Size || bytes.Contains(groups[0], []byte("resultId")) {
+		t.Errorf("the fingerprint is not a digest of the arguments: %q %q", guide[0], groups[0])
 	}
 }
 

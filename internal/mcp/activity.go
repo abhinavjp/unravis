@@ -11,6 +11,9 @@ func (b *Bridge) activity(ctx context.Context, raw json.RawMessage) (any, error)
 	if err := strictArgs(raw, &input); err != nil {
 		return nil, err
 	}
+	if err := b.planSources(ctx, input.SourceIDs, "answer"); err != nil {
+		return nil, err
+	}
 	if len(input.SourceIDs) > 0 { // before validation, as in audit_compare
 		if err := b.checkScope(input); err != nil {
 			return nil, err

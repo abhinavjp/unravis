@@ -1,0 +1,142 @@
+{
+  "schema": 1,
+  "item": "project-thread-w6m6j7",
+  "title": "BL-1003: the machine-wide queue card says 0 is normal in Integrated mode for the ASP.NET line",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-30T13:05:31.682Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-30T13:05:31.682Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-30T13:05:31.682Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-30T13:05:31.682Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-30T13:05:31.682Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:8a43783"
+          ],
+          "rev": "8a43783e531960522330b6fb0acb294e8706da21",
+          "at": "2026-12-30T19:22:55.022Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:8a43783"
+          ],
+          "rev": "8a43783e531960522330b6fb0acb294e8706da21",
+          "at": "2026-12-30T19:22:56.859Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-30T19:22:56.859Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-30T13:05:31.682Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-30T13:05:31.682Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-30T13:05:31.682Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1003: the machine-wide queue card says 0 is normal in Integrated mode for the ASP.NET line"
+    },
+    {
+      "at": "2026-12-30T13:05:31.682Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T13:05:31.682Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T13:05:31.682Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T13:05:31.682Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T13:05:31.682Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T13:05:31.682Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-w6m6j7\",\"thread\":null,\"backlog\":[\"BL-1086\",\"BL-1198\",\"BL-1201\",\"BL-1211\",\"BL-132\"]}"
+    },
+    {
+      "at": "2026-12-30T19:22:55.022Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-30T19:22:56.859Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-w6m6j7",
+    "thread": null,
+    "backlog": [
+      "BL-1086",
+      "BL-1198",
+      "BL-1201",
+      "BL-1211",
+      "BL-132"
+    ]
+  }
+}

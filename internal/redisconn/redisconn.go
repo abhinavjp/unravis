@@ -297,6 +297,9 @@ func (s *Service) readLocked() (vault, error) {
 		return vault{}, ErrCorrupt
 	}
 	plain, err := s.protector.Unprotect(data)
+	if err != nil && !errors.Is(err, sealedfile.ErrBadData) {
+		return vault{}, ErrUnavailable // the sealing service failed, which says nothing about the file (BL-1561)
+	}
 	if err != nil || len(plain) == 0 {
 		return vault{}, ErrCorrupt
 	}

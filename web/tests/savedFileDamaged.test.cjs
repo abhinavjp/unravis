@@ -60,7 +60,7 @@ test('the words say what moves, that the old file is kept, and who is affected',
   assert.equal(copy.SAVED_FILE_TEXT.button, 'Set aside and start a new list');
   assert.match(copy.askText(false), /saved list, and the passwords saved with it/);
   assert.match(copy.askText(false), /kept in the same folder and is not deleted/);
-  assert.match(copy.askText(false), /will not read it again/);
+  assert.match(copy.askText(false), /does not read it under its new name/);
   assert.doesNotMatch(copy.askText(false), /everyone/);
   assert.match(copy.askText(true), /everyone who uses Unravis on this PC/);
   assert.match(copy.keptNote('connections.dat.unreadable-20261127-143012', 'C:\\Data'), /connections\.dat\.unreadable-20261127-143012 in C:\\Data\./);
@@ -131,4 +131,11 @@ test('a list from a newer Unravis is not a damaged file and shows the server\'s 
   assert.equal(savedFile.isSavedFileDamaged(newer), false);
   assert.equal(savedFile.newerNote(newer), 'Update this copy of Unravis.');
   assert.equal(savedFile.newerNote(failure('saved-file-damaged', 'x', 503)), '');
+});
+
+test('BL-744 the words say how to get a set-aside file back', () => {
+  const name = 'connections.dat.unreadable-20261127-143012';
+  assert.match(copy.keptNote(name), /close Unravis and rename it back to connections\.dat, which replaces the new list/);
+  assert.match(copy.keptNote(name, '', true), /an administrator closes Unravis, stops its key keeper/);
+  assert.doesNotMatch(copy.SAVED_FILE_TEXT.damaged + copy.askText(false), /will not read it again/);
 });

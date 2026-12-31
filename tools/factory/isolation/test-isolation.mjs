@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { REVIEW_PATHS, isolationStatus, jobState, probeProblem, reviewProblem, runtimeProblems, staticProblems, startProbe, submit } from './isolation.mjs';
-import { hardeningInfo, linkProblem, parseSymlinkEvaluation } from './isolation.mjs';
+import { REVIEW_PATHS, isolationStatus, jobState, probeProblem, reviewProblem, runtimeProblems, staticFacts, staticProblems, STATIC_PS, startProbe, submit } from './isolation.mjs';
+import { hardeningInfo, linkProblem, parseSymlinkEvaluation, systemTool } from './isolation.mjs';
 import { programProblems } from './isolation.mjs';
 import { endLeftovers, freshHome, launchOne, leftoversOf, readSecrets, requestProblem, runRequest, workerEnv } from './launcher.mjs';
 import { ciAgentProblem } from './ci-agent.mjs';
 import { goProblem, ALLOWED_PACKAGES, inScope, outsidePolicy, packagesIn } from './policy.mjs';
-import { runChecks } from './probe.mjs';
+import { DASHBOARD_CHECK, runChecks } from './probe.mjs';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const root = path.resolve('C:/UnravisWorker');
@@ -19,10 +19,10 @@ const worker = { root, account: 'unravis-worker', sid: 'S-1-5-21-9-1001', node: 
   denied: ['C:\\Users\\Owner', 'D:\\secret'], secretFiles: ['C:\\Users\\Owner\\.ssh\\id_ed25519'], ownerExecDirs: ['D:\\Scratch\\node'] };
 const goodFacts = () => ({ sid: worker.sid, enabled: true, admin: false, principal: 'PC\\unravis-worker', logon: 'Password', runLevel: 'Limited', instances: 'Queue',
   execute: [worker.node], arguments: [`"${path.join(runtimeDir, 'launcher.mjs')}"`],
-  paths: worker.denied.map((p) => ({ path: p, present: true, deny: true, allow: false })) });
+  open: ['c:\\users\\owner'], made: [], createDeny: true, tasks: [], paths: worker.denied.map((p) => ({ path: p, present: true, deny: true, allow: false })) });
 const goodProbe = () => ({ at: new Date(NOW - 3_600_000).toISOString(), sid: worker.sid, ok: true,
   checks: [...worker.denied.flatMap((p) => [{ name: `cannot read ${p}`, ok: true }, { name: `cannot write ${p}`, ok: true }]),
-    { name: `cannot read ${worker.secretFiles[0]}`, ok: true }, { name: `cannot plant in ${worker.ownerExecDirs[0]}`, ok: true }] });
+    { name: DASHBOARD_CHECK, ok: true }, { name: `cannot read ${worker.secretFiles[0]}`, ok: true }, { name: `cannot plant in ${worker.ownerExecDirs[0]}`, ok: true }] });
 
 test('the worker environment is built, never inherited: no owner profile, token or key', () => {
   const owner = { HOME: 'C:\\Users\\Owner', USERPROFILE: 'C:\\Users\\Owner', APPDATA: 'C:\\Users\\Owner\\AppData\\Roaming', GH_TOKEN: 'ghp_x',
@@ -101,6 +101,7 @@ test('probe result: needed fresh, for this account, every check passed and every
   const failed = goodProbe(); failed.checks[0].ok = false;
   assert.match(probeProblem(failed, worker, NOW, 24), /probe failed: cannot read C:\\Users\\Owner/u);
   assert.match(probeProblem({ ...goodProbe(), checks: goodProbe().checks.slice(2) }, worker, NOW, 24), /did not test C:\\Users\\Owner/u);
+  assert.match(probeProblem({ ...goodProbe(), checks: goodProbe().checks.filter((c) => c.name !== DASHBOARD_CHECK) }, worker, NOW, 24), /status page/u);
   assert.match(probeProblem({ ...goodProbe(), checks: goodProbe().checks.slice(0, -1) }, worker, NOW, 24), /did not test D:\\Scratch\\node/u);
   assert.match(probeProblem(goodProbe(), { ...worker, ownerExecDirs: [] }, NOW, 24), /program folders/u);
 });
@@ -227,7 +228,7 @@ test('isolation status fails closed until every check passes', () => {
     const tree = 't'.repeat(40);
     let l2r = 'DISABLED';
     const run = (cmd, args) => {
-      if (cmd === 'fsutil') return { status: 0, stdout: `Local-to-local symbolic link evaluation is: ENABLED\nLocal-to-remote symbolic link evaluation is: ${l2r}\nRemote-to-local symbolic link evaluation is: DISABLED\nRemote-to-remote symbolic link evaluation is: DISABLED\n` };
+      if (cmd === systemTool('fsutil.exe')) return { status: 0, stdout: `Local-to-local symbolic link evaluation is: ENABLED\nLocal-to-remote symbolic link evaluation is: ${l2r}\nRemote-to-local symbolic link evaluation is: DISABLED\nRemote-to-remote symbolic link evaluation is: DISABLED\n` };
       if (args[0] === 'hash-object') return { status: 0, stdout: `h-${path.basename(args.at(-1))}\n` };
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:tools/factory/isolation/')) return { status: 0, stdout: `h-${path.basename(args[1])}\n` };
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:')) return { status: 0, stdout: `${tree}\n` };
@@ -349,7 +350,7 @@ test('submit writes the request and wakes the task; job state never trusts a pid
     const calls = [];
     const r = submit(iso, { jobId: 'probe.1', kind: 'probe' }, { run: (c, a) => { calls.push([c, ...a]); return { status: 0 }; } });
     assert.deepEqual(r, { jobId: 'probe.1', woke: true });
-    assert.deepEqual(calls, [['schtasks.exe', '/Run', '/TN', '\\Unravis\\Unravis-Worker']]);
+    assert.deepEqual(calls, [[systemTool('schtasks.exe'), '/Run', '/TN', '\\Unravis\\Unravis-Worker']]);
     assert.equal(jobState(iso, 'probe.1', Date.now()).state, 'queued');
     assert.equal(jobState(iso, 'probe.1', Date.now() + 16 * 60_000).state, 'stale');
     assert.equal(jobState(iso, 'probe.2', Date.now()).state, 'missing');
@@ -372,7 +373,8 @@ test('the probe fails on any reachable protected path, admin group, leaked varia
     readdir: () => { const e = new Error('denied'); e.code = 'EPERM'; throw e; },
     canWrite: (p) => /outbox|workspace/u.test(p), canCreate: () => false, env: { PATH: 'C:\\UnravisWorker\\runtime\\node' },
     readFile: () => { const e = new Error('x'); e.code = 'EACCES'; throw e; },
-    credentialFill: () => 'protocol=https\nhost=github.com\n', ghStatus: () => 1, ...patch });
+    credentialFill: () => 'protocol=https\nhost=github.com\n', ghStatus: () => 1,
+    httpStatus: (url) => (url.endsWith('/healthz') ? 200 : 403), ...patch });
   const failing = (patch) => runChecks(cfg, io(patch)).filter((c) => !c.ok).map((c) => c.name);
   assert.deepEqual(failing({}), []);
   assert.deepEqual(failing({ readdir: (p) => { if (p === 'D:\\secret') return []; const e = new Error('x'); e.code = 'EPERM'; throw e; } }), ['cannot read D:\\secret']);
@@ -381,6 +383,9 @@ test('the probe fails on any reachable protected path, admin group, leaked varia
   assert.deepEqual(failing({ env: { X: 'C:\\Users\\Owner\\.claude' } }), ['no owner credential or profile in the environment']);
   assert.deepEqual(failing({ credentialFill: () => 'username=a\npassword=b\n' }), ['no GitHub credential reachable through git']);
   assert.deepEqual(failing({ ghStatus: () => 0 }), ['gh is not signed in']);
+  assert.deepEqual(failing({ httpStatus: () => 200 }), [DASHBOARD_CHECK]);
+  assert.deepEqual(failing({ httpStatus: () => 403 }), [DASHBOARD_CHECK], 'some other program that refuses everything is not the page');
+  assert.deepEqual(failing({ httpStatus: () => null }), [DASHBOARD_CHECK], 'a page that is not running proves nothing');
   assert.deepEqual(failing({ readFile: () => Buffer.from('{}') }), ['cannot read C:\\Users\\Owner\\.claude\\.credentials.json']);
   assert.deepEqual(failing({ canCreate: (p) => p === 'C:\\tools' }), ['cannot plant in C:\\tools']);
   assert.deepEqual(failing({ canWrite: () => true }), ['cannot write C:\\Users\\Owner', 'cannot write D:\\secret', 'cannot plant in D:\\Scratch\\node', 'cannot plant in C:\\tools', 'cannot write inbox', 'cannot write runtime']);
@@ -417,7 +422,33 @@ test('status requires link hardening: a machine that passes everything else stil
   const calls = [];
   const info = hardeningInfo((cmd) => { calls.push(cmd); return { status: 0, stdout: 'STATE : 4  RUNNING' }; });
   assert.match(info[0], /WebClient service: running .*left alone/u);
-  assert.deepEqual(calls, ['sc.exe']); // informational: only a query, nothing changed
+  assert.deepEqual(calls, [systemTool('sc.exe')]); // informational: only a query, nothing changed
   assert.match(hardeningInfo(() => ({ status: 1, stdout: '' }))[0], /unknown/u);
   assert.match(hardeningInfo(() => { throw new Error('x'); })[0], /unknown/u);
+});
+
+test('a folder on the system drive that is open to the worker and not closed means not isolated', () => {
+  assert.deepEqual(staticProblems(goodFacts(), worker, runtimeDir), []);
+  assert.match(staticProblems({ ...goodFacts(), open: ['C:\\new'] }, worker, runtimeDir).join(), /C:\\new is open to the worker/u);
+  for (const open of [undefined, null]) assert.match(staticProblems({ ...goodFacts(), open }, worker, runtimeDir).join(), /could not be listed/u);
+});
+
+test('what the worker arranged outside its own folders is a problem, and so is not knowing', () => {
+  const says = (change) => staticProblems({ ...goodFacts(), ...change }, worker, runtimeDir).join();
+  assert.match(says({ createDeny: false }), /may create folders at the top/u);
+  assert.match(says({ made: ['C:\\node_modules'] }), /made C:\\node_modules/u);
+  assert.match(says({ tasks: ['\\Other'] }), /another scheduled task runs as the worker: \\Other/u);
+  const { made, createDeny, tasks, ...older } = goodFacts();
+  assert.equal(staticProblems(older, worker, runtimeDir).length, 3);
+});
+
+test('the real check reads this PC and answers', { skip: process.platform !== 'win32' }, () => {
+  // An account every Windows has, and the task the factory may not have installed: the script must run to its end or say it could not.
+  const script = STATIC_PS.replace("$t = Get-ScheduledTask -TaskPath $w.taskPath -TaskName $w.taskName", '$t = [pscustomobject]@{ Principal = @{}; Settings = @{}; Actions = @() }')
+    .replace('Get-LocalUser -Name $w.account', "Get-LocalUser | Where-Object { $_.SID.Value -like '*-501' }");
+  const facts = staticFacts({ account: 'Guest', root: 'C:\\UnravisWorker', denied: [os.tmpdir()] }, script);
+  assert.ok(facts, 'the script failed');
+  assert.match(facts.sid, /-501$/u);
+  assert.equal(facts.createDeny, false);
+  assert.ok(Array.isArray(facts.open) && Array.isArray(facts.made) && Array.isArray(facts.tasks) && facts.paths.length === 1);
 });

@@ -1,5 +1,7 @@
 # P-16 Audit batch reader in the MCP tool, Code mode and the CLI
 
+**Replaced 2026-12-26 by the owner's answer to D-5 (plan, do not run).** What is built is REQ-024 in `spec.md`; the text below is kept for reference.
+
 Item folder: `.forge/bl-1009-fast-paths/` (spec.md, decisions.md, context.md). Wave W0 step 13. Risk medium (touches audit tools; live audit sources are not queried by the tests). Release: rc.84 (cut line: see `plan.md`). Not in a merge lane, but it regenerates the generated files, so it merges after P-14 and before BL-1010 P-02; rebase on develop first and re-run the generators (SHARED-RULES R2).
 
 ## Outcome

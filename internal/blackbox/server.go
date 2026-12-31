@@ -70,6 +70,9 @@ type StatusDoc struct {
 	// Disks is the per-drive rows of the Disk space card (FID-22). Present only when blackbox.json has "diskDrives", so a
 	// Blackbox that was never given a selection answers exactly as before. A recorder without CapDiskDrives never sends it.
 	Disks *DiskStatus `json:"disks,omitempty"`
+	// AutoSnapshots is the bundles the recorder made by itself, or did not make and why (autosnapshot.go). Absent when no
+	// trigger is on and none was ever made.
+	AutoSnapshots *AutoSnapshotStatus `json:"autoSnapshots,omitempty"`
 }
 
 // SQLStatus is the only SQL information /status carries (review C11): the four
@@ -260,6 +263,7 @@ func (s *Server) evictLocked(now time.Time) {
 // guard wraps a handler with method, key, throttle and concurrency checks.
 func (s *Server) guard(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		servedRequests.Add(1)
 		now := s.stamp(w)
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -427,7 +431,7 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 		return off
 	}
 	switch st.State {
-	case "on", "backing-off", "auto-off", "denied", "off":
+	case "on", "backing-off", "auto-off", "denied", "off", bbsql.StateWaitingGrant:
 	default:
 		return off
 	}
@@ -445,7 +449,7 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 	}
 	// The reason is a courtesy: a word outside the closed set, or one that does not fit the state, is dropped and the rest of the
 	// record is kept (an old or odd reason must never blank the SQL status).
-	if st.State == "backing-off" || st.State == "auto-off" || st.State == "denied" {
+	if sqlFailing(st.State) {
 		if p.Reason != nil && bbsql.ValidReason(*p.Reason) {
 			st.Reason = *p.Reason
 		}
@@ -486,6 +490,7 @@ func BuildStatusDoc(now time.Time, cfg Config, m Manifest, st RecorderStatus, ma
 		doc.FreePercent = &p
 	}
 	doc.Disks = st.Disks
+	doc.AutoSnapshots = ReadAutoSnapshots(cfg)
 	return doc
 }
 
@@ -594,7 +599,8 @@ func openRecordingFile(dir, name string) (*os.File, error) {
 // being followed out of the recordings folder.
 func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/files/")
-	if !ValidFileName(name) || name != filepath.Base(name) {
+	// A per-minute summary (BL-1009) is served by its own name, under the same guard and the same no-follow open.
+	if (!ValidFileName(name) && !ValidSummaryName(name)) || name != filepath.Base(name) {
 		s.errorJSON(w, http.StatusNotFound, "no such recording file")
 		return
 	}

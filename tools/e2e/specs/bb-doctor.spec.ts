@@ -97,7 +97,7 @@ test('BBDOC-2 trouble: ordered steps, the copy command is folded, Copy says Copi
   await expect(pop.locator('[data-act="doctor-copy"]').first()).toHaveAttribute('data-done', 'true');
 });
 
-test('BBDOC-3 a fix by keyboard only: Windows wait, Cancel, then the answer checks itself with no Check now press (BL-1108)', async ({ page }) => {
+test('BBDOC-3 BL-1324 a fix by keyboard only: Windows wait, Cancel, then the answer checks itself with no Check now press (BL-1108)', async ({ page }) => {
   let release: () => void = () => {};
   const gate = new Promise<void>((go) => { release = go; });
   let fixed = false;
@@ -106,9 +106,13 @@ test('BBDOC-3 a fix by keyboard only: Windows wait, Cancel, then the answer chec
   await run(pop).focus();
   await page.keyboard.press('Enter');
   await expect(pop.locator('[data-state="waiting"]')).toBeFocused();
+  // BL-1324: the re-check after the change starts at the top of the pop-up.
+  const body = pop.locator('.pop-body');
+  expect(await body.evaluate((el) => { el.scrollTop = el.scrollHeight; return el.scrollTop; })).toBeGreaterThan(0);
   await expect(pop.locator('[data-act="doctor-cancel"]')).toBeVisible();
   release();
   await expect(pop.locator('.dc-head.good')).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBe(0);
   expect(f.calls.some((c) => /quiet=1/.test(c))).toBe(true);
   // Done reads the cards again (the check may have changed them). Wait for that read to be answered before the test ends, so the stub below never
   // answers into a page that is already closing (that was the "Response has been disposed" failure).
@@ -383,7 +387,7 @@ for (const [name, state, full] of FULL_ENDS) {
 
 // covers: data-act=doctor-grant-guide
 
-test('BBDOC-21 the collection list sits under the verdict: a card per fault, a tile per area, and Redis opens its settings (BL-1177)', async ({ page }) => {
+test('BBDOC-21 BL-1324 the collection list sits under the verdict: a card per fault, a tile per area, and Redis opens its settings (BL-1177)', async ({ page }) => {
   const c = (cls: string, group: string, state: string, reason: string, fix: string[] = []) => ({ class: cls, group, state, reason, say: `${group} ${reason}`, fix });
   const collections = [
     c('redis', 'redis', 'stale_or_failed', 'source-failed', ['unravis-blackbox redis-status']),
@@ -395,6 +399,9 @@ test('BBDOC-21 the collection list sits under the verdict: a card per fault, a t
   const list = pop.locator('[data-doctor-collections]');
   await expect(list.locator('[data-collect-card]')).toHaveCount(2);
   await expect(list.locator('[data-act="doctor-tile"]')).toHaveCount(3);
+  // BL-1324: the collections prototype's glyphs and the browser's own fold marker.
+  await expect(list.locator('[data-collect-card="redis"] svg[data-glyph="bad"]')).toHaveCount(1);
+  expect(await list.locator('[data-collect-card="redis"] summary').evaluate((el) => [getComputedStyle(el).display, getComputedStyle(el, '::before').content])).toEqual(['list-item', 'none']);
   await list.locator('[data-act="doctor-tile"][data-area="redis"]').click();
   await expect(list.locator('[data-collect-panel]')).toBeVisible();
   await shot(page, 'bbdoc-collections');

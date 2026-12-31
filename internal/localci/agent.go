@@ -256,8 +256,10 @@ type Agent struct {
 	FreeBytes func(dir string) (int64, error)
 	// StorageState is the file in which the PC's cleanup job reports its drives (see judgeStorage). Empty: none.
 	StorageState string
-	Now          func() time.Time
-	Log          io.Writer
+	// Memory reads the free and total physical memory and the committed share; nil holds nothing for memory.
+	Memory func() (free, total uint64, commitPct int, ok bool)
+	Now    func() time.Time
+	Log    io.Writer
 
 	mu             sync.Mutex
 	jobs           map[string]*agentJob
@@ -278,6 +280,7 @@ type Agent struct {
 	lowDisk        atomic.Bool
 	storageHeld    atomic.Bool
 	storageNote    string // the last reported note; only the claim loop touches it
+	memoryHeld     atomic.Bool
 	wake           chan struct{}
 	wg             sync.WaitGroup
 	logMu          sync.Mutex
@@ -350,9 +353,13 @@ func (a *Agent) Drain() {
 	a.poke()
 }
 
+// poke must not be called with a.mu held.
 func (a *Agent) poke() {
+	a.mu.Lock()
+	wake := a.wake // Run makes it, maybe after Drain is called
+	a.mu.Unlock()
 	select {
-	case a.wake <- struct{}{}:
+	case wake <- struct{}{}:
 	default:
 	}
 }
@@ -540,7 +547,7 @@ func (a *Agent) claim(ctx context.Context) {
 		if a.machinePaused() || (a.Paused != nil && a.Paused()) {
 			return
 		}
-		if a.diskIsLow(ctx) || a.storageHold(ctx) {
+		if a.diskIsLow(ctx) || a.storageHold(ctx) || a.memoryHold() {
 			return
 		}
 		r, err := a.Queue.Claim(a.Name, a.Labels)
@@ -807,7 +814,7 @@ func (a *Agent) trimRuns(ctx context.Context, now time.Time) {
 		defer a.wg.Done()
 		defer a.trimmingRun.Store(false)
 		res, err := (&Store{Dir: a.Dir}).TrimRuns(ctx, TrimRunsOptions{Keep: a.RunKeep, Limit: a.RunsLimit, Now: now, ActiveSince: active})
-		if res.Runs+res.Work > 0 {
+		if res.Runs+res.Work+res.Homes > 0 {
 			a.logf("%s", res.describe())
 		}
 		for _, s := range res.Skipped {
@@ -843,6 +850,8 @@ func (a *Agent) state() string {
 		return "paused"
 	case a.lowDisk.Load(), a.storageHeld.Load():
 		return "low-disk"
+	case a.memoryHeld.Load():
+		return "low-memory"
 	}
 	return "ready"
 }

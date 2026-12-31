@@ -1,6 +1,8 @@
 <script lang="ts">
   import { acceptMongoOffer, declineMongoOffer, addSource, app, clearCACertificate, clearConnectionDetails, closeConnections, conn, displayLastUsed, finishRecentSetAside, forgetRecent, loadCACertificate, loadRecent, recheckRecents, panels, redactedAddress, saveConnectionDetails, selectAllDatabases, setDatabaseSelected, startNewConnection, testConnection } from '../lib/appState.svelte';
   import Drawer from './Drawer.svelte';
+  import { AI_STATUS_WORDS, type AiStatus } from '../lib/aiReadable';
+  import { api } from '../lib/api';
   import { mongoChangeWords } from '../lib/mongoChange';
   import RemoveConfirm from './RemoveConfirm.svelte';
   import SavedFileDamaged from './sources/SavedFileDamaged.svelte';
@@ -32,6 +34,12 @@
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (Math.max(at, 0) + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
     tabs[next].focus();
   }
+  // The saved list marks what the AI agent can read. A read that fails shows no mark (the page itself says why).
+  let aiMarks = $state<Record<string, AiStatus>>({});
+  $effect(() => {
+    if (!app.info || app.info.demo) return;
+    void api.aiReadable().then((a) => { aiMarks = Object.fromEntries(a.connections.filter((c) => c.status === 'on' || c.status === 'stale').map((c) => [c.id, c.status])); }).catch(() => {});
+  });
 </script>
 
 <Drawer title="Connections" titleId="connections-title" intro="Saved settings and database sources" closeLabel="Close connections" focusOnOpen stacked={panels.connectionStacked} fixEditor={panels.connectionStacked ? 'mongo' : undefined} busy={conn.sourceBusy} busyText="Adding the databases. Please wait." focusable={'button:not(:disabled), input:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'} stopEscape={panels.connectionStacked} bind:element={panels.drawerElement} onClose={closeConnections}>
@@ -40,7 +48,7 @@
     <div class="saved-connections-panel" role="tabpanel" id="connections-panel-saved" aria-labelledby="connections-tab-saved">
       {#if conn.recentFileDamaged}<SavedFileDamaged detail={conn.recentDamagedDetail} shared={conn.recentDamagedShared} onRecheck={recheckRecents} onDone={async (name, folder) => { await finishRecentSetAside(name, folder); announceConnectionsChanged(); }} />
       {:else if conn.recentConnections.length}{#each conn.recentConnections as recent (recent.id)}
-        <article class="recent-card"><div class="recent-card-copy"><strong>{recent.label}</strong><div class="recent-username"><span>Username</span><b>{recent.username || 'Not provided'}</b></div><small>{redactedAddress(recent.uri)}</small><small>{recent.tlsMode === 'system' ? 'TLS · Verified certificate' : recent.tlsMode === 'custom' ? 'TLS · Certificate file' : recent.tlsMode === 'insecure' ? 'TLS · Verification skipped' : recent.tlsMode === 'off' ? 'TLS off' : 'TLS · From address'} · {recent.collection || 'ApiAuditLog'}</small><small>Saved {displayLastUsed(recent.lastUsedAt)}</small>{#if recent.hasCredentials}<span class="saved-badge">Password saved on this account</span>{/if}</div>{#if !app.info?.demo}<div class="recent-card-actions"><button class="quiet-button" data-cd-use-settings disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} onclick={() => { if (conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy) return; clearConnectionDetails(); loadRecent(recent); panels.connectionTab = 'new'; }}>{conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy ? 'Working…' : 'Use settings'}</button><RemoveConfirm label={recent.label} locked={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} remove={() => forgetRecent(recent)} /></div>{/if}</article>
+        <article class="recent-card"><div class="recent-card-copy"><strong>{recent.label}</strong>{#if aiMarks[recent.id]}<span class="ai-mark" class:blocked={aiMarks[recent.id] !== 'on'} data-ai-mark={aiMarks[recent.id]}>{AI_STATUS_WORDS[aiMarks[recent.id]]}</span>{/if}<div class="recent-username"><span>Username</span><b>{recent.username || 'Not provided'}</b></div><small>{redactedAddress(recent.uri)}</small><small>{recent.tlsMode === 'system' ? 'TLS · Verified certificate' : recent.tlsMode === 'custom' ? 'TLS · Certificate file' : recent.tlsMode === 'insecure' ? 'TLS · Verification skipped' : recent.tlsMode === 'off' ? 'TLS off' : 'TLS · From address'} · {recent.collection || 'ApiAuditLog'}</small><small>Saved {displayLastUsed(recent.lastUsedAt)}</small>{#if recent.hasCredentials}<span class="saved-badge">Password saved on this account</span>{/if}</div>{#if !app.info?.demo}<div class="recent-card-actions"><button class="quiet-button" data-cd-use-settings disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} onclick={() => { if (conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy) return; clearConnectionDetails(); loadRecent(recent); panels.connectionTab = 'new'; }}>{conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy ? 'Working…' : 'Use settings'}</button><RemoveConfirm label={recent.label} locked={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} remove={() => forgetRecent(recent)} /></div>{/if}</article>
       {/each}{:else}<div class="drawer-empty"><strong>No saved connections</strong><p>Save connection settings to load them here later.</p>{#if !app.info?.demo}<button class="primary-button" data-cd-create onclick={startNewConnection}>Create a connection</button>{/if}</div>{/if}
       {#if conn.recentSetAsideNote}<p class="connection-status field-note" role="status" data-set-aside-note>{conn.recentSetAsideNote}</p>{/if}
       {#if conn.recentHistoryError}<p class="connection-status warning" role="status">{conn.recentHistoryError}</p>{/if}
@@ -159,3 +167,8 @@
   </div>
   {/if}
 </Drawer>
+
+<style>
+  .ai-mark { align-self: flex-start; border: 1px solid var(--accent); color: var(--accent); border-radius: 12px; padding: 1px 10px; font-size: 12px; font-weight: 600; }
+  .ai-mark.blocked { border: 1px dashed var(--warn); color: var(--warn); }
+</style>

@@ -380,11 +380,14 @@ type Runner struct {
 
 	queryStore queryStoreRun
 	checkState checkStateRun
+
+	// AutoStart is the owner's opt-in (sql.auto, BL-692). False latches a waiting-grant state off.
+	AutoStart bool
 }
 
 // NewRunner loads the persisted back-off state. A corrupt or unreadable state
-// file leaves the service auto-off (Load fails closed) and nothing here clears
-// it: only OwnerEnable, driven by the owner, does.
+// file leaves the service auto-off (Load fails closed) and nothing clears
+// it but OwnerEnable, driven by the owner (a connection latch aside, BL-1104).
 func NewRunner(dir string, conn ConnConfig) *Runner {
 	st, _ := Load(filepath.Join(dir, "state.json"))
 	return &Runner{
@@ -485,6 +488,7 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 	r.running = true
 	defer func() { r.running = false }()
 
+	r.rearmConnectionLatch()
 	if r.state.AutoOff {
 		// Sampling is off, but housekeeping is not: removable history must still
 		// be able to restore the floor even while auto-off (W10-03). No queries
@@ -514,8 +518,11 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		return err
 	}
 	if !r.connected || r.connExpired(now) {
-		if err := r.reconnect(ctx); err != nil {
+		if err := r.reconnect(ctx, parent); err != nil {
 			return err
+		}
+		if parent.Err() != nil {
+			return r.stopped(parent)
 		}
 	}
 	// BL-812: a ceiling timeout drops the connection but does not fail the tick.
@@ -533,6 +540,9 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		if !r.due(s, now) {
 			continue
 		}
+		if parent.Err() != nil {
+			return r.stopped(parent)
+		}
 		limit := itemLimit(s.Interval())
 		timeout := remaining(ctx, limit)
 		if timeout <= 0 {
@@ -541,6 +551,9 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		}
 		if g, ok := s.(Gate); ok {
 			open, err := r.gateIsOpen(ctx, g, timeout)
+			if parent.Err() != nil {
+				return r.stopped(parent)
+			}
 			if err != nil {
 				return r.fail(err)
 			}
@@ -555,6 +568,9 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		}
 		rows, err := Query(ctx, r.q, text, timeout)
 		if err != nil {
+			if parent.Err() != nil {
+				return r.stopped(parent)
+			}
 			// BL-812: a statement timeout (CodeTimeout) is NOT a failure. Do not
 			// call OnFailure, do not drop the connection, do not change State.
 			// Instead: break continuity, skip the next round for this sampler,
@@ -581,9 +597,7 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		if err != nil {
 			return r.fail(err)
 		}
-		if err := r.appendSample(SamplePath(r.Dir, now), SampleDoc{
-			V: 1, T: now.UTC(), Kind: s.Kind(), Truncated: truncated, Rows: payload,
-		}); err != nil {
+		if err := r.appendSample(SamplePath(r.Dir, now), SampleDocs(now, s.Kind(), truncated, payload)...); err != nil {
 			// A filesystem fault is NOT a SQL failure: it never touches State,
 			// never drops the healthy connection and never denies the instance
 			// (W10-10). It is counted separately and retried next tick.
@@ -615,6 +629,26 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 	}
 	r.writeCheckStates(now, r.checkStates()) // last, so it says what this tick found
 	return err
+}
+
+// rearmConnectionLatch ends a connection-trouble latch RearmAfter past its last
+// failure, on the saved time or on this process's steady clock, so the wait is
+// bounded across restarts and clock changes (BL-1104). The cause is read from
+// the status file the same service wrote; no readable cause means it stays off.
+func (r *Runner) rearmConnectionLatch() {
+	if !r.state.tenFailureLatch() {
+		return
+	}
+	reason, code, at := readLastFailure(r.Dir)
+	if !connectionFailure(reason, code) {
+		return
+	}
+	if r.mono() < RearmAfter && (at == nil || r.now().Sub(*at) < RearmAfter) {
+		return
+	}
+	r.state.rearmConnection()
+	r.stateDirty = true // saved by this tick's persist, and retried until it lands
+	r.logf("rearm: connection")
 }
 
 // due reports whether a sampler's own interval has elapsed under the current
@@ -653,7 +687,7 @@ func (r *Runner) connExpired(now time.Time) bool {
 // else is sent. Rights can change while the service runs, so both happen at
 // every connect and no sample is taken on an unproven connection. An existing
 // connection is closed first: the service holds exactly one (C5).
-func (r *Runner) reconnect(ctx context.Context) error {
+func (r *Runner) reconnect(ctx, parent context.Context) error {
 	if r.connected {
 		r.dropConn()
 	}
@@ -675,6 +709,9 @@ func (r *Runner) reconnect(ctx context.Context) error {
 		q, closeFn, err = DefaultConnectContext(ctx, r.Conn)
 	}
 	if err != nil {
+		if parent.Err() != nil {
+			return r.stopped(parent)
+		}
 		return r.failPhase(err, true)
 	}
 	// A legacy ConnectFunc has no context parameter; honour cancellation here
@@ -688,6 +725,9 @@ func (r *Runner) reconnect(ctx context.Context) error {
 	r.q, r.closeConn, r.connected = q, closeFn, true
 	r.connectedAt = r.now()
 	if err := CheckCeiling(ctx, r.q); err != nil {
+		if parent.Err() != nil {
+			return r.stopped(parent)
+		}
 		if warning := RightsWarning(err); warning != "" {
 			// rc.90: extra or unreadable rights are a warning, never a refusal. The recorder goes on reading.
 			r.logf("connect: wide-rights: %s", warning)
@@ -712,6 +752,17 @@ func (r *Runner) reconnect(ctx context.Context) error {
 	}
 	r.rightsNote = "" // this connect proved the login is not wide
 	return nil
+}
+
+// stopped ends a tick that the service stop cut short (BL-1542). A stop is nobody's fault: it is not a failed connect (no
+// strike, no longer interval, no failure reason kept for the next start) and not a slow SQL Server (no slow-read marker).
+// The connection is dropped, so nothing is sampled on a connection whose rights check the stop interrupted, and the next
+// observation rebaselines.
+func (r *Runner) stopped(parent context.Context) error {
+	r.breakContinuity()
+	r.dropConn()
+	_ = r.writeStatus()
+	return Classify(parent.Err())
 }
 
 // gateIsOpen sends a gate statement and asks the sampler whether its feature
@@ -867,6 +918,11 @@ var errDiskSweep = &Error{CodeDiskLow, "The SQL sample folder could not be swept
 // guessed at. Age purging is bounded per pass and deferred when the wall clock
 // jumps relative to the steady clock; the byte cap is bounded too and drops
 // whole oldest hours first, never the current hour.
+//
+// A file that cannot be removed now (on Windows, one another program has open)
+// is passed over and tried again in the next sweep: it must not stop the
+// recording (BL-1565). Only when such files alone are over the byte cap is
+// the sweep an error, so the folder stays bounded.
 func (r *Runner) rotate(now time.Time) error {
 	entries, err := os.ReadDir(r.Dir)
 	if err != nil {
@@ -884,8 +940,10 @@ func (r *Runner) rotate(now time.Time) error {
 		name string
 		hour string
 		size int64
+		held bool // could not be removed in this pass
 	}
 	var kept []sampleFile
+	held, heldBytes := 0, int64(0)
 	var total int64
 	ageRemoved := 0
 	for _, e := range entries {
@@ -895,19 +953,25 @@ func (r *Runner) rotate(now time.Time) error {
 			continue
 		}
 		info, err := e.Info()
+		if os.IsNotExist(err) {
+			continue // gone since the folder was listed
+		}
 		if err != nil {
 			return err
 		}
+		f := sampleFile{name: name, hour: hh, size: info.Size()}
 		// Age purge: never the current writing hour, bounded per pass, deferred
 		// on a clock jump. Future-dated files (hh > now) are not age-expired.
 		if !skipAge && hh < cutoff && name != currentName && name != currentText && name != currentState && ageRemoved < maxAgeRemovalsPerPass {
-			if err := os.Remove(filepath.Join(r.Dir, name)); err != nil && !os.IsNotExist(err) {
-				return err
+			if err := removeSampleFile(filepath.Join(r.Dir, name)); err == nil || os.IsNotExist(err) {
+				ageRemoved++
+				continue
 			}
-			ageRemoved++
-			continue
+			f.held = true
+			held++
+			heldBytes += f.size
 		}
-		kept = append(kept, sampleFile{name: name, hour: hh, size: info.Size()})
+		kept = append(kept, f)
 		total += info.Size()
 	}
 	// Retention by age does not bound the folder: the measured worst case is
@@ -922,7 +986,7 @@ func (r *Runner) rotate(now time.Time) error {
 	for r.MaxBytes > 0 && total > r.MaxBytes && byteRemoved < maxByteRemovalsPerPass {
 		idx := -1
 		for i, f := range kept {
-			if f.name == currentName || f.name == currentText || f.name == currentState {
+			if f.held || f.name == currentName || f.name == currentText || f.name == currentState {
 				continue
 			}
 			if idx == -1 || f.hour < kept[idx].hour {
@@ -930,17 +994,34 @@ func (r *Runner) rotate(now time.Time) error {
 			}
 		}
 		if idx == -1 {
+			if heldBytes > r.MaxBytes {
+				return errSweepHeld
+			}
 			break // only the current hour remains: the cap may not empty the folder
 		}
-		if err := os.Remove(filepath.Join(r.Dir, kept[idx].name)); err != nil && !os.IsNotExist(err) {
-			return err
+		if err := removeSampleFile(filepath.Join(r.Dir, kept[idx].name)); err != nil && !os.IsNotExist(err) {
+			kept[idx].held = true
+			held++
+			heldBytes += kept[idx].size
+			continue
 		}
 		total -= kept[idx].size
 		kept = append(kept[:idx], kept[idx+1:]...)
 		byteRemoved++
 	}
+	if held > 0 {
+		r.logf("tick: %s (%d)", codeSweepHeld, held)
+	}
 	return nil
 }
+
+// codeSweepHeld is the fixed log token for old sample files that could not be removed in this sweep.
+const codeSweepHeld = "sweep-held"
+
+var errSweepHeld = errors.New("bbsql: files that cannot be removed are over the size limit of the folder")
+
+// removeSampleFile is os.Remove; tests make it fail to stand for a file another program holds open on Windows.
+var removeSampleFile = os.Remove
 
 // clockJumped reports whether the wall clock diverged from the steady clock
 // since the previous rotation pass, and records this pass's readings. On a jump
@@ -1043,23 +1124,27 @@ func (r *Runner) writeStatus() error {
 	return nil
 }
 
-// appendSample writes one line with bounded integrity handling (W10-10): a
+// appendSample writes the lines of one reading, all or none, with bounded integrity handling (W10-10): a
 // pre-write offset, short-write/close/sync error propagation, rollback to that
-// offset on any failure, and a one-time torn-tail repair per file so a partial
-// line from a previous fault is never glued to the next record. Files are 0600
+// offset on any failure, and a torn-tail repair per file (once, and again after a
+// rollback that failed) so a partial line from a previous fault is never glued
+// to the next record. Files are 0600
 // and the folder's DACL already limits readers to SYSTEM, Administrators and the
 // SQL service account. Every error is the fixed filesystem code, never a raw os
 // error whose "permission" wording could be misclassified as a SQL denial.
-func (r *Runner) appendSample(path string, doc SampleDoc) error {
+func (r *Runner) appendSample(path string, docs ...SampleDoc) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return errWriteFailed
 	}
-	data, err := json.Marshal(doc)
-	if err != nil {
-		return errWriteFailed
+	var data []byte
+	for _, doc := range docs {
+		line, err := json.Marshal(doc)
+		if err != nil {
+			return errWriteFailed
+		}
+		data = append(append(data, line...), '\n')
 	}
-	data = append(data, '\n')
-	// Repair a torn tail once per path per process, before the first append.
+	// Repair a torn tail before the first append of a path, and after a rollback that failed.
 	if !r.repaired[path] {
 		if err := repairTornTail(path); err != nil {
 			return errWriteFailed
@@ -1078,29 +1163,35 @@ func (r *Runner) appendSample(path string, doc SampleDoc) error {
 	n, werr := f.Write(data)
 	if werr != nil || n < len(data) {
 		_ = f.Close()
-		truncateTo(path, before)
+		r.rollbackSample(path, before)
 		return errWriteFailed
 	}
 	if err := f.Sync(); err != nil {
 		_ = f.Close()
-		truncateTo(path, before)
+		r.rollbackSample(path, before)
 		return errWriteFailed
 	}
 	if err := f.Close(); err != nil {
-		truncateTo(path, before)
+		r.rollbackSample(path, before)
 		return errWriteFailed
 	}
 	return nil
 }
 
-// truncateTo cuts a sample file back to a pre-write offset. It truncates by
+// rollbackSample cuts a sample file back to a pre-write offset. It truncates by
 // name (a plain write handle, never O_APPEND): on Windows a handle opened with
 // O_APPEND has no right to change the file's length, so this mirrors the host
 // Store's rollback. Best effort: a failure here is logged by the caller's fixed
-// code, and the next append's torn-tail repair recovers the boundary.
-func truncateTo(path string, off int64) {
-	_ = os.Truncate(path, off)
+// code, and the file is marked for the torn-tail repair again, so the next
+// append is not glued onto the half line (BL-1564).
+func (r *Runner) rollbackSample(path string, off int64) {
+	if truncateSample(path, off) != nil {
+		delete(r.repaired, path)
+	}
 }
+
+// truncateSample is os.Truncate; tests make it fail to stand for a drive that is gone.
+var truncateSample = os.Truncate
 
 // repairTornTail cuts a partial last line off a sample file: a tail with no
 // final newline is cut after the last newline, and a final line that is not
@@ -1190,6 +1281,11 @@ func lastNewlineBefore(f *os.File, end int64) (off int64, found bool, err error)
 // so the unsynchronized running flag is never touched concurrently.
 func (r *Runner) Run(ctx context.Context) error {
 	defer r.dropConn()
+	// BL-692: waiting for the grant is handled before the first tick, so a refused try never reaches failPhase.
+	if r.state.State == StateWaitingGrant && !r.waitForGrant(ctx) {
+		return nil
+	}
+	r.holdStandard()
 	interval := max(r.state.Interval, BaseInterval)
 	next := time.Now().Add(interval)
 	for {

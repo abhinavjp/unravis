@@ -44,12 +44,17 @@ no `--post-required`, so it shadows GitHub and nothing requires its result. Cuto
 3. BL-1371, BL-1372, BL-1373: the private-repository blockers.
 4. BL-1375: move Home Stretch to another host (`docs/ci/SECOND-MACHINE.md` is the start). No paid host.
 
+The one exception (owner, cmsg_01VVUHoHEyyvssnDwyqE3iAcPhULQ5B2RcCzD7xPEugeBP): a small GitHub check for Dependabot's pull requests only stays.
+
 ## Disk pressure
 
 The agent reads the cleanup job's state file (`unravis-ci serve --storage-state`, by default
 `%LOCALAPPDATA%\Unravis\maint\storage-state.json`). A fresh file with `admitHeavy: false` holds new runs; a failed or
 ineffective cleanup is logged. A missing file or one older than 20 minutes is logged as stale and holds nothing, so only the
 agent's own 10 GB floor applies then.
+
+Memory (the free limit shrinks on a small PC): on Windows the agent also holds new runs while less than 8 GB is free or more than 88% of the commit limit is in
+use, and takes work again at 10 GB and 85%. Runs already going are not touched.
 
 ## Monitoring gap
 

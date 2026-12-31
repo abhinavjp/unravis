@@ -8,7 +8,7 @@
 import { BBL_LANE_TEXT, BBL_STATE_TEXT, BBL_TEXT } from '../copy/bbLanesCopy';
 import type { SeriesItem } from '../resource';
 
-export type LaneGroupId = 'host' | 'sql' | 'iis' | 'redis' | 'mongo' | 'mem' | 'net' | 'log';
+export type LaneGroupId = 'host' | 'sql' | 'iis' | 'iislog' | 'redis' | 'mongo' | 'mem' | 'net' | 'log';
 export type LaneUnit = 'pct' | 'ms' | 's' | 'perSec' | 'gb' | 'mb' | 'count' | 'ratio' | 'pctCore';
 
 export interface LaneDef {
@@ -51,6 +51,40 @@ const lane = (
   more: Partial<Pick<LaneDef, 'worry' | 'mode' | 'factor' | 'on' | 'eventKind' | 'wire'>> = {}
 ): LaneDef => ({ id, group, unit, counter, sel, worry: more.worry ?? 'high', mode: more.mode ?? 'value', factor: more.factor ?? 1, ...(more.on ? { on: true as const } : {}), ...(more.eventKind ? { eventKind: more.eventKind } : {}), ...(more.wire ? { wire: more.wire } : {}) });
 
+const IIS_LOG_OBJECT = 'Blackbox IIS Log';
+/** The event the importer writes once per website folder that has request log numbers. */
+export const IIS_SITE_KIND = 'iis-log-site';
+export const IIS_SITE_RE = /^W3SVC[0-9]{1,9}$/;
+
+/** The website folders of a case, in folder-number order, without repeats. */
+export function siteList(ids: readonly string[]): string[] {
+  return [...new Set(ids.filter((s) => IIS_SITE_RE.test(s)))].sort((a, b) => Number(a.slice(5)) - Number(b.slice(5)));
+}
+/** The site the lanes read: the kept choice when the case has it, else the first; '' when the case has none. */
+export const pickSite = (sites: readonly string[], wanted: string): string => (sites.includes(wanted) ? wanted : sites[0] ?? '');
+
+/** The mark the importer writes once per file for each labelled app pool that has queue figures. */
+export const POOL_KIND = 'http-queue-pool';
+/** A pool is known only by the case's label, never by its name. */
+export const POOL_RE = /^pool-[0-9a-f]{4,16}$/;
+/** The lanes that show the busiest pool. */
+export const POOL_LANES: readonly string[] = ['hq', 'rej'];
+/** One series request asks for at most 50 selectors. */
+export const poolList = (labels: readonly string[]): string[] => [...new Set(labels.filter((s) => POOL_RE.test(s)))].sort().slice(0, 50);
+
+/** The place of the series with the highest value (the first of equals), or -1 when none holds a reading. */
+export function busiestPool(series: readonly SeriesItem[]): number {
+  let best = -1;
+  let top = -Infinity;
+  series.forEach((item, i) => {
+    for (const p of item.points) if (p.count > 0 && p.max > top) { top = p.max; best = i; }
+  });
+  return best;
+}
+
+/** The selector a lane reads. An IIS request log lane reads one site's folder. */
+export const laneSel = (def: LaneDef, site: string): string => (def.group === 'iislog' && site ? def.sel + ';attr.instance=' + site : def.sel);
+
 /** The lanes, in the order the picker lists them inside a group. Counter names match what the importer writes. */
 export const LANES: LaneDef[] = [
   lane('cpu', 'host', 'pct', 'Processor\\% Processor Time (_Total)', counterSel('Processor', '% Processor Time', '_Total'), { on: true }),
@@ -73,6 +107,11 @@ export const LANES: LaneDef[] = [
   lane('wr', 'iis', 'count', 'W3SVC_W3WP\\Active Requests', counterSel('W3SVC_W3WP', 'Active Requests'), { on: true }),
   lane('ping', 'iis', 'ms', 'Blackbox IIS\\Worker Ping Latency (ms)', counterSel('Blackbox IIS', 'Worker Ping Latency (ms)')),
   lane('aq', 'iis', 'count', 'ASP.NET\\Requests Queued', counterSel('ASP.NET', 'Requests Queued')),
+  // The IIS request log of one website folder; the picker's Site list says which one (BL-AUD-076).
+  lane('ilreq', 'iislog', 'count', 'Blackbox IIS Log\\IIS Log Requests', counterSel(IIS_LOG_OBJECT, 'IIS Log Requests'), { wire: 'count' }),
+  lane('il5xx', 'iislog', 'count', 'Blackbox IIS Log\\IIS Log 5xx', counterSel(IIS_LOG_OBJECT, 'IIS Log 5xx'), { wire: 'count' }),
+  lane('ilp95', 'iislog', 'ms', 'Blackbox IIS Log\\IIS Log p95 (ms)', counterSel(IIS_LOG_OBJECT, 'IIS Log p95 (ms)'), { wire: 'ms' }),
+  lane('il5s', 'iislog', 'count', 'Blackbox IIS Log\\IIS Log Over 5 s', counterSel(IIS_LOG_OBJECT, 'IIS Log Over 5 s'), { wire: 'count' }),
   lane('rmem', 'redis', 'gb', 'used_memory (Redis INFO)', metricSel('used_memory'), { factor: GB, on: true, wire: 'bytes' }),
   lane('rcl', 'redis', 'count', 'blocked_clients (Redis INFO)', metricSel('blocked_clients'), { wire: 'count' }),
   lane('rops', 'redis', 'perSec', 'instantaneous_ops_per_sec (Redis INFO)', metricSel('instantaneous_ops_per_sec'), { wire: 'per-sec' }),
@@ -111,6 +150,7 @@ export const GROUPS: { id: LaneGroupId; name: string; open?: true }[] = [
   { id: 'host', name: BBL_TEXT.groupHost, open: true },
   { id: 'sql', name: BBL_TEXT.groupSql, open: true },
   { id: 'iis', name: BBL_TEXT.groupIis, open: true },
+  { id: 'iislog', name: BBL_TEXT.groupIisLog, open: true },
   { id: 'redis', name: BBL_TEXT.groupRedis, open: true },
   { id: 'mongo', name: BBL_TEXT.groupMongo },
   { id: 'mem', name: BBL_TEXT.groupMem },

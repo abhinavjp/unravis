@@ -16,6 +16,8 @@ const MEANING: Record<string, string> = {
   diskMs: 'How long the disk takes to answer one request. Under 10 ms is quick for a disk. Over 20 ms is slow.',
   diskFreePct: 'Free space on the drive that holds the recordings.',
   netInBps: 'Data arriving over the network.',
+  netInLinkPct: 'How much of the network link incoming data is using. Near 100 means the link is full.',
+  netOutLinkPct: 'How much of the network link outgoing data is using. Near 100 means the link is full.',
   applicationQueueRequests: 'Requests waiting inside classic ASP.NET applications for a free worker. A number that stays above 0 means the apps are not keeping up. Zero is normal when IIS runs in Integrated mode.',
   blockedAsyncIORequests: 'Requests that IIS is holding back right now because a bandwidth limit is set. A number above 0 means the limit is slowing people down.',
   blockedAsyncIORequestsPerSec: 'How many requests per second IIS newly held back because of a bandwidth limit.',

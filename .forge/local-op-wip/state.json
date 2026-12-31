@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "item": "local-op-wip",
+  "title": "Servers: pick the earlier copy deterministically when two pulls finished at the same clock tick",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-27T09:17:20.480Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-27T09:17:20.480Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-27T09:17:20.480Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-27T09:17:20.480Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-27T09:17:20.480Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:f0fa3ea"
+          ],
+          "rev": "f0fa3ea4b1677bddc06393ecaaa7a38f48c6a540",
+          "at": "2026-12-27T09:36:36.079Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f0fa3ea"
+          ],
+          "rev": "f0fa3ea4b1677bddc06393ecaaa7a38f48c6a540",
+          "at": "2026-12-27T09:36:36.254Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:0a5f065"
+          ],
+          "rev": "0a5f065a3ac677beacbed61fb53c8ec2b89070c1",
+          "at": "2026-12-27T13:51:38.113Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0a5f065"
+          ],
+          "rev": "0a5f065a3ac677beacbed61fb53c8ec2b89070c1",
+          "at": "2026-12-27T13:51:38.256Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-27T13:51:38.256Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-27T09:17:20.480Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-27T09:17:20.480Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-27T09:17:20.480Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Servers: pick the earlier copy deterministically when two pulls finished at the same clock tick"
+    },
+    {
+      "at": "2026-12-27T09:17:20.480Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-27T09:17:20.480Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-27T09:17:20.480Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-27T09:17:20.480Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-27T09:17:20.480Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-27T09:17:20.480Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"local/op-wip\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-27T09:36:36.079Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-27T09:36:36.254Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-27T13:51:38.113Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-27T13:51:38.256Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "local/op-wip",
+    "thread": null,
+    "backlog": []
+  }
+}

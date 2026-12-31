@@ -56,7 +56,7 @@ const (
 
 // Fixed known-gap sentences. Each passes evidence.LintCausal.
 const (
-	GapGroupsNotRead = "Of a Blackbox recording the host figures, the SQL host counters, the HTTP request queues, the IIS worker figures, the TCP figures, the ASP.NET, memory pressure, virtual machine and disk and CPU detail figures, the busiest processes, the figures of the watched programs (processor, memory, I/O and .NET, under labels with no names), the Redis INFO figures, slow commands and latency spikes, the MongoDB server, cache, replica set and operation figures, event log counts, SQL log counts and new dump files, " +
+	GapGroupsNotRead = "Of a Blackbox recording the host figures, the SQL host counters, the HTTP request queues, the IIS worker figures, the IIS request log numbers per website folder, the TCP figures, the ASP.NET, memory pressure, virtual machine and disk and CPU detail figures, the busiest processes, the figures of the watched programs (processor, memory, I/O and .NET, under labels with no names), the extra counters, numbers of the server facts, the Redis INFO figures, slow commands and latency spikes, the MongoDB server, cache, replica set and operation figures, event log counts, SQL log counts and new dump files, " +
 		"the start of each recorder run (sample 1 of a run) and the gaps are read so far; its other groups are not in the timeline yet."
 	GapGroupCut     = "A sample with more than 16 SQL instances, 64 HTTP queues or IIS workers, 128 processes, 32 watched programs of one group, 128 Redis slow commands or 32 Redis latency spikes shows the first of them only."
 	GapGroupDamaged = "A group of a sample that could not be read is left out; the host figures of that sample are kept."
@@ -107,7 +107,7 @@ func (*imp) AllowedAttrs() map[string]bool {
 	return map[string]bool{"object": true, "counter": true, "instance": true, "sqlinstance": true, "intervals": true, "log": true, "error_number": true, "sql_severity": true,
 		"metric": true, "process": true, "pid": true, "role": true, "command": true, "id": true, "event": true,
 		"op": true, "ns": true, "waitingForLock": true, "numYields": true, "planSummary": true,
-		"service": true, "state": true, "provider": true, "meaning": true, "reason": true}
+		"service": true, "state": true, "provider": true, "meaning": true, "reason": true, "pool": true}
 }
 
 func (*imp) DefaultLimits() importer.Limits {
@@ -154,6 +154,7 @@ type line struct {
 	HTTP    json.RawMessage `json:"http"`
 	IIS     json.RawMessage `json:"iis"`
 	TCP     json.RawMessage `json:"tcp"`
+	IISLog  json.RawMessage `json:"iisLog"`
 	Redis   json.RawMessage `json:"redis"`
 	Mongo   json.RawMessage `json:"mongo"`
 	// MongoOps is the optional operations and slow-count block of the Mongo collector.
@@ -177,6 +178,9 @@ type line struct {
 	Proc10 json.RawMessage `json:"proc10"`
 	ProcIO json.RawMessage `json:"procIO"`
 	CLR    json.RawMessage `json:"clr"`
+	// The owner's extra counters and the hourly server facts, read for numbers only (extras.go).
+	ExtraCounters json.RawMessage `json:"extraCounters"`
+	Facts         json.RawMessage `json:"facts"`
 }
 
 // figure is one number of a sample and how the timeline names it. The names are the Windows counter names, so a recording
@@ -401,6 +405,9 @@ func (m *imp) Parse(ctx context.Context, r io.Reader, opts importer.Options, emi
 	if nt.programsUnlabelled {
 		acc.Gap(GapProgramsUnlabelled)
 	}
+	if nt.extraUnlisted {
+		acc.Gap(GapExtraUnlisted)
+	}
 	if nt.noProvider {
 		acc.Gap(GapNoProvider)
 	}
@@ -432,6 +439,9 @@ func buildEvents(l *line, t time.Time, no int64, opts importer.Options, host str
 		if r.sqlInstance != "" {
 			e.Attrs["sqlinstance"] = r.sqlInstance
 		}
+		if r.pool != "" {
+			e.Attrs["pool"] = r.pool
+		}
 		evs = append(evs, e)
 	}
 	// A figure that is not a valid number is left out by itself and the row is counted as rejected; nothing else of the
@@ -452,12 +462,21 @@ func buildEvents(l *line, t time.Time, no int64, opts importer.Options, host str
 		}
 		add(reading{object: f.object, counter: f.counter, instance: f.instance, unit: f.unit, v: v}, i+1)
 	}
-	rs, ok := groupReadings(l, notes)
+	rs, ok := groupReadings(l, notes, opts.Pseudonymize)
 	if !ok {
 		bad = importer.ReasonBadNumber
 	}
 	for i, r := range rs {
 		add(r, len(figures)+1+i)
+	}
+	evs = append(evs, httpPoolMarks(rs, t, no, opts, host, notes)...)
+	if len(l.IISLog) > 0 {
+		idx := len(figures) + 1 + len(rs)
+		marks, ibad := iisLogEvents(l.IISLog, t, no, opts, host, notes, func(r reading) { add(r, idx); idx++ })
+		evs = append(evs, marks...)
+		if ibad {
+			bad = importer.ReasonBadNumber
+		}
 	}
 	if len(l.Procs) > 0 {
 		pe, pbad := procEvents(l.Procs, t, no, opts, host, notes)
@@ -479,6 +498,16 @@ func buildEvents(l *line, t time.Time, no int64, opts importer.Options, host str
 		if pbad {
 			bad = importer.ReasonBadNumber
 		}
+	}
+	if len(l.ExtraCounters) > 0 {
+		xe, xbad := extraEvents(l.ExtraCounters, t, no, opts, host, notes)
+		evs = append(evs, xe...)
+		if xbad {
+			bad = importer.ReasonBadNumber
+		}
+	}
+	if len(l.Facts) > 0 {
+		evs = append(evs, factEvents(l.Facts, t, no, opts, host, notes)...)
 	}
 	if len(l.Redis) > 0 {
 		evs = append(evs, redisEvents(l.Redis, t, no, opts, host, notes)...)

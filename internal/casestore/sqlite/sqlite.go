@@ -148,6 +148,8 @@ type Store struct {
 	erasing map[casestore.CaseID]bool // IDs with an Erase in flight; Open refuses them
 
 	ck caseKeys // unlocked per-case keys (casekey.go)
+
+	beforeCaseLock func() // tests only: lockCase calls it right before it asks for a case folder's lock
 }
 
 var _ casestore.Store = (*Store)(nil)
@@ -423,6 +425,9 @@ func (s *Store) createWith(ctx context.Context, title, requestID string, pass []
 	}
 	dir := filepath.Join(s.root, string(id))
 	if err := os.Mkdir(dir, 0o700); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			err = casestore.ErrRootMissing
+		}
 		return casestore.CaseInfo{}, err
 	}
 	ok := false
@@ -672,6 +677,9 @@ func (s *Store) List(ctx context.Context) ([]casestore.CaseInfo, error) {
 		return nil, err
 	}
 	entries, err := os.ReadDir(s.root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, casestore.ErrRootMissing
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -10,6 +10,7 @@ import { isProductFile } from './check-routing.mjs';
 import { FactoryError, itemName, parseArgs, requireAllowed, requireValid } from './lib/cli-util.mjs';
 import { init, parseLinks } from './lib/state.mjs';
 import { readReservations, reservedIds } from './lib/reservations.mjs';
+import { heldElsewhere, onGitHub, readElsewhere } from './lib/elsewhere.mjs';
 import { claim, claimedByOthers, currentBranch, gitEnv, readClaims, releasedFrom } from './lib/claims.mjs';
 
 const GIT_TIMEOUT = 10_000;
@@ -110,6 +111,14 @@ function commitState(root, item) {
   requireAllowed(done.status === 0, `git commit failed: ${done.err || done.out.trim()}`);
 }
 
+// A push is too late to refuse (the work is there), so work on the same item in another pull request is a warning (BL-1397).
+function builtElsewhere(root, ids, branch) {
+  if (!ids.length || !onGitHub(root)) return [];
+  const seen = readElsewhere(root);
+  if (!seen) return [`GitHub could not be read, so nobody knows whether ${ids.join(', ')} is also being built elsewhere.`];
+  return ids.flatMap((id) => heldElsewhere(seen, id, branch).holders.map((h) => `${id} is also in ${h.text}. Compare the two before you go on.`));
+}
+
 // Claims the ids this branch names for every worktree of this PC, and returns the ids that may be linked (not reserved, not held by
 // another branch). It runs on every push, so a claim missed once is made by the next run. A problem here never stops the work item,
 // because the push gate needs that: warn and go on. The second try sees an id that was lost to another start.
@@ -119,8 +128,10 @@ function claimIds(root, ids, named, { branch, item, pr, dryRun }) {
     bl = [];
     notes = [];
     try {
-      // Ids reserved for an external executor are linked only from its own branches.
-      const held = branch.startsWith('external/') ? new Map() : reservedIds(readReservations(root));
+      // Ids reserved for an external executor are linked only from its own branches: `<executor>/...`, where `external2/` is external-2.
+      const plain = (name) => name.toLowerCase().replaceAll('-', '');
+      const owner = branch.includes('/') ? plain(branch.split('/')[0]) : null;
+      const held = new Map([...reservedIds(readReservations(root))].filter(([, r]) => plain(r.executor) !== owner));
       for (const id of ids.filter((i) => held.has(i))) notes.push(`${id} is reserved for ${held.get(id).executor}; not linked. Do not build it here.`);
       const free = ids.filter((id) => !held.has(id));
       const taken = claimedByOthers(root, free, { branch });
@@ -132,7 +143,10 @@ function claimIds(root, ids, named, { branch, item, pr, dryRun }) {
       // Nor is one that was released from this branch: that was somebody's decision, and an old commit still names the id.
       const dropped = releasedFrom(root, named.filter((id) => bl.includes(id)), branch);
       for (const id of dropped) notes.push(`${id} was released from ${branch}, so it is not claimed again. To claim: factory link <item> --bl ${id} --branch ${branch}`);
-      ({ undo } = claim(root, named.filter((id) => bl.includes(id) && !ended.has(id) && !dropped.includes(id)), { branch, item, pr, waitMs: 1_500 }));
+      const wanted = named.filter((id) => bl.includes(id) && !ended.has(id) && !dropped.includes(id));
+      const mine = new Set(readClaims(root, { ids: wanted }).filter((c) => c.branch === branch).map((c) => c.id));
+      ({ undo } = claim(root, wanted, { branch, item, pr, waitMs: 1_500 }));
+      notes.push(...builtElsewhere(root, wanted.filter((id) => !mine.has(id)), branch));
       break;
     } catch (error) {
       if (left > 1) continue;

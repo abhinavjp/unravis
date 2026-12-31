@@ -89,6 +89,7 @@ function Stop-Here([string]$msg, [int]$Code = 1) { if ($script:PastPreMutation -
 if ($SkipNotesCheck) { Stop-Here "-SkipNotesCheck is retired: it is how rc.70 to rc.74 were promoted and released without What's new notes. Write the notes (tools\release\Prepare-WhatsNew.ps1, merge its pull request, promote again). If nothing a person can see changes in this promotion, say so on purpose: -NoUserVisibleChange 'what changed and why nobody sees it'." }
 # One-pass pre-flight (Q19): run all release-readiness checks together before any other gate.
 $preflightScript = Join-Path $PSScriptRoot 'Preflight-Release.ps1'
+$preflightNoNotes = $false
 # The tree being judged (see -TreeRoot): the checkers below are this checkout's, the files they read are the tree's.
 $toolRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 $judgedRoot = if ($TreeRoot) { (Resolve-Path -LiteralPath $TreeRoot).Path } else { $toolRoot }
@@ -98,7 +99,10 @@ if (Test-Path -LiteralPath $preflightScript -PathType Leaf) {
     if ($TreeRoot) { $pfArgs.JudgedRoot = $judgedRoot }
     if ($NoUserVisibleChange) { $pfArgs.NoUserVisibleChange = $NoUserVisibleChange }
     & $preflightScript @pfArgs
-    if ($LASTEXITCODE -ne 0) { Stop-Here 'Promote refused: pre-flight check failed (see table above).' 1 }
+    # Exit 6 = only the What's new notes are missing. Carry on to the What's new check below, which reads GitHub itself and fails closed, and
+    # refuses with that code itself. Stopping here with 1 made every slot with nothing visible to release report a failure.
+    if ($LASTEXITCODE -eq 6) { $preflightNoNotes = $true }
+    elseif ($LASTEXITCODE -ne 0) { Stop-Here 'Promote refused: pre-flight check failed (see table above).' 1 }
 }
 # Refuse before any promotion action if drift is open or cannot be checked.
 $driftRoot = $toolRoot
@@ -243,6 +247,8 @@ $notesVerdict = Get-WhatsNewPromoteVerdict $waitingNotes $notesJson $releaseTags
 # see changed since the last release. The rc slot (Invoke-RcSlot.ps1) reads it as "skipped, no release cut". The text and the gate are
 # unchanged; every other refusal (waiting notes, unreadable notes, ...) stays exit 1.
 if (-not $notesVerdict.Ok) { Stop-Here $notesVerdict.Message $(if ($notesVerdict.State -eq 'missing') { 6 } else { 1 }) }
+# A pre-flight FAIL never turns into a promotion: if this check disagrees with it, refuse.
+if ($preflightNoNotes) { Stop-Here "Promote refused: the pre-flight found no What's new notes, but this check did not. Run it again." 1 }
 Write-Host $notesVerdict.Message -ForegroundColor $(if ($notesVerdict.State -eq 'declared') { 'Yellow' } else { 'Gray' })
 $notesLine = if ($notesVerdict.State -eq 'declared') { "What's new: none for this promotion. Declared as no user-visible change: $(Get-NoUserVisibleChangeReason $NoUserVisibleChange)" } else { '' }
 # Completeness gate (tools/completeness/check.mjs --mode release, includes the feature-group check R6): before anything is created.

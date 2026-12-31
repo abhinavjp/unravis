@@ -45,6 +45,14 @@ const (
 	CostHeavier = "Heavier"
 )
 
+// FigureDetail explains one recorded figure in plain words (BL-132).
+type FigureDetail struct {
+	What   string `json:"what"`
+	Why    string `json:"why"`
+	Watch  string `json:"watch"`
+	Stored string `json:"stored"`
+}
+
 // Item is one row of the picker.
 type Item struct {
 	// ID is the id the recorder knows (a check kind, a sqlHost field name, a settings key) or the Record step's row id.
@@ -57,6 +65,8 @@ type Item struct {
 	// Cadence is how often it runs, in words ("Every minute"). Empty when it is not a timed query.
 	Cadence string   `json:"cadence"`
 	Figures []string `json:"figures"`
+	// Details explains each figure, in the order of Figures (one entry when the item lists no figures).
+	Details []FigureDetail `json:"details"`
 	// Needs lists the ids of the items this one cannot be recorded without.
 	Needs []string `json:"needs"`
 	// NeedsRight is the right the login must have ("View server state"). Empty when none.
@@ -67,8 +77,12 @@ type Item struct {
 	// RecorderIDs are the recorder ids one tick stands for, when it is more than its own id.
 	RecorderIDs []string `json:"recorderIds,omitempty"`
 	// Collector is the recorder collector a Recorder row switches (for example "web.iislog"). Only Recorder rows carry one; an absent
-	// collector entry in the saved settings is on. Every door reads the row-to-collector map from here, never from its own list.
+	// collector entry in the saved settings is on, unless DefaultOff. Every door reads the row-to-collector map from here, never from its own list.
 	Collector string `json:"collector,omitempty"`
+	// DefaultOff marks a collector row the recorder leaves off until the saved settings name it on.
+	DefaultOff bool `json:"defaultOff,omitempty"`
+	// AutoTrigger is the automatic-snapshot trigger a Recorder row switches in "autoSnapshot" (one of blackbox.AutoTriggers).
+	AutoTrigger string `json:"autoTrigger,omitempty"`
 }
 
 // StartingPoint is a named set of ticks (Standard, Everything, Deep, Recommended, Light).

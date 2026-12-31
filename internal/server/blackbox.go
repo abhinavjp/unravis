@@ -22,6 +22,7 @@ import (
 
 	"api-audit-explorer/internal/bbsaved"
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/coverage"
 	"api-audit-explorer/internal/blackbox/statuscards"
 	"api-audit-explorer/internal/casestore"
 	"api-audit-explorer/internal/correlate"
@@ -30,6 +31,7 @@ import (
 	"api-audit-explorer/internal/investigate"
 	"api-audit-explorer/internal/keeper"
 	"api-audit-explorer/internal/sealedfile"
+	"api-audit-explorer/internal/stall"
 )
 
 // Blackbox in Unravis (P9). The saved list (sealed, with read keys), the add flow,
@@ -203,9 +205,16 @@ func (b *blackboxHub) open(loc blackbox.Location, key string) blackbox.Source {
 	return blackbox.NewFolderSource(loc)
 }
 
+// bbProbeTimeout and bbReadTimeout are how long a read may receive nothing (stall.With), not how long it may take (BL-814). The
+// facts read, the SQL lane of the timeline and the host lane of an investigation use bbReadTimeout as a total: each answers with
+// what it has when the time is up.
+// Variables so a test can shorten them.
+var (
+	bbProbeTimeout = 8 * time.Second
+	bbReadTimeout  = 40 * time.Second
+)
+
 const (
-	bbProbeTimeout  = 8 * time.Second
-	bbReadTimeout   = 40 * time.Second
 	bbActionTimeout = 3 * time.Minute
 	// bbSQLSetupTimeout bounds turning SQL collection on: install, a stop of up to 30 seconds and a start, after the person has answered the prompt.
 	bbSQLSetupTimeout = 5 * time.Minute
@@ -253,6 +262,8 @@ func init() {
 		bbRoute("/api/blackbox/pack", bbExact("/api/blackbox/pack"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbPack(w, r) })),
 		bbRoute("/api/blackbox/this-pc", bbExact("/api/blackbox/this-pc"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbThisPCScan(w, r) })),
 		bbRoute("/api/blackbox/this-pc/doctor", bbExact("/api/blackbox/this-pc/doctor"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctor(w, r) })),
+		// BL-823, BL-824: the saved results of the on-demand captures. Read-only; nothing here starts a capture.
+		bbRoute("/api/blackbox/this-pc/captures", bbExact("/api/blackbox/this-pc/captures"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbCaptures(w, r) })),
 		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
 		bbRoute("/api/blackbox/this-pc/doctor/sql-port", bbExact("/api/blackbox/this-pc/doctor/sql-port"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLPort(w, r) })),
 		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
@@ -288,6 +299,7 @@ func init() {
 		bbRoute("/api/blackbox/{id}/reveal-key", bbEntryPath("/reveal-key"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbRevealKey(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/host-reading", bbEntryPath("/host-reading"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbHostReading(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/facts", bbEntryPath("/facts"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbFacts(w, r, id) })),
+		bbRoute("/api/blackbox/{id}/iis-routes", bbEntryPath("/iis-routes"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbIISRoutes(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/suspects", bbEntryPath("/suspects"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbSuspects(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/coverage", bbEntryPath("/coverage"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCoverageScreen(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/coverage-window", bbEntryPath("/coverage-window"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCoverageWindow(w, r, id) })),
@@ -311,9 +323,11 @@ type bbFacts struct {
 	State                    string     `json:"state"`
 	FirstSample              *time.Time `json:"firstSample,omitempty"`
 	LastSample               *time.Time `json:"lastSample,omitempty"`
-	Files                    int        `json:"files"`
-	Samples                  int        `json:"samples"`
-	Gaps                     int        `json:"gaps"`
+	// PulledThrough is set only for a saved copy pulled from a server (its folder holds a pull record): when the pull finished.
+	PulledThrough *time.Time `json:"pulledThrough,omitempty"`
+	Files         int        `json:"files"`
+	Samples       int        `json:"samples"`
+	Gaps          int        `json:"gaps"`
 	// LongestGapSeconds is the length of the longest gap in the manifest, so the status can say how long it was (D-B-51).
 	LongestGapSeconds int `json:"longestGapSeconds,omitempty"`
 	// Unread is the number of recording files that could not be read to the end. It is what makes a Blackbox Incomplete.
@@ -347,6 +361,7 @@ type bbUpdate struct {
 	Latest  string     `json:"latest,omitempty"`
 	Checked *time.Time `json:"checked,omitempty"`
 	Result  string     `json:"result,omitempty"`
+	Reason  string     `json:"reason,omitempty"`
 }
 
 var bbUpdateStates = map[string]bool{"idle": true, "managed": true, "available": true, "held": true, "skipped": true, "downloading": true, "installing": true, "failed": true, "off": true}
@@ -363,6 +378,10 @@ func bbUpdateFrom(u *blackbox.UpdateStatus) *bbUpdate {
 		return nil
 	}
 	out := &bbUpdate{Mode: capRunes(u.Mode, 20), State: u.State, Latest: capRunes(u.Latest, 40), Checked: u.Checked, Result: capRunes(u.Result, 300)}
+	// BL-763: only a known code passes, and the sentence is this program's own, not the recorder's.
+	if words := blackbox.OffReasonWords(u.Reason); u.State == "off" && words != "" {
+		out.Reason, out.Result = u.Reason, words
+	}
 	if u.State == "failed" {
 		out.Result = "" // the recorder's failure text can carry a path or a network error; the page says it in its own words
 	}
@@ -381,6 +400,8 @@ type bbItem struct {
 	// Disks is the recorder's rows of the watched drives and paths (FID-22), so the status cards of the command line and the AI
 	// tools follow the same rule as the window (BL-1083).
 	Disks *blackbox.DiskStatus `json:"disks,omitempty"`
+	// AutoSnapshots is the bundles the recorder made by itself, rebuilt from closed words (BL-697).
+	AutoSnapshots *blackbox.AutoSnapshotStatus `json:"autoSnapshots,omitempty"`
 }
 
 // localCertAuditor is what the this-PC helper offers for the administrator history line of a skipped certificate check
@@ -600,7 +621,7 @@ func (b *blackboxHub) lookAt(ctx context.Context, src blackbox.Source, placed bo
 	if !placed {
 		return bbLook{State: blackbox.DeriveState(blackbox.StateInput{Placed: false})}
 	}
-	ctx, cancel := context.WithTimeout(ctx, bbProbeTimeout)
+	ctx, cancel := stall.With(ctx, bbProbeTimeout)
 	defer cancel()
 	rd, err := blackbox.ProbeSource(ctx, src, b.now)
 	if err != nil {
@@ -665,13 +686,21 @@ func (b *blackboxHub) lookEntry(ctx context.Context, e bbsaved.Entry, found *bla
 }
 
 func (b *blackboxHub) savedState(e bbsaved.Entry, state blackbox.StateInfo, last *time.Time) blackbox.StateInfo {
-	if state.State == blackbox.SIncomplete || !b.isPulledCopy(e) {
+	if state.State == blackbox.SIncomplete || !b.isPulledCopy(e) && b.copyOf(e, last) == nil {
 		return state
 	}
 	if last == nil {
 		return blackbox.PulledCopyState(time.Time{})
 	}
 	return blackbox.PulledCopyState(*last)
+}
+
+// copyOf is the saved-copy fact of a folder Blackbox, from the pull record in its folder. The recorder on this PC is never a copy.
+func (b *blackboxHub) copyOf(e bbsaved.Entry, newest *time.Time) *coverage.Copy {
+	if e.ThisPC || e.Kind != blackbox.LocFolder {
+		return nil
+	}
+	return coverage.CopyOf(e.Location, newest, b.now())
 }
 
 func (b *blackboxHub) isPulledCopy(e bbsaved.Entry) bool {
@@ -686,8 +715,14 @@ func (b *blackboxHub) isPulledCopy(e bbsaved.Entry) bool {
 
 func (b *blackboxHub) item(e bbsaved.Entry, l bbLook) bbItem {
 	it := bbItem{Entry: e, State: l.State, StateReason: l.State.Reason, Facts: b.facts(l.Reading, l.Report)}
+	if it.Facts != nil {
+		if c := b.copyOf(e, it.Facts.LastSample); c != nil {
+			it.Facts.PulledThrough = &c.PulledThrough
+		}
+	}
 	if l.Reading != nil && l.Reading.Status != nil {
 		it.Disks = l.Reading.Status.Disks
+		it.AutoSnapshots = blackbox.CleanAutoSnapshots(l.Reading.Status.AutoSnapshots)
 	}
 	return it
 }
@@ -765,6 +800,9 @@ func (h *handler) bbList(w http.ResponseWriter, r *http.Request) {
 	// panel offers it the this-PC controls and not the "another server" note.
 	if i := b.adoptThisPC(entries, found); i >= 0 {
 		items[i].ThisPC = entries[i].ThisPC
+		if items[i].Facts != nil {
+			items[i].Facts.PulledThrough = nil // a live recorder of this PC, whatever lies in its folder
+		}
 	}
 	pc := b.thisPCBlock(entries, found, scanErr)
 	var local *bbItem
@@ -1371,7 +1409,7 @@ func (h *handler) bbDiagnostics(w http.ResponseWriter, r *http.Request, id strin
 	}
 	var raw []byte
 	if ds, ok := src.(blackbox.DiagSource); ok {
-		ctx, cancel := context.WithTimeout(r.Context(), bbProbeTimeout)
+		ctx, cancel := stall.With(r.Context(), bbProbeTimeout)
 		defer cancel()
 		raw, err = ds.Diagnostics(ctx)
 		if err != nil {
@@ -1387,6 +1425,9 @@ func (h *handler) bbDiagnostics(w http.ResponseWriter, r *http.Request, id strin
 	now := b.now()
 	if look.Reading != nil && !look.Reading.ServerTime.IsZero() {
 		now = look.Reading.ServerTime
+	}
+	if look.Reading != nil {
+		now = b.copyOf(e, look.Reading.Manifest.LastSample).AsOf(now) // a saved copy's log ends at the pull, not because it stopped
 	}
 	text := string(raw)
 	rep := blackbox.DiagnoseLate(text, now, base)
@@ -1584,13 +1625,25 @@ func (h *handler) bbValidate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := cfg.Validate(); err != nil {
+	// ?only=sqlLoad (BL-1195) judges the SQL picks alone: while the Place a Blackbox pop-up is being filled in, the name and
+	// the Windows folder are not ready to be checked (the default folder is not a full path on a Linux host).
+	check := cfg.Validate
+	if r.URL.Query().Get("only") == "sqlLoad" {
+		check = cfg.ValidateSQL
+	}
+	if err := check(); err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, bbInvalid(err), 4096)
 		return
 	}
-	writeJSON(w, http.StatusOK, struct {
-		OK bool `json:"ok"`
-	}{true}, 1024)
+	// LoadWarning (BL-1195) lets the Place a Blackbox pop-up show the warning for ticks that are not saved yet.
+	ok200 := struct {
+		OK          bool   `json:"ok"`
+		LoadWarning string `json:"loadWarning,omitempty"`
+	}{OK: true}
+	if cfg.SQLHeavyOutsideDeep() {
+		ok200.LoadWarning = blackbox.SQLHeavyWarning
+	}
+	writeJSON(w, http.StatusOK, ok200, 1024)
 }
 
 // bbPack builds the pack zip for the settings: the program, blackbox.json and a
@@ -1864,9 +1917,23 @@ func (h *handler) bbApply(w http.ResponseWriter, r *http.Request) {
 	if found != nil && found.Settings != nil && cfg.Record.ProcessScope == "" && found.Settings.Record.ProcessScope != "" {
 		cfg.Record.ProcessScope = found.Settings.Record.ProcessScope
 	}
+	// BL-1009: the same for the per-minute summaries. The page does not send the key, so a body without it keeps the saved choice; an explicit
+	// "summaries": {"minute": false} turns it off.
+	if found != nil && found.Settings != nil && cfg.Summaries == nil && found.Settings.Summaries != nil {
+		keep := *found.Settings.Summaries
+		cfg.Summaries = &keep
+	}
 	if f, locked := bbApplyReaches(found, cfg); locked {
 		writeJSON(w, http.StatusUnprocessableEntity, f, 4096)
 		return
+	}
+	// BL-1219: the same gate as the record route. A whole settings body must not give an older recorder a key that stops it.
+	if found != nil && found.Settings != nil {
+		_, iisNow := cfg.Collectors[iisLogCollector]
+		if _, iisSaved := found.Settings.Collectors[iisLogCollector]; iisNow && !iisSaved && !h.recorderReadsIISLog(r.Context()) {
+			writeJSON(w, http.StatusConflict, bbFailure{Error: recordIISLogOld, Reason: bbReasonTooOld, What: recordIISLogOld, Next: "Update the Blackbox on this PC, then try again."}, 4096)
+			return
+		}
 	}
 	if !h.bbLockPC(w) {
 		return
@@ -2207,7 +2274,7 @@ func (b *blackboxHub) readHost(ctx context.Context, e bbsaved.Entry, windows ...
 // readPacked is readSamples for one window with the samples kept packed, so a
 // long window is not all in memory at once (BL-AUD-075).
 func (b *blackboxHub) readPacked(ctx context.Context, e bbsaved.Entry, w investigate.Window) (blackbox.Reading, *blackbox.PackedSamples, blackbox.ReadReport, error) {
-	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
+	ctx, cancel := stall.With(ctx, bbReadTimeout)
 	defer cancel()
 	var none blackbox.ReadReport
 	src, err := b.source(e)
@@ -2237,7 +2304,11 @@ func (b *blackboxHub) readSamples(ctx context.Context, e bbsaved.Entry, windows 
 
 // readSamplesWith is readSamples that decodes only the sample groups opts names (blackbox.ReadOptions).
 func (b *blackboxHub) readSamplesWith(ctx context.Context, e bbsaved.Entry, opts blackbox.ReadOptions, windows ...investigate.Window) (blackbox.Reading, []blackbox.Sample, blackbox.ReadReport, error) {
-	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
+	limit := stall.With
+	if opts.StopBefore > 0 {
+		limit = context.WithTimeout // this read ends early by itself and keeps the newest hours, so it needs a total time
+	}
+	ctx, cancel := limit(ctx, bbReadTimeout)
 	defer cancel()
 	src, err := b.source(e)
 	if err != nil {
@@ -2290,7 +2361,7 @@ func (b *blackboxHub) readSamplesWith(ctx context.Context, e bbsaved.Entry, opts
 // cards also reads the kinds of the five SQL Server cards. Their samples go into Cards and, unless a sub-selector asked for the same kind,
 // not into Samples, so the lines and counts of the answer stay as they were.
 func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win bbWindow, extras []string, cards bool) *bbSQLRead {
-	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
+	ctx, cancel := stall.With(ctx, bbReadTimeout)
 	defer cancel()
 	src, err := b.source(e)
 	if err != nil {
@@ -2349,6 +2420,7 @@ func (h *handler) bbHostReading(w http.ResponseWriter, r *http.Request, id strin
 	if !h.bbReady(w) {
 		return
 	}
+	w = lateAnswer{w}
 	b := h.bb
 	var body bbHostBody
 	if !decodeJSON(w, r, &body) {
@@ -2454,6 +2526,9 @@ func (h *handler) applyBlackboxLane(ctx context.Context, c casestore.Case, in *i
 		read.Warnings = append(read.Warnings, "The Blackbox "+name+" is no longer in the Blackbox list, so the host lane was not tested. Add it again to use it.")
 		return
 	}
+	// The host lane is one part of an investigation with its own total time: a slow recorder must not use up the other lanes' share.
+	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
+	defer cancel()
 	hr, err := h.bb.readHost(ctx, *entry, in.Incident, in.Reference)
 	if err != nil {
 		msg := "The Blackbox " + name + " could not be read, so the host lane was not tested."

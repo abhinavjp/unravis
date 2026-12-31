@@ -6,6 +6,7 @@
   import { onDestroy, untrack } from 'svelte';
   import BlackboxLanePicker from './BlackboxLanePicker.svelte';
   import { BBL_TEXT } from '../lib/copy/bbLanesCopy';
+  import { chartTime } from '../lib/chartTime';
   import { fetchBbData, caseHasBlackbox, type BbData } from '../lib/tracing/bbLanesApi';
   import {
     MAX_LANES, addLane, defaultLaneIds, eventText, firstToChange, formatLaneValue, gapSpans, laneById, laneName, laneView,
@@ -22,6 +23,16 @@
     try { localStorage.setItem(STORE, JSON.stringify(ids)); } catch { /* kept for this visit only */ }
   }
 
+  const SITE_STORE = 'unravis.bbLanes.site';
+  function loadSite(): string {
+    try { return localStorage.getItem(SITE_STORE) ?? ''; } catch { return ''; }
+  }
+  let wantedSite = $state(loadSite());
+  function setSite(s: string): void {
+    wantedSite = s;
+    try { localStorage.setItem(SITE_STORE, s); } catch { /* kept for this visit only */ }
+  }
+
   let present = $state<boolean | null>(null);
   let chosen = $state<string[]>(load());
   let data = $state.raw<BbData | null>(null);
@@ -35,7 +46,7 @@
   let retry = $state(0);
 
   const COLOUR: Record<string, string> = {
-    host: 'var(--series-6)', sql: 'var(--series-2)', iis: 'var(--series-3)', redis: 'var(--series-4)',
+    host: 'var(--series-6)', sql: 'var(--series-2)', iis: 'var(--series-3)', iislog: 'var(--series-1)', redis: 'var(--series-4)',
     mem: 'var(--series-5)', net: 'var(--series-7)', log: 'var(--series-8)'
   };
   const colour = (group: string): string => COLOUR[group] ?? 'var(--series-8)';
@@ -53,6 +64,7 @@
   // A new read when the window, the case or the lanes change. A short wait lets a few ticks in the picker become one read.
   $effect(() => {
     const ids = [...chosen];
+    const siteNow = wantedSite;
     const from = fromMs, to = toMs, id = caseId, w = Math.max(200, Math.round(width));
     void retry;
     // Nothing to read: a read that was running was cancelled by the clean-up below, so it must not leave the lanes saying "loading".
@@ -62,7 +74,7 @@
       controller = new AbortController();
       const mine = controller;
       status = 'loading';
-      fetchBbData(id, ids, from, to, w, mine.signal).then(
+      fetchBbData(id, ids, from, to, w, mine.signal, siteNow).then(
         (d) => { if (controller === mine) { data = d; status = 'ready'; } },
         () => { if (controller === mine && !mine.signal.aborted) status = 'error'; }
       );
@@ -110,10 +122,17 @@
   });
   const first = $derived(data ? firstToChange(views, data.fromMs, data.toMs).slice(0, 4) : []);
 
-  const fmtTime = (ms: number): string =>
-    new Intl.DateTimeFormat('en-GB', toMs - fromMs > 24 * 3600 * 1000
-      ? { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zone || 'UTC' }
-      : { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zone || 'UTC' }).format(new Date(ms));
+  /** A lane's name; an IIS log lane says which site's folder it shows. */
+  const title = (v: LaneView): string => laneName(v.def.id) + (v.def.group === 'iislog' && data?.site ? ' (' + data.site + ')' : '');
+  // Every time printed here names its zone (BL-748).
+  const fmtTime = (ms: number): string => chartTime(ms, zone || 'UTC', { seconds: false, date: toMs - fromMs > 24 * 3600 * 1000 });
+  /** The events of the bucket the pointer is in, for the hover tip. */
+  const marksAt = (t: number) => {
+    const b = data?.bucketMs ?? 0;
+    if (!data || b <= 0) return [];
+    const slot = fromMs + Math.floor((t - fromMs) / b) * b;
+    return allMarks.filter((m) => m.start >= slot && m.start < slot + b).slice(0, 4);
+  };
   const span = $derived(Math.max(1, toMs - fromMs));
   const xOf = (ms: number): number => ((ms - fromMs) / span) * 1000;
   const ticks = $derived([0, 1, 2, 3, 4, 5, 6].map((i) => fromMs + (span * i) / 6));
@@ -188,7 +207,7 @@
     {/if}
 
     <div class="bblchart" bind:clientWidth={width}>
-      <div class="ticks" aria-hidden="true">{#each ticks as t, i (i)}<span style:left="{(i / 6) * 100}%" class:end={i === 6}>{fmtTime(t)}</span>{/each}</div>
+      <div class="ticks" aria-hidden="true">{#each ticks as t, i (i)}<span style:left="{(i / 6) * 100}%" class:end={i === 6}>{fmtTime(t)}</span>{/each}{#each marks as m, i (i)}<i class="tickmark" style:left="{xOf(m.start) / 10}%">&#9650;</i>{/each}</div>
       {#if status === 'loading' && !data}
         <p class="hint" role="status">{BBL_TEXT.loading}</p>
       {:else if status === 'error'}
@@ -202,13 +221,14 @@
           {#each views as v (v.def.id)}
             <div class="lane">
               <div class="name">
-                <b title={laneName(v.def.id)}>{laneName(v.def.id)}</b>
+                <b title={title(v)}>{title(v)}</b>
                 <small><span class="dot" style:background={colour(v.def.group)}></span>{laneWhat(v.def.id)}</small>
                 <small>{scaleLine(v)}</small>
+                {#if data?.pools.get(v.def.id)}<small data-bbl-pool>{BBL_TEXT.poolNote(data.pools.get(v.def.id) ?? '')}</small>{/if}
               </div>
               <div class="plot">
                 {#each gaps as g, i (i)}<div class="gap" style:left="{xOf(g.from) / 10}%" style:width="{(xOf(g.to) - xOf(g.from)) / 10}%" aria-hidden="true"></div>{/each}
-                <svg viewBox="0 0 1000 54" preserveAspectRatio="none" role="img" aria-label="{laneName(v.def.id)} over time">
+                <svg viewBox="0 0 1000 54" preserveAspectRatio="none" role="img" aria-label="{title(v)} over time">
                   {#if v.points.length > 0}<path d={path(v, 54)} fill="none" stroke={colour(v.def.group)} stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round" />{/if}
                   {#each marks as m, i (i)}<line x1={xOf(m.start)} x2={xOf(m.start)} y1="0" y2="54" class="mark" vector-effect="non-scaling-stroke" />{/each}
                 </svg>
@@ -220,7 +240,8 @@
             <div class="cross" style:left="calc(var(--lw) + (100% - var(--lw)) * {hover.x / 100})" aria-hidden="true"></div>
             <div class="tip" style:left="calc(var(--lw) + (100% - var(--lw)) * {hover.x / 100})" class:flip={hover.x > 60} aria-hidden="true">
               <b>{fmtTime(hover.t)}</b>{#if inGap(hover.t)}<span class="muted">{BBL_TEXT.gapKey}</span>{/if}
-              {#each views as v (v.def.id)}<span>{laneName(v.def.id)}: {formatLaneValue(v.def.unit, nearest(v, hover.t))}</span>{/each}
+              <table><tbody>{#each views as v (v.def.id)}<tr><th scope="row">{laneName(v.def.id)}{data?.pools.get(v.def.id) ? ' (' + data.pools.get(v.def.id) + ')' : ''}:{' '}</th><td>{formatLaneValue(v.def.unit, nearest(v, hover.t))}</td></tr>{/each}</tbody></table>
+              {#each marksAt(hover.t) as m, i (i)}<span><span class="tri">&#9650;</span> {fmtTime(m.start)} {m.text}</span>{/each}
             </div>
           {/if}
         </div>
@@ -244,7 +265,7 @@
       {/if}
     </div>
   </section>
-  <BlackboxLanePicker open={pickerOpen} {chosen} {colour} onToggle={toggle} onClose={() => { pickerOpen = false; }} />
+  <BlackboxLanePicker open={pickerOpen} {chosen} {colour} sites={data?.sites ?? []} site={data?.site ?? ''} onSite={setSite} onToggle={toggle} onClose={() => { pickerOpen = false; }} />
 {/if}
 
 <style>
@@ -261,6 +282,10 @@
   .ticks span { position: absolute; top: 0; transform: translateX(-50%); }
   .ticks span:first-child { transform: none; }
   .ticks span.end { transform: translateX(-100%); }
+  .tickmark { position: absolute; bottom: -5px; transform: translateX(-50%); color: var(--bad); font-style: normal; font-size: 9px; line-height: 1; pointer-events: none; }
+  .tip table { border-collapse: collapse; }
+  .tip th { text-align: left; font-weight: normal; padding: 0 var(--space-3) 0 0; }
+  .tip td { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .lanes { position: relative; border-top: 1px solid var(--line); }
   .lane { display: grid; grid-template-columns: var(--lw) 1fr; border-bottom: 1px solid var(--line); min-height: 62px; }
   .name { padding: var(--space-1) var(--space-2) var(--space-1) 0; display: grid; align-content: center; gap: 1px; min-width: 0; }

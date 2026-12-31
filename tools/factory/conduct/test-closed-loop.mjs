@@ -309,3 +309,83 @@ test('a pull request whose only real stop was a time limit counts as a machine f
   const g = github({ pulls: [pull(7)], jobs: stopped }); await go(factory(), g);
   assert.deepEqual([g.reruns.length, g.comments.length], [1, 0]);
 });
+// BL-1571: checks that failed only because develop was broken, and the merge job that gave up on them.
+const HEALTH = 'Develop is healthy, or this repairs it';
+const blocked = (over = {}) => github({ pulls: [pull(9)], jobs: [{ name: 'ci-tools', conclusion: 'failure', databaseId: 5, steps: [{ name: HEALTH, conclusion: 'failure' }] }, { name: 'fast-build', conclusion: 'failure', databaseId: 6, steps: [{ name: 'Everything the fast gate runs passed', conclusion: 'failure' }] }], ...over });
+const ran = (...conclusions) => conclusions.map((conclusion, i) => ({ databaseId: 90 - i, headSha: B, status: conclusion ? 'completed' : 'in_progress', conclusion, attempt: 2 }));
+test('a pull request stopped only by a red develop waits without a comment, and is re-run when develop is green', async () => {
+  const dir = factory(); const g = blocked();
+  g.develop = ran('', 'failure', 'success');
+  for (const later of [0, 1, 4, 8]) await go(dir, g, NOW + later * HOUR);
+  assert.equal(g.reruns.length, 0); assert.equal(g.comments.length, 0);
+  assert.match(followLines(dir, NOW + 8 * HOUR).map(([, text]) => text).join('\n'), /Pull request 9 .*waits until develop is green, then it is re-run/u);
+  g.develop = ran('', 'cancelled', 'success', 'failure'); g.down = ['run list'];
+  await go(dir, g, NOW + 9 * HOUR); assert.equal(g.reruns.length, 0, 'develop unread is not green');
+  g.down = [];
+  assert.match((await go(dir, g, NOW + 10 * HOUR)).done[0], /re-ran the checks of 9: develop is green again/u);
+  assert.deepEqual(g.reruns, [['run', 'rerun', '900', '-R', 'abhinavjp/unravis', '--failed']]);
+  g.attempt = 2;
+  for (let i = 1; i <= 8; i++) await go(dir, g, NOW + (10 + i) * HOUR);
+  assert.equal(g.reruns.length, 3, 'bounded'); assert.ok(g.comments.length >= 1, 'then its owner is told');
+});
+test('a pull request with a failure of its own is not re-run when develop is green', async () => {
+  const own = { name: 'web', conclusion: 'failure', databaseId: 7, steps: [{ name: 'Test', conclusion: 'failure' }] };
+  for (const more of [[own], [{ name: 'ci-tools', conclusion: 'failure', databaseId: 8, steps: [{ name: HEALTH, conclusion: 'failure' }, { name: 'Tool tests', conclusion: 'failure' }] }]]) {
+    const g = blocked(); g.jobs = [...g.jobs, ...more]; g.develop = ran('success');
+    await go(factory(), g);
+    assert.equal(g.reruns.length, 0); assert.equal(g.comments.length, 1);
+  }
+});
+test('the step that says develop is red has this name in the fast gate', () => {
+  assert.match(fs.readFileSync(new URL('../../../.github/workflows/fast-gate.yml', import.meta.url), 'utf8'), new RegExp(`- name: ${HEALTH}\\r?\\n`, 'u'));
+});
+test('a merge job that gave up on red checks looks again once the same commit is green', async () => {
+  const RED = 'step green failed 2 time(s); last: the check for green exited 1: fast-build ended failure on aaaaaaaaa';
+  const green = (n, over = {}) => pull(n, { statusCheckRollup: [check('SUCCESS', MIN)], ...over });
+  const job = (dir, n, over = {}) => packet(dir, `merge-pr-${n}-aaaaaaaaa`, { merge: { pr: n, head: A }, stepOf: { green: { reason: RED } }, ...over });
+  const dir = factory();
+  const again = job(dir, 1); const stopped = job(dir, 2, { stop: true });
+  const other = job(dir, 3, { stepOf: { green: { reason: 'pull request 3 was closed' } } });
+  const merging = job(dir, 4, { status: 'done', stepOf: { merge: { status: 'escalated', reason: RED } } });
+  const red = job(dir, 5); const wrong = job(dir, 6, { merge: { pr: 6, head: `${A.slice(0, 39)}b` } });
+  const g = github({ pulls: [1, 2, 3, 4, 6].map((n) => green(n)).concat(pull(5, { statusCheckRollup: [check('FAILURE', MIN)] })) });
+  const { done } = await go(dir, g);
+  assert.deepEqual(done, ['the merge job of 1 looks again: its checks are green now']);
+  assert.equal(again().steps.green.status, 'pending'); assert.equal(again().steps.green.attempts, 0);
+  for (const p of [stopped, other, red, wrong]) assert.equal(p().steps.green.status, 'escalated');
+  assert.equal(merging().steps.merge.status, 'escalated');
+  assert.equal(g.comments.length, 0);
+});
+test('a dry run re-arms nothing', async () => {
+  const dir = factory(); const p = packet(dir, 'merge-pr-1-aaaaaaaaa', { merge: { pr: 1, head: A }, stepOf: { green: { reason: 'fast-build ended failure on aaaaaaaaa' } } });
+  await go(dir, github({ pulls: [pull(1, { statusCheckRollup: [check('SUCCESS', MIN)] })] }), NOW, { act: false });
+  assert.equal(p().steps.green.status, 'escalated');
+});
+test('a job GitHub ended, or an advisory job, beside a red develop does not make it a failure of the change', async () => {
+  const beside = [{ name: 'go-tests-windows (2)', conclusion: 'cancelled', databaseId: 7, steps: [{ name: 'Test', conclusion: 'cancelled' }] }, { name: 'lint', conclusion: 'failure', databaseId: 8, steps: [{ name: 'Lint', conclusion: 'failure' }] }];
+  const dir = factory(); const g = blocked(); g.jobs = [...g.jobs, ...beside]; g.develop = ran('failure', 'success');
+  await go(dir, g); assert.equal(g.reruns.length + g.comments.length, 0);
+  g.develop = ran('success'); await go(dir, g, NOW + HOUR); assert.equal(g.reruns.length, 1);
+  const text = fs.readFileSync(new URL('../../../.github/workflows/fast-gate.yml', import.meta.url), 'utf8');
+  const needs = /\n {2}fast-build:[\s\S]*?needs: ?(\[[^\]]*\])/u.exec(text)[1];
+  assert.match(needs, /ci-tools/u); assert.doesNotMatch(needs, /\blint\b|go-cover/u);
+});
+test('a new attempt of the same run is read again: a failure of its own is told and not re-run', async () => {
+  const dir = factory(); const g = blocked(); g.develop = ran('failure');
+  await go(dir, g); assert.equal(g.comments.length, 0);
+  g.attempt = 2; g.jobs = [{ name: 'web', conclusion: 'failure', databaseId: 7, steps: [{ name: 'Test', conclusion: 'failure' }] }];
+  g.pulls = [pull(9, { statusCheckRollup: [{ ...pull(9).statusCheckRollup[0], completedAt: new Date(NOW + HOUR).toISOString() }] })];
+  await go(dir, g, NOW + 2 * HOUR); assert.equal(g.comments.length, 1);
+  g.develop = ran('success'); await go(dir, g, NOW + 3 * HOUR); assert.equal(g.reruns.length, 0);
+});
+test('no pull request is re-run where runs could cost money, or when that cannot be read', async () => {
+  const ended = { jobs: [{ name: 'web', conclusion: 'cancelled', databaseId: 7, steps: [] }] };
+  for (const over of [{}, ended]) {
+    const g = blocked(over); g.develop = ran('success'); g.visibility = 'PRIVATE';
+    await go(factory(), g); assert.equal(g.reruns.length, 0);
+    const dir = factory(); g.visibility = 'PUBLIC'; g.down = ['repo view'];
+    const told = g.comments.length;
+    await go(dir, g); assert.equal(g.reruns.length, 0); assert.equal(g.comments.length, told, 'unread says nothing');
+    g.down = []; await go(dir, g, NOW + HOUR); assert.equal(g.reruns.length, 1);
+  }
+});

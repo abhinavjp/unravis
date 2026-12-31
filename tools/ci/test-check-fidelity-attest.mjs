@@ -100,3 +100,21 @@ test('a waiver needs a recorded follow-up', () => {
   assert.equal(r.status, 1); assert.match(r.stderr, /test: fidelity waiver has no reason/);
  } finally { process.chdir(old); rmSync(dir,{recursive:true,force:true}); }
 });
+test('a new screen gate needs its packets ledger; an old gate does not', () => {
+ const dir = mkdtempSync(join(tmpdir(), 'fidelity-ledger-')); const old = process.cwd();
+ try {
+  process.chdir(dir); const git = (...a) => execFileSync('git', a, {stdio:'pipe'});
+  git('init','-q'); git('config','user.email','test@example.com'); git('config','user.name','Test');
+  mkdirSync('docs/prototypes/fidelity',{recursive:true}); mkdirSync('tools/prototypes/gates/old',{recursive:true});
+  writeFileSync('docs/prototypes/registry.json',JSON.stringify({screens:[]})); writeFileSync('tools/prototypes/gates/old/index.mjs','1');
+  git('add','.'); git('commit','-qm','base');
+  const commit = () => { git('add','-A'); git('commit','-qm','change'); };
+  const run = () => spawnSync(process.execPath,[script,'--base','HEAD~1','--head','HEAD'],{encoding:'utf8'});
+  writeFileSync('tools/prototypes/gates/old/index.mjs','2'); commit(); assert.equal(run().status,0);
+  mkdirSync('tools/prototypes/gates/new'); writeFileSync('tools/prototypes/gates/new/index.mjs','1'); commit();
+  let r = run(); assert.equal(r.status,1); assert.match(r.stderr,/new: new screen gate, packets ledger missing/);
+  git('reset','-q','--hard','HEAD~1'); mkdirSync('tools/prototypes/gates/new'); writeFileSync('tools/prototypes/gates/new/index.mjs','1');
+  writeFileSync('docs/prototypes/fidelity/new.packets.json',JSON.stringify({packets:[{id:'a',hubJob:7}]})); commit();
+  r = run(); assert.equal(r.status,0,r.stderr);
+ } finally { process.chdir(old); rmSync(dir,{recursive:true,force:true}); }
+});

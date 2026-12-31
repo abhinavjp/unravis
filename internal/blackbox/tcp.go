@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -44,8 +45,9 @@ const (
 	tcpDiscSuffix   = `\Packets Received Discarded`
 	tcpOutErrSuffix = `\Packets Outbound Errors`
 	// tcpRowStride is the MIB_TCPROW2 size (7 DWORDs). Only dwState at
-	// offset 0 and dwOwningPid at offset 20 are ever read; addresses and ports
-	// are never copied.
+	// offset 0 and dwOwningPid at offset 20 are read, plus the local port of
+	// TIME_WAIT rows when the dynamic port reading is on (dynports.go compares it
+	// with the range); addresses and ports are never copied.
 	tcpRowStride = 28
 	tcpPIDOffset = 20
 	// tcpTopOwners is how many owning processes are recorded per sample (BL-817).
@@ -78,6 +80,8 @@ type tcpStates struct {
 	counts    []TCPStateCount
 	owners    []TCPOwner
 	truncated bool
+	// timeWaitInRange is filled only for a caller that gave a port range.
+	timeWaitInRange uint32
 }
 
 type tcpGroup struct {
@@ -96,6 +100,7 @@ type tcpGroup struct {
 	openWild                        func([]string) (CounterSource, error) // the slow expansion; a seam for tests
 	upgraded                        bool                                  // one-time lazy wildcard expansion started
 	warm                            chan CounterSource                    // the background expansion; nil once taken
+	ports                           *dynamicPorts                         // BL-818; nil unless switched on
 }
 
 func newTCPGroup(d GroupDeps) (Group, error) {
@@ -107,7 +112,7 @@ func newTCPGroup(d GroupDeps) (Group, error) {
 		}
 		src, owned = p, true
 	}
-	g := &tcpGroup{src: src, cores: d.Cores, owned: owned, counts: tcpTableCounts, openWild: openPDH}
+	g := &tcpGroup{src: src, cores: d.Cores, owned: owned, counts: tcpTableCounts, openWild: openPDH, ports: newDynamicPorts(d.Config)}
 	g.rebuild(tcpPathsOf(src))
 	return g, nil
 }
@@ -207,11 +212,13 @@ func (g *tcpGroup) upgrade() {
 		g.warm = ch
 		open := g.openWild
 		go func() {
-			p, err := open(tcpPaths())
-			if err != nil {
-				p = nil
+			var p CounterSource
+			// A panic here keeps the rate-only source, like a failed open; it must not end the recorder.
+			defer func() { _ = recover(); ch <- p }()
+			opened, err := open(tcpPaths())
+			if err == nil {
+				p = opened
 			}
-			ch <- p
 		}()
 		return
 	}
@@ -304,7 +311,17 @@ func (g *tcpGroup) Collect(now time.Time, _ float64) (any, error) {
 	}
 	// A failed state query leaves States nil; the rates above are kept. An
 	// incomplete table is labeled truncated, never an unlabeled complete count.
-	if res, err := g.counts(); err == nil {
+	var res tcpStates
+	var err error
+	if g.ports != nil {
+		res, grp.DynamicPorts, err = g.ports.collect(now)
+		// Only a count or a range that was obtained is a reading: when every read failed the figures hold reasons alone,
+		// and a group of reasons alone would record a total failure as a reading.
+		have = have || grp.DynamicPorts.obtained()
+	} else {
+		res, err = g.counts()
+	}
+	if err == nil {
 		if len(res.counts) > 0 {
 			grp.States, have = res.counts, true
 		}
@@ -351,40 +368,82 @@ func (g *tcpGroup) Close() error {
 	return nil
 }
 
-// tcpTableSnapshot reads the table through injected seams, enforcing the byte
-// ceiling BEFORE any allocation and bounding the retries when the table grows
-// (W6-03). It is shared so the allocation bound is testable off Windows. sizeOf
-// returns the native byte size; readInto fills buf and returns the bytes written
-// (errTCPTableGrew when the buffer was too small).
+// tcpTableSnapshot reads the IPv4 table and counts its states and owners. It is
+// shared so the allocation bound is testable off Windows.
 func tcpTableSnapshot(sizeOf func() (uint32, error), readInto func([]byte) (uint32, error)) (tcpStates, error) {
+	return tcpTableSnapshotIn(sizeOf, readInto, portRange{})
+}
+
+// tcpTableSnapshotIn is tcpTableSnapshot that also counts the TIME_WAIT rows on a local port inside rng.
+func tcpTableSnapshotIn(sizeOf func() (uint32, error), readInto func([]byte) (uint32, error), rng portRange) (tcpStates, error) {
+	sc := &tcpScratch
+	sc.Lock()
+	defer sc.Unlock()
+	// The raw table holds addresses and ports: it is wiped before the next caller
+	// can see the buffer, so none stays in memory between samples.
+	defer func() { clear(sc.buf[:cap(sc.buf)]) }()
+	buf, truncated, err := readTCPTableInto(&sc.buf, sizeOf, readInto, maxTCPTableBytes)
+	if err != nil || buf == nil {
+		return tcpStates{truncated: truncated}, err
+	}
+	counts, truncated := tcpStateCountsFromTable(buf)
+	return tcpStates{counts: counts, owners: sc.owners.top(buf), truncated: truncated, timeWaitInRange: timeWaitInRange(buf, rng)}, nil
+}
+
+// tcpScratch is the table buffer and owner index reused from one sample to the
+// next, so a sample does not allocate the whole table again. Both are bounded by
+// the row ceiling.
+var tcpScratch struct {
+	sync.Mutex
+	buf    []byte
+	owners ownerIndex
+}
+
+// ownerIndex is the working memory of one owner count.
+type ownerIndex struct {
+	at  map[uint32]int
+	all []TCPOwner
+}
+
+// readTCPTable reads a table through injected seams, enforcing the byte
+// ceiling BEFORE any allocation and bounding the retries when the table grows
+// (W6-03). sizeOf returns the native byte size; readInto fills buf and returns
+// the bytes written (errTCPTableGrew when the buffer was too small). A nil
+// buffer with no error is an empty table, or an incomplete one when truncated.
+func readTCPTable(sizeOf func() (uint32, error), readInto func([]byte) (uint32, error), maxBytes uint32) (table []byte, truncated bool, err error) {
+	return readTCPTableInto(new([]byte), sizeOf, readInto, maxBytes)
+}
+
+// readTCPTableInto is readTCPTable into *scratch, which grows as needed (with
+// some room, so a table that creeps up does not reallocate every sample).
+func readTCPTableInto(scratch *[]byte, sizeOf func() (uint32, error), readInto func([]byte) (uint32, error), maxBytes uint32) (table []byte, truncated bool, err error) {
 	for attempt := 0; attempt < tcpTableMaxAttempts; attempt++ {
 		size, err := sizeOf()
 		if err != nil {
-			return tcpStates{}, err
+			return nil, false, err
 		}
 		if size < 4 {
-			return tcpStates{}, nil // empty table
+			return nil, false, nil // empty table
 		}
-		if size > maxTCPTableBytes {
+		if size > maxBytes {
 			// Refuse before allocating: a complete table cannot be read within
 			// the ceiling, so report incomplete rather than unlabeled counts.
-			return tcpStates{truncated: true}, nil
+			return nil, true, nil
 		}
-		buf := make([]byte, size)
+		if int(size) > cap(*scratch) {
+			*scratch = make([]byte, min(size+size/8, max(size, maxBytes)))
+		}
+		buf := (*scratch)[:size]
 		n, err := readInto(buf)
 		if err != nil {
 			if errors.Is(err, errTCPTableGrew) {
 				continue // table outgrew the size query: bounded retry
 			}
-			return tcpStates{}, err
+			return nil, false, err
 		}
-		if int(n) > len(buf) {
-			n = uint32(len(buf))
-		}
-		counts, truncated := tcpStateCountsFromTable(buf[:n])
-		return tcpStates{counts: counts, owners: tcpOwnersFromTable(buf[:n]), truncated: truncated}, nil
+		return buf[:min(int(n), len(buf))], false, nil
 	}
-	return tcpStates{truncated: true}, nil // kept growing past the retry bound
+	return nil, true, nil // kept growing past the retry bound
 }
 
 // tcpStateCountsFromTable counts MIB_TCPTABLE2 rows by dwState only. The
@@ -429,7 +488,10 @@ func tcpStateCountsFromTable(buf []byte) ([]TCPStateCount, bool) {
 // It allocates one map entry and one slice element per distinct owner (bounded
 // by the row cap) plus the small top slice; a buffer with no rows allocates
 // nothing.
-func tcpOwnersFromTable(buf []byte) []TCPOwner {
+func tcpOwnersFromTable(buf []byte) []TCPOwner { return new(ownerIndex).top(buf) }
+
+// top counts the rows of buf per owner and returns the busiest, in a new slice.
+func (ix *ownerIndex) top(buf []byte) []TCPOwner {
 	if len(buf) < 4 {
 		return nil
 	}
@@ -437,8 +499,11 @@ func tcpOwnersFromTable(buf []byte) []TCPOwner {
 	if n <= 0 {
 		return nil
 	}
-	index := make(map[uint32]int)
-	var all []TCPOwner
+	if ix.at == nil {
+		ix.at = make(map[uint32]int)
+	}
+	clear(ix.at)
+	index, all := ix.at, ix.all[:0]
 	for i := 0; i < n; i++ {
 		row := buf[4+i*tcpRowStride:]
 		pid := binary.LittleEndian.Uint32(row[tcpPIDOffset:])
@@ -459,6 +524,7 @@ func tcpOwnersFromTable(buf []byte) []TCPOwner {
 			all[at].Established++
 		}
 	}
+	ix.all = all
 	top := make([]TCPOwner, 0, tcpTopOwners)
 	for _, o := range all {
 		top = insertTopOwner(top, o)

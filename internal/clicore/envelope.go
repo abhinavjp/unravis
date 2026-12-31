@@ -10,6 +10,8 @@ import (
 	"io"
 	"regexp"
 	"strings"
+
+	"api-audit-explorer/internal/audit"
 )
 
 // SchemaVersion is the version of the output contract. It is a string on purpose (spec D9).
@@ -22,6 +24,9 @@ type Error struct {
 	Message   string `json:"message"`
 	Retryable bool   `json:"retryable"`
 	Action    string `json:"action,omitempty"`
+	// Plan is the source groups of an audit command that named more sources than one read takes (BL-1009 D-5): the same object the MCP
+	// tools answer in error.plan. nil for every other failure.
+	Plan *audit.BatchPlan `json:"plan,omitempty"`
 
 	local bool // made by this program before it sent anything (NewError); an error read back from the owner never has it
 }
@@ -41,7 +46,7 @@ func NewErrorAfterWork(c Code, message, action string) *Error {
 }
 
 // liveOps run a live query on the source: a repeat after the request was sent would run it again (spec D27).
-var liveOps = map[string]bool{"blackbox.happened": true, "audit.compare": true, "audit.requests": true, "audit.slowest": true, "audit.breakdown": true, "audit.activity": true, "audit.patterns": true, "audit.daily": true, "audit.hourgrid": true, "audit.endpointdaily": true, "audit.stallminutes": true, "call.trace": true, "blackbox.status": true, "blackbox.series": true, "blackbox.events": true, "blackbox.facts": true, "blackbox.suspects": true, "blackbox.history": true, "blackbox.coverage": true, "blackbox.doctor": true, "servers.list": true, "servers.browse": true, "servers.plan": true, "servers.test": true, "update.status": true, "update.check": true, "servers.audit.verify": true, "servers.pull": true, "servers.pulls": true, "servers.pull.status": true, "servers.pull.discard": true, "blackbox.items": true, "blackbox.record.get": true, "blackbox.record.plan": true, "blackbox.fixscript": true, "blackbox.check.saved": true, "connections.list": true, "connections.forget.plan": true, "connections.grantscript": true, "connections.access": true, "sources.import": true, "sources.show": true, "sources.coverage": true, "cases.lanes": true, "cases.health": true, "cases.verify": true, "cases.tracing": true, "cases.suspects": true, "cases.timeline": true, "blackbox.disks.get": true, "blackbox.disks.plan": true, "blackbox.diagnostics": true, "cases.resource": true, "hosts.list": true, "sources.scan": true, "cases.create": true, "cases.close": true, "cases.reopen": true, "import.check": true, "import.run": true}
+var liveOps = map[string]bool{"blackbox.hostreading": true, "blackbox.happened": true, "audit.compare": true, "audit.requests": true, "audit.slowest": true, "audit.breakdown": true, "audit.activity": true, "audit.patterns": true, "audit.daily": true, "audit.hourgrid": true, "audit.endpointdaily": true, "audit.stallminutes": true, "call.trace": true, "blackbox.status": true, "blackbox.series": true, "blackbox.events": true, "blackbox.facts": true, "blackbox.suspects": true, "blackbox.iisroutes": true, "blackbox.history": true, "blackbox.coverage": true, "blackbox.doctor": true, "servers.list": true, "servers.browse": true, "servers.plan": true, "servers.test": true, "update.status": true, "update.check": true, "update.history": true, "servers.audit.verify": true, "servers.pull": true, "servers.pulls": true, "servers.pull.status": true, "servers.pull.discard": true, "blackbox.items": true, "blackbox.record.get": true, "blackbox.record.plan": true, "blackbox.fixscript": true, "blackbox.check.saved": true, "connections.list": true, "connections.forget.plan": true, "connections.grantscript": true, "connections.access": true, "sources.import": true, "sources.show": true, "sources.coverage": true, "cases.lanes": true, "cases.health": true, "cases.verify": true, "cases.tracing": true, "cases.suspects": true, "cases.timeline": true, "blackbox.disks.get": true, "blackbox.disks.plan": true, "blackbox.diagnostics": true, "cases.resource": true, "hosts.list": true, "sources.scan": true, "cases.create": true, "cases.close": true, "cases.reopen": true, "import.check": true, "import.run": true}
 
 // Meta is what travels next to the data of a success.
 type Meta struct {
@@ -171,6 +176,7 @@ func WriteError(stderr io.Writer, mode Mode, operation, requestID string, e *Err
 	}
 	var sb strings.Builder
 	sb.WriteString("unravis: " + Printable(e.Message) + "\n")
+	writePlan(&sb, e.Plan)
 	if e.Action != "" {
 		sb.WriteString("Action: " + Printable(e.Action) + "\n")
 	}
@@ -180,6 +186,27 @@ func WriteError(stderr io.Writer, mode Mode, operation, requestID string, e *Err
 	}
 	_, _ = io.WriteString(stderr, sb.String())
 	return ExitCode(e.Code)
+}
+
+// writePlan adds one line for each group of a source plan, as the flags to repeat, and one for each name that is in no group.
+func writePlan(sb *strings.Builder, p *audit.BatchPlan) {
+	if p == nil {
+		return
+	}
+	for i, group := range p.Batches {
+		fmt.Fprintf(sb, "Group %d:", i+1)
+		for _, id := range group {
+			sb.WriteString(" --source " + Printable(id))
+		}
+		sb.WriteString("\n")
+	}
+	for _, issue := range p.Issues {
+		why := "no connected source has that id or label"
+		if issue.Code == audit.BatchAmbiguousName {
+			why = "two or more sources have that label; use the id"
+		}
+		fmt.Fprintf(sb, "Not in a group: source %d %q: %s\n", issue.Position+1, Printable(issue.Name), why)
+	}
 }
 
 // Protocol version of the command line against the app (spec D28). A change of major breaks; the owner's minor must be at least ours.

@@ -116,7 +116,7 @@ test('BL-AUD-076 IIS request logs: one card per website, busiest first, with its
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('blackbox');
 });
 
-test('BL-AUD-076 IIS request logs: the recorder says why sites were left out, and the link goes to that sentence', async ({ page }) => {
+test('BL-AUD-076, BL-1218 IIS request logs: the recorder says why sites were left out, and the link goes to that sentence', async ({ page }) => {
   await editSeries(page, (a) => {
     // The left-out count is read at the newest reading, so take the times of the line read last.
     const last = (l: Line) => l.points[l.points.length - 1]?.[0] ?? -Infinity;

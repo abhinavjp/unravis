@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { copyTree, needsCopy } from './linux-copy.mjs'
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export function parseList(text) {
@@ -149,7 +150,25 @@ export function addedByHead(entries, headText) {
   return parseList(lines.join('\n')).filter(entry => !known.has(entry.command)).map((entry, i) => ({ ...entry, index: entries.length + i }))
 }
 
+// runInCopy runs this same command in a copy of the checkout on the container's own disk (linux-copy.mjs) and returns its exit code.
+function runInCopy(args) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tool-tests-'))
+  const copy = path.join(base, 'work')
+  const temp = path.join(base, 'temp')
+  const started = performance.now()
+  fs.mkdirSync(temp)
+  const { head, copied } = copyTree(root, copy)
+  console.log(`tool tests run on the container's disk: ${head} and ${copied} changed files, copied in ${((performance.now() - started) / 1000).toFixed(1)} s`)
+  const env = { ...process.env, GITHUB_WORKSPACE: copy, RUNNER_TEMP: temp }
+  const done = spawnSync(process.execPath, [path.join(copy, 'tools/ci/run-tool-tests.mjs'), ...args], { windowsHide: true, cwd: copy, env, stdio: 'inherit' })
+  if (done.error) throw done.error
+  return done.status ?? 1
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  if (needsCopy(root)) {
+    try { process.exit(runInCopy(process.argv.slice(2))) } catch (error) { console.error(error.message); process.exit(1) }
+  }
   try {
     let jobs = Math.min(4, os.availableParallelism())
     let list = path.join(root, 'tools/ci/tool-tests.txt')

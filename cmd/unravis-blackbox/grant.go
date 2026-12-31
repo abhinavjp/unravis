@@ -22,8 +22,8 @@ var grantScript = blackbox.SQLGrantScript + `
 -- ceiling, which proves only that the login holds no more SERVER-LEVEL
 -- rights: the ceiling queries read the effective server rights from
 -- sys.fn_my_permissions(NULL, N'SERVER') and the fixed server-role flags,
--- so a login with more server rights is refused at every connect and no
--- sample runs on an unproven connection. DATABASE-LEVEL rights are OUTSIDE
+-- so a login with more server rights is shown with a warning (Unravis
+-- still only reads), and the automatic start (sql.auto) will not start on it. DATABASE-LEVEL rights are OUTSIDE
 -- that server-scope proof: db_owner of one database, for example, passes it
 -- unchanged. The per-database ceiling check is DEFERRED TO THE OWNER - it
 -- needs a new allowlisted statement and a live SQL Server. Nothing here

@@ -39,7 +39,10 @@ test('a fix line gives the command to copy', () => {
 
 test('every class of the recorder has an area name', () => {
   const classes = require('../../docs/blackbox/collection-expectations.json');
-  const ids = classes.classes.map((c) => c.id).filter((id) => id !== 'not-built');
+  // The doctor answers per recorder group. A class of catalogue entries only (iis-routes, a split inside the iisLog group) has no doctor
+  // line, so no area; doctor_collections_test.go holds the group ids to their classes the same way.
+  const answered = (c) => !c.match.ids?.length || c.match.ids.some((id) => !id.startsWith('catalogue:'));
+  const ids = classes.classes.filter(answered).map((c) => c.id).filter((id) => id !== 'not-built');
   assert.ok(ids.length > 0);
   for (const id of ids) assert.ok(copy.COLLECT.areas.some(([a]) => a === id), id);
 });

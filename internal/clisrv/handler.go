@@ -36,16 +36,22 @@ var blackboxTools = map[string]string{
 	"blackbox.facts": "blackbox_get_facts",
 	// blackbox.suspects: the recording lined up by time and key, each suspect named, ruled out or not tellable (BL-1178).
 	"blackbox.suspects": "blackbox_get_suspects",
+	// blackbox.iisroutes: the recorded per-route counts of the IIS request logs, ranked (BL-800).
+	"blackbox.iisroutes": "blackbox_get_iis_routes",
 	// blackbox.happened: the words of the What happened and Latest compared views (BL-1067).
 	"blackbox.happened": "blackbox_get_happened",
 	// blackbox.history: what saved Blackboxes recorded in a UTC range, with the closed status words (BL-1211).
 	"blackbox.history": "blackbox_get_history",
+	// blackbox.hostreading: what the screen's host card says for an incident and a reference window (BL-610).
+	"blackbox.hostreading": "blackbox_get_host_reading",
 	// blackbox.diagnostics: why one recorder runs late, in the words of the Diagnostics screen (GAP-23).
 	"blackbox.diagnostics": "blackbox_get_diagnostics",
 	// blackbox.coverage: what each Blackbox has recorded, by data type, with stale flags (RC R7).
 	"blackbox.coverage": "blackbox_get_coverage",
 	// blackbox.doctor: read-only check of every dependency of the Blackbox recorder on this PC.
 	"blackbox.doctor": "blackbox_doctor",
+	// blackbox.captures: the saved results of the on-demand captures on this PC (BL-823, BL-824). Reading only.
+	"blackbox.captures": "blackbox_get_captures",
 	// BBCK-7: the catalog, what an area records, and the plan of a change (blackbox_set_record writes nothing: BBM-1).
 	"blackbox.items":       "blackbox_list_items",
 	"blackbox.record.get":  "blackbox_get_record",
@@ -72,6 +78,8 @@ var serversTools = map[string]string{
 	"servers.list":   "servers_list",
 	"servers.browse": "servers_browse",
 	"servers.plan":   "servers_plan",
+	// BL-1073, read part: the recorder settings history of a saved server.
+	"servers.config.history": "servers_config_history",
 	// GAP-37 (BL-834): the Test button of a saved server and the check of the Servers audit log chain run one tool; the verb names the check.
 	"servers.test":         "servers_check",
 	"servers.audit.verify": "servers_check",
@@ -79,7 +87,7 @@ var serversTools = map[string]string{
 
 // updateTools maps the two update reads (GAP-56) to the one MCP tool they run on the owner's bridge. The tool asks the dashboard's own
 // GET /api/update/status and POST /api/update-check. Nothing is downloaded, installed or changed.
-var updateTools = map[string]string{"update.status": "update_status", "update.check": "update_status",
+var updateTools = map[string]string{"update.status": "update_status", "update.check": "update_status", "update.history": "update_status",
 	// BL-AUD-061: the MongoDB version memory list (GET /api/mongo-versions, read only). Its accept is not a tool: see mongoVersionsAccept.
 	"sources.mongoversions": "audit_get_mongo_versions"}
 
@@ -115,6 +123,8 @@ var caseReadTools = map[string]string{
 	// GAP-24 and GAP-13 (BL-610): the Resource panel of a case and the host map. Both read the dashboard's own GET routes (/api/cases/{id}/resource, /api/hosts).
 	"cases.resource": "cases_resource", "hosts.list": "hosts_list", "sources.scan": "discover_scan",
 	"cases.health": "cases_health", "cases.verify": "cases_health",
+	// GAP-58 (BL-1071, read part): the shared findings ledger (the dashboard's own GET /api/ledger).
+	"ledger.list": "ledger_list",
 }
 
 // callTools maps the call trace operation (GAP-08, BL-610) to the MCP tool it runs on the owner's bridge. The tool asks the dashboard's own
@@ -341,7 +351,7 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		args = json.RawMessage(`{}`)
 	}
 	deadline := DefaultDeadline
-	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.test" || req.Op == "update.check" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || caseReadTools[req.Op] != "" || callTools[req.Op] != "" {
+	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.test" || req.Op == "servers.config.history" || req.Op == "update.check" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || caseReadTools[req.Op] != "" || callTools[req.Op] != "" {
 		deadline = ServersDeadline // a read that asks a server itself: the dashboard route allows it 90 seconds
 	}
 	if req.Op == "import.check" || req.Op == "import.run" {

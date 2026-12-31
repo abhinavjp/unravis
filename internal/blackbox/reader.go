@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"api-audit-explorer/internal/stall"
 )
 
 // ReadKind says why a read of a Blackbox failed. The words the person sees are in
@@ -82,7 +84,7 @@ const (
 
 // StallTimeout ends a read from a recorder only after this long with nothing at all: no answer, or no further
 // byte of one. A read that keeps sending, however slowly, is not cut by it (the caller's own deadline still
-// applies). It is shorter than the server's multi-file read deadline (40 s), so one silent file is dropped and
+// applies). It is shorter than the stall limit of the server's multi-file read (40 s), so one silent file is dropped and
 // the files already read are kept, and it is as long as the key keeper held a silent recorder before, so eight
 // silent reads do not fill the keeper's connections for longer. A variable so a test can shorten it.
 var StallTimeout = 30 * time.Second
@@ -123,6 +125,7 @@ func (b stallBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
 	if n > 0 {
 		b.g.timer.Reset(b.g.idle)
+		stall.Touch(b.g.ctx)
 	}
 	if err != nil && err != io.EOF && b.g.stalled() {
 		err = fmt.Errorf("%w: %w", ErrStalled, err)
@@ -148,6 +151,7 @@ func DoGuarded(client *http.Client, req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	g.timer.Reset(g.idle)
+	stall.Touch(g.ctx)
 	resp.Body = stallBody{ReadCloser: resp.Body, g: g}
 	return resp, nil
 }
@@ -542,7 +546,7 @@ func (s *FolderSource) Status(ctx context.Context) (*StatusDoc, error) { return 
 // OpenFile opens a recording file. Only names the recorder writes are opened,
 // and only as plain files inside the folder (no links, no reparse aliases).
 func (s *FolderSource) OpenFile(ctx context.Context, name string) (io.ReadCloser, error) {
-	if !ValidFileName(name) {
+	if !ValidFileName(name) && !ValidSummaryName(name) { // a per-minute summary is asked for by its own name only (summary_read.go)
 		return nil, readErr(ReadBadData, "That is not a recording file name.", nil)
 	}
 	f, err := openFileCtx(ctx, s.Access, name, s.sourceSlots())
@@ -580,6 +584,7 @@ func readFileCtx(ctx context.Context, acc FileAccess, name string, local chan st
 	}()
 	select {
 	case r := <-ch:
+		stall.Touch(ctx)
 		return r.b, r.err
 	case <-ctx.Done():
 		return nil, errReadCancelled
@@ -623,6 +628,7 @@ func openFileCtx(ctx context.Context, acc FileAccess, name string, local chan st
 		if r.rc == nil {
 			return nil, errReadCancelled
 		}
+		stall.Touch(ctx)
 		return &ctxReadCloser{ctx: ctx, rc: r.rc, local: local}, nil
 	case <-ctx.Done():
 		mu.Lock()
@@ -695,6 +701,9 @@ func (c *ctxReadCloser) Read(p []byte) (int, error) {
 	select {
 	case r := <-ch:
 		n := copy(p, r.buf)
+		if n > 0 {
+			stall.Touch(c.ctx)
+		}
 		c.spare = r.buf[:0]
 		return n, r.err
 	case <-c.ctx.Done():
@@ -913,7 +922,7 @@ func (s *HTTPSource) Status(ctx context.Context) (*StatusDoc, error) {
 
 // OpenFile opens /files/<name>.
 func (s *HTTPSource) OpenFile(ctx context.Context, name string) (io.ReadCloser, error) {
-	if !ValidFileName(name) {
+	if !ValidFileName(name) && !ValidSummaryName(name) {
 		return nil, readErr(ReadBadData, "That is not a recording file name.", nil)
 	}
 	rc, _, rerr := s.open(ctx, "/files/"+name)

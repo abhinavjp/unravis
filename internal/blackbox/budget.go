@@ -217,3 +217,16 @@ func (b *Budget) stepBack() {
 }
 
 func (b *Budget) OptionalInterval() int { return b.optional }
+
+// Slowed says the budget has widened the optional cadence because the recorder itself costs too much. Work that can wait
+// (the per-minute summaries) waits while it is true.
+func (b *Budget) Slowed() bool { return b.optional > b.base }
+
+// NoRoom says work that can wait should wait now: the last finished window was over the limit, or the one in hand is already
+// past the calm mark, so more work would tip it over (BL-1676).
+func (b *Budget) NoRoom() bool {
+	if b.lastWindow.Kind == WindowOver {
+		return true
+	}
+	return b.wCPUWall >= budgetWindowSeconds/4 && b.wCoreSecs/b.wCPUWall*100 >= budgetCalmCPUPct
+}

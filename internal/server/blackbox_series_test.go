@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/coverage"
 )
 
 func u64(v uint64) *uint64 { return &v }
@@ -150,6 +152,7 @@ func fullSample(t time.Time, i int) blackbox.Sample {
 		HTTPErr:       &blackbox.HTTPErrGroup{Lines: 2, Status: 1, Reasons: map[string]int{"AppOffline": 1}},
 		RedisLog:      &blackbox.DBLogGroup{Lines: 1},
 		MongoLog:      &blackbox.DBLogGroup{Errors: 1},
+		SaltLog:       &blackbox.SaltLogGroup{Lines: 1},
 		Services:      &blackbox.ServicesGroup{Items: []blackbox.ServiceRow{{Name: "W3SVC", State: 4, Restarts: 1}}},
 		ExtraCounters: &blackbox.ExtraCountersGroup{Values: map[string]float64{"c1": 1}},
 		Redis:         &blackbox.RedisGroup{State: "ok", Numbers: map[string]float64{"connected_clients": 3}},
@@ -586,6 +589,52 @@ func TestSeriesEventIDsKeepTheWebKeyUnique(t *testing.T) {
 	}
 }
 
+// Each event row says when it was first and last seen in the window, from the pass that counts it. The merged row of the web table
+// spans its providers; the row key (channel, event id, level) is unchanged. A row with no recorded time carries no times.
+func TestSeriesEventRowsCarryTheirFirstAndLastTime(t *testing.T) {
+	ans := seriesWithProviders(t)
+	at := func(sec int) time.Time { return time.Date(2026, 12, 1, 8, 0, sec, 0, time.UTC) }
+	times := func(e bbSeriesEventID, first, last time.Time) {
+		t.Helper()
+		if e.FirstAt == nil || e.LastAt == nil || !e.FirstAt.Equal(first) || !e.LastAt.Equal(last) {
+			t.Errorf("event %d (provider %d): first %v last %v, want %s to %s", e.EventID, e.Provider, e.FirstAt, e.LastAt, first.Format(time.TimeOnly), last.Format(time.TimeOnly))
+		}
+	}
+	found := 0
+	for _, e := range ans.EventIDs {
+		if e.EventID == 41 { // an older line at 08:00:20 and a newer one at 08:00:50, merged
+			times(e, at(20), at(50))
+			found++
+		}
+	}
+	for _, e := range ans.EventProviders {
+		switch {
+		case e.EventID == 41 && e.Provider == 0:
+			times(e, at(20), at(20))
+			found++
+		case e.EventID == 41:
+			times(e, at(50), at(50))
+			found++
+		case e.Provider == 64:
+			times(e, at(10), at(10))
+			found++
+		}
+	}
+	if found != 4 {
+		t.Fatalf("%d of 4 rows found: %+v %+v", found, ans.EventIDs, ans.EventProviders)
+	}
+	b, err := json.Marshal(ans.EventIDs)
+	if err != nil || !strings.Contains(string(b), `"firstAt":"2026-12-01T08:00:20Z"`) || !strings.Contains(string(b), `"lastAt":"2026-12-01T08:00:50Z"`) {
+		t.Fatalf("eventIds JSON = %s (%v)", b, err)
+	}
+	// A count the recorder wrote with no time: the row stays, with no times.
+	none := buildBBSeries(blackbox.Manifest{IntervalSeconds: 15}, []blackbox.Sample{{T: at(15), Events: &blackbox.EventsGroup{Events: []blackbox.EventEntry{{Channel: 1, EventID: 7, Level: 2, Count: 3}}}}},
+		blackbox.ReadReport{}, blackbox.StateInfo{}, bbWindow{Start: at(0), End: at(0).Add(10 * time.Minute)}, 60)
+	if len(none.EventIDs) != 1 || none.EventIDs[0].Count != 3 || none.EventIDs[0].FirstAt != nil || none.EventIDs[0].LastAt != nil {
+		t.Fatalf("a row with no time = %+v", none.EventIDs)
+	}
+}
+
 // seriesWithProviders reads storvsc 129 and Time-Service 129 in one sample, and Kernel-Power 41 once without a provider (an older
 // line) and once with it (a newer line), all inside one window.
 func seriesWithProviders(t *testing.T) bbSeriesAnswer {
@@ -624,5 +673,36 @@ func TestBL1173SeriesNamesAServerThatCouldNotBeRead(t *testing.T) {
 	}
 	if got := build(bad, good); len(got) != 0 {
 		t.Fatalf("notRead = %v after a good read, want none", got)
+	}
+}
+
+// BL-1647: the MongoDB time per operation is served as lines, in milliseconds, and only for the kinds that ran.
+func TestSeriesCarriesMongoOperationTime(t *testing.T) {
+	start := time.Date(2026, 11, 18, 6, 0, 0, 0, time.UTC)
+	var samples []blackbox.Sample
+	for i := 0; i < 4; i++ {
+		s := fullSample(start.Add(time.Duration(i)*30*time.Second), i)
+		s.Mongo = &blackbox.MongoGroup{Status: &bbmongo.Status{ReadLatencyMs: f64(2 + float64(i)), CommandLatencyMs: f64(0.2)}}
+		samples = append(samples, s)
+	}
+	ans := buildBBSeries(blackbox.Manifest{IntervalSeconds: 30}, samples, blackbox.ReadReport{}, blackbox.StateInfo{}, bbWindow{Start: start, End: start.Add(2 * time.Minute)}, 60)
+	have := map[string]bool{}
+	for _, l := range ans.Lines {
+		have[l.Key] = true
+	}
+	for key, want := range map[string]bool{"mongo.status.readLatencyMs": true, "mongo.status.commandLatencyMs": true, "mongo.status.writeLatencyMs": false} {
+		if have[key] != want {
+			t.Errorf("line %s present = %v, want %v", key, have[key], want)
+		}
+	}
+}
+
+// BL-1173: what the newest sample says does not apply on this server is named in notHere.
+func TestBL1173SeriesNamesWhatDoesNotApplyHere(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	gone := blackbox.Sample{T: at.Add(time.Minute), Absent: []string{"iisLog"}}
+	got := buildBBSeriesShape(blackbox.Manifest{}, []blackbox.Sample{gone}, blackbox.ReadReport{}, blackbox.StateInfo{}, bbWindow{Start: at, End: at.Add(time.Hour)}, 100, false, false).NotHere
+	if len(got) != 1 || got[0] != coverage.TypeIISLog {
+		t.Fatalf("notHere = %v, want iis_log", got)
 	}
 }

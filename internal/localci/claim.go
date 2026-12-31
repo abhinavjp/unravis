@@ -135,13 +135,18 @@ func ValidRefName(name string) bool {
 // ValidRefNS says whether ns is one of the two namespaces of the fleet.
 func ValidRefNS(ns string) bool { return ns == RefNSClaim || ns == RefNSAgent }
 
+// validWorkflowName says whether a request for this workflow file can be claimed.
+func validWorkflowName(name string) bool {
+	return workflowRe.MatchString(name) && !strings.Contains(name, "..") && !strings.HasSuffix(name, ".") && !strings.HasSuffix(name, ".lock")
+}
+
 // ClaimName is the base name of the claim of a request: <commit>-<workflow>. A scheduled run carries its time
 // slot too, because the same commit can be asked for again the next day.
 func ClaimName(r Request) (string, error) {
 	if !shaRe.MatchString(r.SHA) {
 		return "", fmt.Errorf("claim: %q is not a commit id", r.SHA)
 	}
-	if !workflowRe.MatchString(r.Workflow) || strings.Contains(r.Workflow, "..") || strings.HasSuffix(r.Workflow, ".") || strings.HasSuffix(r.Workflow, ".lock") {
+	if !validWorkflowName(r.Workflow) {
 		return "", fmt.Errorf("claim: %q is not a workflow file name", r.Workflow)
 	}
 	n := r.SHA + "-" + r.Workflow
@@ -241,6 +246,8 @@ type Fleet struct {
 
 	mu   sync.Mutex
 	held map[string]*heldClaim // by request id
+	// lease orders the writes to held claims: a refresh that started earlier must not overwrite a finished one.
+	lease sync.Mutex
 }
 
 type heldClaim struct {
@@ -328,7 +335,7 @@ func (f *Fleet) Acquire(ctx context.Context, r Request) (ClaimDecision, error) {
 			}
 			f.remember(r, base, top.Name, rec)
 			return ClaimDecision{Outcome: ClaimWon}, nil
-		case top.Rec.State == ClaimDone && !r.Rerun:
+		case top.Rec.State == ClaimDone && !r.Rerun && !r.NewText:
 			return ClaimDecision{Outcome: ClaimOver, Holder: top.Rec.Agent, Conclusion: top.Rec.Conclusion}, nil
 		case top.Rec.State == ClaimDone || top.Age > f.ttl() || top.Rec.State != ClaimHeld:
 			// a deliberate rerun of a finished claim, a lease nobody refreshed, or a record we cannot read: next generation
@@ -407,13 +414,18 @@ func (f *Fleet) Refresh(ctx context.Context) (lost []string) {
 	}
 	f.mu.Unlock()
 	for id, h := range hs {
-		switch f.refreshOne(ctx, h) {
-		case refreshLost:
+		f.lease.Lock()
+		f.mu.Lock()
+		_, held := f.held[id]
+		f.mu.Unlock()
+		// Ended since the list above was made: nothing to renew.
+		if held && f.refreshOne(ctx, h) == refreshLost {
 			f.mu.Lock()
 			delete(f.held, id)
 			f.mu.Unlock()
 			lost = append(lost, id)
 		}
+		f.lease.Unlock()
 	}
 	sort.Strings(lost)
 	return lost
@@ -462,6 +474,8 @@ func noteFor(found bool, top RefRecord) string {
 // PCs, which still have the request in their own queues, do not run it again. Anything else (cancelled,
 // superseded, an error, a stop) removes the claim, so that another PC may run the request.
 func (f *Fleet) Finish(ctx context.Context, r Request, conclusion string) {
+	f.lease.Lock()
+	defer f.lease.Unlock()
 	f.mu.Lock()
 	h := f.held[r.ID]
 	delete(f.held, r.ID)
@@ -482,6 +496,8 @@ func (f *Fleet) Finish(ctx context.Context, r Request, conclusion string) {
 
 // Release removes the claim of a request without a result (cancelled, stopped, lost).
 func (f *Fleet) Release(ctx context.Context, r Request) {
+	f.lease.Lock()
+	defer f.lease.Unlock()
 	f.mu.Lock()
 	h := f.held[r.ID]
 	delete(f.held, r.ID)
@@ -499,6 +515,8 @@ func (f *Fleet) drop(ctx context.Context, h *heldClaim) {
 
 // ReleaseAll removes every claim still held, for an agent that ends.
 func (f *Fleet) ReleaseAll(ctx context.Context) {
+	f.lease.Lock()
+	defer f.lease.Unlock()
 	f.mu.Lock()
 	hs := f.held
 	f.held = nil

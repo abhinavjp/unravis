@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -22,6 +23,7 @@ const configUsage = `usage:
   unravis-blackbox config set <collector-id> on|off [--every <seconds|5m>] [--json]
   unravis-blackbox config set <collector-id> --every <seconds|5m> [--json]
   unravis-blackbox config set counters.extra add|remove "<\Object(Instance)\Counter>" [--json]
+  unravis-blackbox config set services.watch add|remove "<service name>" [--json]   (the short name sc query shows; at most 8 added)
   unravis-blackbox config set probe.port <1-65535>|clear [--json]
   unravis-blackbox config set probe.instance <name>|clear [--json]
   unravis-blackbox config set probe.serverCertificate fetched|off [--json]
@@ -31,6 +33,9 @@ const configUsage = `usage:
   unravis-blackbox config set sql.queryStore on|off [--json]    (heaviest plans of each database's Query Store, numbers only)
   unravis-blackbox config set keep.days <1-365> [--json]        (example: config set keep.days 30)
   unravis-blackbox config set keep.maxGB <0.1-10000> [--json]   (example: config set keep.maxGB 3)
+  unravis-blackbox config set autoSnapshot.crashDump|serviceRestart|lowDisk on|off [--json]   (make a small bundle by itself; off unless switched on)
+  unravis-blackbox config set autoSnapshot.sqlBlocking on|off|<minutes, 1-120> [--json]
+  unravis-blackbox config set privacy.showNames on|off [--json]   (off, the default: names and addresses of saved dependencies are kept as keyed hashes. on: they are readable in recordings, exports and support bundles, so anyone who gets those files learns which servers this one depends on)
   unravis-blackbox config set record.processScope top5|top10|top20|top50|top100|all [--json]  (all records every process: far more disk, see the note it prints)
   unravis-blackbox config validate <file> [--json]
   unravis-blackbox config history [--json]
@@ -93,6 +98,19 @@ func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 	if len(words) >= 1 && strings.HasPrefix(words[0], "keep.") {
 		return parseKeepArgs(words, every)
 	}
+	if len(words) >= 1 && strings.HasPrefix(words[0], "autoSnapshot.") {
+		return parseAutoSnapshotArgs(words, every)
+	}
+	if len(words) >= 1 && words[0] == "privacy.showNames" {
+		if len(words) != 2 || every != "" || words[1] != "on" && words[1] != "off" {
+			return op, errors.New("usage: config set privacy.showNames on|off")
+		}
+		on := words[1] == "on"
+		return blackbox.ChangeOp{Verb: blackbox.OpShowNames, On: &on}, nil
+	}
+	if len(words) >= 1 && words[0] == "services.watch" {
+		return parseServicesWatchArgs(words, every)
+	}
 	if len(words) >= 1 && words[0] == "counters.extra" {
 		if len(words) != 3 || every != "" {
 			return op, fmt.Errorf("usage: config set counters.extra add|remove \"<counter path>\"")
@@ -128,6 +146,63 @@ func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 	return op, nil
 }
 
+// servicesWatchUsage is the answer to every shape of `config set services.watch` that is not add or remove with one name.
+const servicesWatchUsage = `usage: config set services.watch add|remove "<service name>"`
+
+// parseServicesWatchArgs turns "config set services.watch add|remove <name>" into one ChangeOp (BL-1008 REQ-018). The
+// name is checked here with the rule of REQ-003 and again by Validate; nothing in it can name a command or a path.
+func parseServicesWatchArgs(words []string, every string) (blackbox.ChangeOp, error) {
+	if len(words) != 3 || every != "" || (words[1] != "add" && words[1] != "remove") {
+		return blackbox.ChangeOp{}, errors.New(servicesWatchUsage)
+	}
+	if !blackbox.SafeServiceName(words[2]) {
+		return blackbox.ChangeOp{}, errors.New(blackbox.ServiceNameSentence) //nolint:staticcheck // shown to the person as a sentence
+	}
+	verb := blackbox.OpServicesAdd
+	if words[1] == "remove" {
+		verb = blackbox.OpServicesRemove
+	}
+	return blackbox.ChangeOp{Verb: verb, Name: words[2]}, nil
+}
+
+// servicesWatchReport is the host's current services lists for config show; a variable so tests give a fake report.
+var servicesWatchReport = blackbox.ServicesWatchReport
+
+// servicesShowText is the services lines of `config show` (BL-1008 REQ-018, REQ-022, REQ-023): each added name with
+// "found" or "added, not found on this host", and the names the 16-row cap leaves out. Names only, never a path.
+func servicesShowText(cfg blackbox.Config, report func(blackbox.Config) (watched, notFound, leftOut []string, ok bool)) string {
+	var added []string
+	if cfg.Services != nil {
+		added = cfg.Services.Watch
+	}
+	_, notFound, leftOut, ok := report(cfg)
+	if len(added) == 0 {
+		if !ok {
+			return "  services.watch none added (only the default list is watched; cannot be checked on this system)\n"
+		}
+		return "  services.watch none added (only the default list is watched)\n" + servicesLeftOutLine(leftOut)
+	}
+	if !ok {
+		return "  services.watch " + strings.Join(added, ", ") + " (cannot be checked on this system)\n"
+	}
+	marks := make([]string, 0, len(added))
+	for _, name := range added {
+		word := "found"
+		if slices.ContainsFunc(notFound, func(n string) bool { return strings.EqualFold(n, name) }) {
+			word = "added, not found on this host"
+		}
+		marks = append(marks, name+" "+word)
+	}
+	return "  services.watch " + strings.Join(marks, "; ") + "\n" + servicesLeftOutLine(leftOut)
+}
+
+func servicesLeftOutLine(leftOut []string) string {
+	if len(leftOut) == 0 {
+		return ""
+	}
+	return "  Left out because more than 16 matched: " + strings.Join(leftOut, ", ") + "\n"
+}
+
 // parseKeepArgs turns "config set keep.days <1-365>" or "config set keep.maxGB <0.1-10000>" into one ChangeOp (decision D8).
 // The value is digits only, and for maxGB one point: no sign, no exponent, no NaN. The range is checked here and again by Validate.
 func parseKeepArgs(words []string, every string) (blackbox.ChangeOp, error) {
@@ -155,6 +230,48 @@ func parseKeepArgs(words []string, every string) (blackbox.ChangeOp, error) {
 		return blackbox.ChangeOp{Verb: blackbox.OpKeepMaxGB, MaxGB: g}, nil
 	}
 	return op, fmt.Errorf("that setting cannot be changed with config set")
+}
+
+// autoSnapshotKeys are the setting names of the automatic snapshot triggers (BL-697).
+var autoSnapshotKeys = map[string]string{
+	"autoSnapshot.crashDump": blackbox.AutoCrashDump, "autoSnapshot.serviceRestart": blackbox.AutoServiceRestart,
+	"autoSnapshot.lowDisk": blackbox.AutoLowDisk, "autoSnapshot.sqlBlocking": blackbox.AutoSQLBlocking,
+}
+
+// parseAutoSnapshotArgs turns "config set autoSnapshot.<trigger> on|off" into one ChangeOp; SQL blocking also takes the minutes.
+func parseAutoSnapshotArgs(words []string, every string) (blackbox.ChangeOp, error) {
+	trigger := autoSnapshotKeys[words[0]]
+	if trigger == "" || len(words) != 2 || every != "" {
+		return blackbox.ChangeOp{}, fmt.Errorf("usage: config set autoSnapshot.crashDump|serviceRestart|lowDisk on|off, or autoSnapshot.sqlBlocking on|off|<minutes, 1-120>")
+	}
+	op := blackbox.ChangeOp{Verb: blackbox.OpAutoSnapshot, Trigger: trigger}
+	on := words[1] != "off"
+	op.On = &on
+	if words[1] == "on" || words[1] == "off" {
+		return op, nil
+	}
+	n, ok := digitsOnly(words[1], 3)
+	if trigger != blackbox.AutoSQLBlocking {
+		return blackbox.ChangeOp{}, fmt.Errorf("say on or off")
+	}
+	if !ok || n < 1 || n > 120 {
+		return blackbox.ChangeOp{}, fmt.Errorf("autoSnapshot.sqlBlocking takes on, off or a whole number of minutes from 1 to 120")
+	}
+	op.Minutes = int(n)
+	return op, nil
+}
+
+// autoSnapshotShowText is the line of config show for the automatic snapshots.
+func autoSnapshotShowText(cfg blackbox.Config) string {
+	on := cfg.AutoSnapshotOn()
+	if len(on) == 0 {
+		return "  autoSnapshot off\n"
+	}
+	line := "  autoSnapshot on for " + strings.Join(on, ", ")
+	if slices.Contains(on, blackbox.AutoSQLBlocking) {
+		line += fmt.Sprintf(" (blocked for %d minutes)", cfg.AutoSnapshotBlockingMinutes())
+	}
+	return line + "\n"
 }
 
 // processScopeNote is added to the answer of record.processScope when not top10: what it costs, in the numbers measured on a PC with about 650 programs.

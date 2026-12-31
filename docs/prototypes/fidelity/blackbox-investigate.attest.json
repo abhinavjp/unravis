@@ -1,0 +1,38 @@
+{
+  "slug": "blackbox-investigate",
+  "prototypeSha256": "13e32f573f7229430c5c7b6137d03ba3ae96433eab87ffc72fc7694a91949760",
+  "builtTreeHash": "41e487b7a0cb3ba0d7fef1a9d8666cfe9d846703fde7b96bd02c95ee2b4982d0",
+  "generatedAt": "2026-12-28T16:18:02.704Z",
+  "gate": {
+    "states": 734,
+    "pass": 734,
+    "fail": 0,
+    "missing": 0,
+    "unreproducible": 0,
+    "uncoveredControls": 0,
+    "capsHit": 0,
+    "verdictsMatches": 734,
+    "verdictsStructural": 0,
+    "verdictsTotal": 734
+  },
+  "deviations": [
+    {
+      "id": "DEV-1",
+      "note": "Coverage sentence, accepted by the owner on 26 Dec 2026 (decision D3c, quoted: \"D3c shorten with transparent coverage indication\"; Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcSYYSGWvrGHYzCB9yTJPg7H): when the time range the person chose starts before the first reading, the check starts at the first reading and one sentence under the title says what was checked (\"The recording starts at <time>, so this check covers <from> to <to>.\"). The prototype has no such sentence. Only that sentence is masked.",
+      "approved": true,
+      "states": 0
+    },
+    {
+      "id": "DEV-2",
+      "note": "Crash file name, accepted by the owner on 26 Dec 2026 (decision D3d, quoted: \"D3d restore filename safely\"; Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcSYYSGWvrGHYzCB9yTJPg7H): Details of the finding \"A crash file was saved\" has one line with the file's name (\"Crash file: <name>\"): the name only (no folder), plain text, cut to 80 characters. The prototype has no such line. Only that line is masked.",
+      "approved": true,
+      "states": 0
+    }
+  ],
+  "reportDir": "D:/Scratch/bl1381/inv14",
+  "packets": {
+    "count": 4,
+    "withHubJob": 0,
+    "withLapse": 4
+  }
+}

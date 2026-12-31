@@ -1,6 +1,7 @@
 import { forgetSession, readSessionToken } from './api';
 import { COVERAGE_TEXT as T } from './copy/coverageScreenCopy';
 import { formatStamp, parseStamp, type QuickRange, type Range } from './tracing/pickerModel';
+import { noteRefused, reportedFetch } from './livenessCore';
 
 /**
  * The coverage screen's client and pure rules (BL-1005). The answer is the one `blackbox_get_coverage` gives the command line and MCP,
@@ -10,12 +11,15 @@ import { formatStamp, parseStamp, type QuickRange, type Range } from './tracing/
 export type Status = 'recording' | 'behind' | 'quiet' | 'stopped' | 'not-recorded' | 'not-allowed' | 'cannot-tell';
 export type WindowState = 'recorded' | 'partly' | 'not-recorded' | 'cannot-tell';
 
-export interface TypeRow { type: string; status: Status; statusSay?: string; behindHostSeconds?: number }
+export interface TypeRow { type: string; status: Status; statusSay?: string; behindHostSeconds?: number; reason?: string }
 export interface Stretch { from: string; to: string }
 export interface WindowKind { type: string; state: WindowState; recordedMinutes: number; totalMinutes: number; missing?: Stretch[]; missingMore?: number; say: string }
-export interface WindowResult { from: string; to: string; kinds: WindowKind[] }
+/** `clampedToPull`: the window reached past the last pull of a saved copy, so it is judged up to that pull. */
+export interface WindowResult { from: string; to: string; clampedToPull?: boolean; kinds: WindowKind[] }
 export interface CoverageItem {
   name: string;
+  /** Only for a copy pulled from a server: every state is then as of that pull. */
+  copy?: { pulledThrough: string; say: string } | null;
   truncated?: boolean;
   clockAhead?: boolean;
   newest?: string | null;
@@ -41,13 +45,13 @@ export async function readCoverage(id: string, incident: Range, reference: Range
   const body = { from: utc(incident.start), to: utc(incident.end), ...(reference ? { compareFrom: utc(reference.start), compareTo: utc(reference.end) } : {}) };
   let response: Response;
   try {
-    response = await fetch('/api/blackbox/' + encodeURIComponent(id) + '/coverage', {
+    response = await reportedFetch(() => fetch('/api/blackbox/' + encodeURIComponent(id) + '/coverage', {
       method: 'POST', credentials: 'same-origin', headers: { 'X-Audit-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-    });
+    }));
   } catch {
     throw new CoverageError(T.readError, 'offline');
   }
-  if (response.status === 401) forgetSession();
+  if (response.status === 401) { noteRefused(); forgetSession(); }
   if (!response.ok) {
     const refused = (await response.json().catch(() => ({}))) as { error?: string; reason?: string };
     throw new CoverageError(refused.error ?? T.readError, refused.reason ?? 'unreadable');
@@ -55,8 +59,11 @@ export async function readCoverage(id: string, incident: Range, reference: Range
   return (await response.json()) as CoverageAnswer;
 }
 
-/** The seven rows of the screen, in order. A kind the answer does not name shows as "cannot tell"; it is never left out. */
-export const ROW_TYPES = ['host_metrics', 'processes', 'events', 'sql', 'iis_log', 'queue', 'services'] as const;
+/** The rows of the screen, in order. A kind the answer does not name shows as "cannot tell"; it is never left out. */
+export const ROW_TYPES = ['host_metrics', 'processes', 'events', 'sql', 'iis_log', 'queue', 'services', 'redis', 'mongo'] as const;
+
+/** Why a kind was not recorded (BL-1061): the sentence the command line gives, with its tool name said in the screen's words. */
+export const typeReason = (row: TypeRow | undefined): string => (row?.reason ?? '').replace(/ blackbox_get_status with area \w+ says which\.$/, ' The Blackbox status says which.');
 
 export type Tone = 'good' | 'idle' | 'warn' | 'bad';
 export interface Chip { word: string; mark: string; tone: Tone }
@@ -115,6 +122,14 @@ export function windowChip(item: CoverageItem, row: TypeRow | undefined, kind: W
 export interface Headline { tone: Tone; mark: string; text: string; hint?: string; retry?: boolean }
 
 export function headline(item: CoverageItem, now: string): Headline {
+  const live = liveHeadline(item, now);
+  // A saved copy says so first. What was wrong when it was pulled stays, as the second line; an empty, cut or untrusted read keeps its own words.
+  if (!item.copy || live.retry || item.clockAhead || (!item.newest && !item.retainedFrom)) return live;
+  const wrong = !item.stale && (live.tone === 'warn' || live.tone === 'bad');
+  return { tone: wrong ? live.tone : 'idle', mark: '■', text: item.copy.say, hint: wrong ? T.copyProblem(live.text) : T.copyHint };
+}
+
+function liveHeadline(item: CoverageItem, now: string): Headline {
   const age = item.lagSeconds ?? 0;
   const cut: Headline = { tone: 'warn', mark: '▲', text: T.cutShort, hint: T.cutShortHint, retry: true };
   if (!item.newest && !item.retainedFrom) return item.truncated ? cut : { tone: 'idle', mark: '○', text: T.never, hint: T.neverHint };
@@ -131,6 +146,34 @@ export function headline(item: CoverageItem, now: string): Headline {
   if (verdict === 'not-recording') return { tone: 'warn', mark: '▲', text: T.sqlOff, hint: T.sqlOffHint };
   if (verdict === 'not-installed') return { tone: 'good', mark: '✓', text: T.sqlAbsent(item.name) };
   return { tone: 'good', mark: '✓', text: T.fresh(duration(age)) };
+}
+
+/**
+ * The headline when the windows come from a case: a good "right now" must not sit over a case window that has holes,
+ * so it says what the cells below say (BL-AUD-079). Anything that is already wrong, and a saved copy, keep their own words.
+ */
+export function caseHeadline(item: CoverageItem, now: string): Headline {
+  const live = headline(item, now);
+  if (live.tone !== 'good' || item.copy) return live;
+  if (item.windows?.comparisonMissing) return { tone: 'warn', mark: '▲', text: T.noComparisonHeadline };
+  if (item.windows?.investigation?.kinds.some((k) => k.state === 'partly')) return { tone: 'warn', mark: '▲', text: T.gapHeadline, hint: T.gapHeadlineHint };
+  return live;
+}
+
+/** What the answer says after the person pressed Refresh (BL-AUD-079). */
+export function checkedNote(item: CoverageItem): string {
+  if (item.copy) return T.checkedCopy;
+  if (!item.newest) return T.checked;
+  const ago = duration(item.lagSeconds ?? 0);
+  return item.stale ? T.checkedStopped(ago) : T.checkedNewest(ago);
+}
+
+/** The note under the SQL row's name, or null when SQL records, is not judged, or the whole recorder stopped. */
+export function sqlRowNote(item: CoverageItem): { cause: string; details?: string } | null {
+  if (item.stale || !item.sql) return null;
+  if (item.sql.code !== 'login-failed' && item.sql.verdict === 'not-installed') return { cause: T.sqlRowAbsent(item.name) };
+  const note = T.sqlRow(item.sql.code === 'login-failed' ? 'login-failed' : item.sql.verdict);
+  return note ? { cause: note.cause, ...(sqlCommandHelps(item) && note.details ? { details: note.details } : {}) } : null;
 }
 
 /** True when running the read-only sql-status command on that computer helps. */
@@ -157,7 +200,8 @@ export function lastDay(nowMs: number): Range {
 export function quickRanges(nowMs: number, maxDays: number): QuickRange[] {
   const end = Math.floor(nowMs / 60_000) * 60_000;
   const lengths: Array<[string, string, number]> = [['15m', T.q15m, 15], ['1h', T.q1h, 60], ['4h', T.q4h, 240], ['24h', T.q24h, 1440], ['7d', T.q7d, 10080], ['30d', T.q30d, 43200]];
-  return lengths.map(([id, label, minutes]) => ({ id, label, range: minutes > maxDays * 1440 ? null : { start: formatStamp(end - minutes * 60_000), end: formatStamp(end) } }));
+  return lengths.map(([id, label, minutes]) => ({ id, label, range: minutes > maxDays * 1440 ? null : { start: formatStamp(end - minutes * 60_000), end: formatStamp(end) },
+    ...(minutes > maxDays * 1440 ? { why: T.tooLong(maxDays) } : {}) }));
 }
 
 /** Why the windows cannot be read, or '' when they can. */

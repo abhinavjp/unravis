@@ -101,6 +101,10 @@ const (
 	// EventDiagResumed closes it: the diagnostics file could be moved or emptied
 	// again and is written to again. The detail is the fixed code "diag-log-ok".
 	EventDiagResumed = "diag-log-resumed"
+	// EventSQLWaiting (BL-1104) is raised once when the SQL reader has been unable
+	// to reach SQL Server for a long run of tries; EventSQLRecovered closes it.
+	EventSQLWaiting   = "sql-waiting"
+	EventSQLRecovered = "sql-recovered"
 	// EventRestart is written at every start that follows an earlier run. The
 	// detail is a fixed code: "after-stop" (the earlier run stopped cleanly) or
 	// "after-crash" (it did not). It is recorded even when the hole is too short
@@ -119,8 +123,13 @@ const (
 
 // How often the manifest is written to disk when nothing else asks for it (an
 // event, a gap, an hour roll, an interval change, a stop). The in-memory
-// manifest is always current, and that is what the status server serves.
-const manifestWriteEvery = 5 * time.Minute
+// manifest is always current, and that is what the status server serves. The
+// periodic write only brings per-file counts and the run's own figures up to
+// date: the samples are in the hour files, which the next start reads again when
+// the manifest is behind them, and a folder reader takes the newest sample time
+// from the file itself (freshLast). So it is rare, because it is the whole file
+// (BL-1676).
+const manifestWriteEvery = 10 * time.Minute
 
 // Manifest is manifest.json: what the folder holds and how complete it is. The
 // file is rewritten whole through a temporary file and a rename, so a reader

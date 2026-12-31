@@ -29,6 +29,42 @@ PP_CUR=0; PP_F0=0; PP_W0=0; PP_NOTE=""
 PP_LOG_DIR=""; PP_RESULT_PATH=""; PP_TESTED_HEAD=""; PP_FINAL_WRITTEN=0
 PP_LOG_PIDS=(); PP_DIRTY=0
 
+# pp_temp_dir [shared]: put a missing /tmp back, then export a TMPDIR that exists. All Git Bash programs of one Windows user share one
+# /tmp, set by the first of them to start. It can be the folder of a Home Stretch run that has since been deleted (BL-1389). Then every
+# bash prints a warning, which breaks tests that read its output, so an empty folder in the same place is the repair. [shared] is for tests.
+pp_temp_dir() {
+  local dir shared="${1:-/tmp}"
+  if [ ! -d "$shared" ] && command -v cygpath >/dev/null 2>&1; then mkdir -p "$(cygpath -w "$shared")" 2>/dev/null; fi
+  for dir in "${TMPDIR:-/tmp}" "${ORIGINAL_TEMP:-}" "${TEMP:-}" "${TMP:-}"; do
+    [ -n "$dir" ] || continue
+    if command -v cygpath >/dev/null 2>&1; then dir="$(cygpath -u "$dir")"; fi
+    if [ -d "$dir" ] && [ -w "$dir" ]; then export TMPDIR="$dir"; return 0; fi
+  done
+  return 1
+}
+
+# pp_project_tmp: on a PC with a storage policy (storage-policy.json: {"root":"D:\\Work"}), send this run's temporary files to
+# <root>/<project>/tmp, where StorageGuard.ps1 removes what has been idle for two days. The project is the name of the origin
+# repository, so clones and worktrees share it. Without a policy nothing changes. A run inside a run keeps its parent's folder.
+pp_project_tmp() {
+  local policy="${UNRAVIS_STORAGE_POLICY:-${LOCALAPPDATA:-}/Unravis/maint/storage-policy.json}" root name dir win
+  [ -z "${UNRAVIS_OUTPUT_DIR:-}" ] && [ -f "$policy" ] && command -v cygpath >/dev/null 2>&1 || return 0
+  root="$(sed -n 's/.*"root"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$policy" | sed 's/\\\\/\//g')"
+  name="$(git config --get remote.origin.url 2>/dev/null)"; name="${name%/}"
+  [ -n "$name" ] || name="$(git rev-parse --show-toplevel 2>/dev/null)"
+  name="${name##*[/\\:]}"; name="${name%.git}"
+  case "$root" in [A-Za-z]:*) ;; *) return 0 ;; esac
+  case "$name" in ''|.*|*[!A-Za-z0-9._-]*) return 0 ;; esac
+  dir="$(cygpath -u "$root/$name/tmp")" && mkdir -p "$dir" 2>/dev/null && [ -w "$dir" ] || return 0
+  win="$(cygpath -w "$dir")"
+  # A drive-root folder gives the user no right to change permissions, unlike %TEMP%, and tests that set them then fail with
+  # "Access is denied" (internal/setup). Without that right the run keeps its usual temporary folder.
+  if ! icacls "$win" 2>/dev/null | grep -qiF "\\${USERNAME:-}:(OI)(CI)(F)"; then
+    MSYS2_ARG_CONV_EXCL='*' icacls "$win" /grant "${USERNAME:-}:(OI)(CI)F" >/dev/null 2>&1 || return 0
+  fi
+  export TMPDIR="$dir" TMP="$win" TEMP="$win" GOTMPDIR="$win" UNRAVIS_OUTPUT_DIR="$win"
+}
+
 # pp_begin N: print the start line and remember where the failure and warning counts stood.
 pp_begin() {
   PP_CUR="$1"; PP_F0="${#fails[@]}"; PP_W0="${#warns[@]}"; PP_NOTE=""
@@ -93,6 +129,26 @@ pp_end() {
   pp_close_log
   printf 'step %s/%s %s ... %s\n' "$n" "$PP_TOTAL" "${PP_NAMES[$n]}" "$res"
   PP_CUR=0
+}
+# pp_web_deps: install web/node_modules when a new worktree has none, so the web checks run instead of being skipped.
+# npm ci empties the folder it installs into, and other worktrees can link to this one. So it installs in a folder of its own and
+# renames the finished result into place: an existing folder is never changed, and a stopped install is never taken for a finished one.
+# That folder is beside node_modules, because only a rename on the same drive is one step. Its name ends in .tmp, which git ignores.
+pp_web_deps() {
+  local dir=web/node_modules stage ok=0
+  [ ! -d "$dir" ] || return 0
+  if [ -L "$dir" ]; then echo "$dir links to a folder that is gone. Remove the link, then run this again"; return 1; fi
+  # What a killed run left behind. A day is far longer than any install.
+  find web/ -maxdepth 1 -type d -name 'node_modules.*.tmp' -mmin +1440 -exec rm -rf {} +
+  stage="$(mktemp -d "$dir.XXXXXX.tmp")" && [ -d "$stage" ] || return 1
+  echo "$dir is missing: installing it with npm ci"
+  if cp web/package.json web/package-lock.json "$stage/" && { [ ! -f web/.npmrc ] || cp web/.npmrc "$stage/"; } &&
+    (cd "$stage" && npm ci --prefer-offline --no-audit --no-fund); then
+    # Another run in this worktree may have finished first: then its folder is used.
+    if [ -d "$dir" ] || mv -T "$stage/node_modules" "$dir" || [ -d "$dir" ]; then ok=1; fi
+  else echo "npm ci failed (see above)"; fi
+  rm -rf "$stage"
+  [ "$ok" = 1 ]
 }
 # pp_skip N REASON: this step does not apply to this run; say so.
 pp_skip() {

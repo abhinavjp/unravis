@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "item": "project-thread-i6i24r",
+  "title": "BL-800: opt-in per-route split of the IIS request-log counts, in the same pass",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-26T10:00:41.207Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-26T10:00:41.207Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-26T10:00:41.207Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-26T10:00:41.207Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-26T10:00:41.207Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-26T10:00:41.207Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-26T10:00:41.207Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-26T10:00:41.207Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-26T10:00:41.207Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-800: opt-in per-route split of the IIS request-log counts, in the same pass"
+    },
+    {
+      "at": "2026-12-26T10:00:41.207Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-26T10:00:41.207Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-26T10:00:41.207Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-26T10:00:41.207Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-26T10:00:41.207Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-26T10:00:41.207Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-i6i24r\",\"thread\":null,\"backlog\":[\"BL-697\",\"BL-800\",\"BL-803\",\"BL-818\",\"BL-823\",\"BL-824\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-i6i24r",
+    "thread": null,
+    "backlog": [
+      "BL-697",
+      "BL-800",
+      "BL-803",
+      "BL-818",
+      "BL-823",
+      "BL-824"
+    ]
+  }
+}

@@ -78,6 +78,9 @@ func fakeGHMain(args []string, dir string) int {
 	saveFakeGH(dir, s)
 	fmt.Printf("HTTP/2.0 %d X\r\nDate: %s\r\nContent-Type: application/json\r\n\r\n%s", code, time.Now().UTC().Format(time.RFC1123), out)
 	if code >= 300 {
+		if strings.Contains(endpoint, "/contents/") { // as real gh says it, for GHHost.FileAt
+			fmt.Fprintf(os.Stderr, "gh: nope (HTTP %d)\n", code)
+		}
 		return 1
 	}
 	return 0
@@ -88,6 +91,8 @@ func fakeGHHandle(s *fakeGHState, method, endpoint string, body []byte) (int, st
 	path, _, _ := strings.Cut(ep, "?")
 	msg := func(m string) string { b, _ := json.Marshal(map[string]string{"message": m}); return string(b) }
 	switch {
+	case strings.Contains(endpoint, "/contents/flaky"):
+		return 502, msg("Bad Gateway")
 	case method == "POST" && path == "commits":
 		var v map[string]any
 		_ = json.Unmarshal(body, &v)
@@ -178,6 +183,7 @@ func TestGHClaimHostRoundTrip(t *testing.T) {
 	rec := FleetRecord{V: 1, Agent: "m-aaaa1111", State: ClaimHeld, Item: "pr 7", Workflow: "ci.yml", SHA: testSHA}
 	name := testSHA + "-ci.yml"
 
+	start := time.Now()
 	if err := h.CreateRef(ctx, "o/r", RefNSClaim, name, rec); err != nil {
 		t.Fatal(err)
 	}
@@ -188,8 +194,8 @@ func TestGHClaimHostRoundTrip(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].Name != name || got[0].Rec.Agent != "m-aaaa1111" || got[0].Rec.Item != "pr 7" {
 		t.Fatalf("list: %+v %v", got, err)
 	}
-	if got[0].Age < 0 || got[0].Age > 10*time.Second {
-		t.Fatalf("a record just written is young: %v", got[0].Age)
+	if got[0].Age < 0 || got[0].Age > time.Since(start)+2*time.Second { // the stamps are whole seconds
+		t.Fatalf("a record is no older than this test: %v", got[0].Age)
 	}
 	if other, _ := h.ListRefs(ctx, "o/r", RefNSAgent, ""); len(other) != 0 {
 		t.Fatalf("another namespace is separate: %+v", other)
@@ -231,6 +237,7 @@ func TestGHClaimHostAgeIsTheHostsOwn(t *testing.T) {
 	s := loadFakeGH(state)
 	s.Backdate = 120
 	saveFakeGH(state, s)
+	start := time.Now()
 	if err := h.CreateRef(ctx, "o/r", RefNSAgent, "m-aaaa1111", FleetRecord{V: 1, Agent: "m-aaaa1111", State: "ready"}); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +245,7 @@ func TestGHClaimHostAgeIsTheHostsOwn(t *testing.T) {
 	if err != nil || len(got) != 1 {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if got[0].Age < 118*time.Second || got[0].Age > 130*time.Second {
+	if got[0].Age < 118*time.Second || got[0].Age > time.Since(start)+122*time.Second {
 		t.Fatalf("a record stamped two minutes ago is about two minutes old: %v", got[0].Age)
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"golang.org/x/sys/windows/svc"
 
@@ -43,8 +42,8 @@ func TestSQLServiceHandlerStopsCleanly(t *testing.T) {
 				t.Fatalf("state %v, want %v", st.State, want)
 			}
 			return st
-		case <-time.After(5 * time.Second):
-			t.Fatalf("no state %v arrived", want)
+		case r := <-done: // no clock here: a busy machine is slow, and a real hang ends at the package's own limit (BL-1653)
+			t.Fatalf("the service ended before state %v (ok=%v code=%d)", want, r.ok, r.code)
 			return svc.Status{}
 		}
 	}
@@ -57,18 +56,13 @@ func TestSQLServiceHandlerStopsCleanly(t *testing.T) {
 	case <-blocked:
 	case r := <-done:
 		t.Fatalf("the service ended before the runner started (ok=%v code=%d): the settings were refused or unreadable", r.ok, r.code)
-	case <-time.After(5 * time.Second):
-		t.Fatal("the runner did not start within 5 seconds")
 	}
+	// BL-1550: anyone may send the control; with the program file unchanged it is ignored and the Stop below still ends cleanly.
+	req <- svc.ChangeRequest{Cmd: svc.Cmd(blackbox.ControlProgramReplaced)}
 	req <- svc.ChangeRequest{Cmd: svc.Stop}
 	waitState(svc.StopPending)
-	select {
-	case r := <-done:
-		if r.code != 0 {
-			t.Fatalf("the service exited with %d after a clean Stop", r.code)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the service did not stop")
+	if r := <-done; r.code != 0 {
+		t.Fatalf("the service exited with %d after a clean Stop", r.code)
 	}
 	if g.hostRuns != 0 {
 		t.Fatal("the host recorder (and its HTTP server) ran in sql-service mode")

@@ -5,6 +5,7 @@ import { utcToWall } from './zoneStamp';
 import { zoneAbbreviation } from './time';
 import { readBinaryBody } from './binaryBody';
 import { readSeriesBinary, SERIES_BINARY_TYPE, type SeriesRequest } from './blackboxSeries';
+import { noteRefused, reportedFetch } from './livenessCore';
 
 /**
  * Client for the Blackbox routes (internal/server/blackbox.go) and the pure rules the Blackbox panel follows.
@@ -382,8 +383,10 @@ export interface Settings {
   redis?: { profile?: string; port?: number; slowlog?: boolean; latency?: boolean; clients?: boolean; slowArgs?: boolean };
   /** What the MongoDB collector reads on this PC. Settings only: no user or password lives here. */
   mongo?: { profile?: string; port?: number; ops?: boolean; slow?: boolean };
-  /** Collectors the owner switched off, by catalogue id (host.facts, paths.files). A missing id is on. Never carries everySec. */
+  /** Collectors the owner switched away from their default, by catalogue id (host.facts, web.iisroutes). Never carries everySec. */
   collectors?: Record<string, { on?: boolean }>;
+  /** Automatic snapshot triggers. Every one is off unless true. */
+  autoSnapshot?: { crashDump?: boolean; serviceRestart?: boolean; lowDisk?: boolean; sqlBlocking?: boolean; sqlBlockingMinutes?: number };
   /** Windows counters recorded on top of the built-in ones. A missing block means nothing extra. */
   counters?: { extra?: string[] };
   /** The app pools and services the owner picked for per-process detail. Empty means machine-wide only. */
@@ -531,6 +534,8 @@ export interface RecordView {
   textSize?: number;
   /** Recorder area only: how many programs are listed (top5, top10, top20, top50, top100, all). Absent means top10. */
   processScope?: string;
+  /** SQL Server only: the server's sentence when the saved Heaviest queries check is on outside the Deep level (BL-1195). Shown as it is. */
+  loadWarning?: string;
 }
 /** What to change, as the record route reads it: reset to a starting point, then tick and untick. Settings only: no password is ever in it. */
 export interface RecordRequest {
@@ -579,12 +584,13 @@ async function send(method: string, path: string, body?: unknown, signal?: Abort
   if (accept) headers.Accept = accept;
   let response: Response;
   try {
-    response = await fetch(base + path, { method, credentials: 'same-origin', signal, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    response = await reportedFetch(() => fetch(base + path, { method, credentials: 'same-origin', signal, headers, body: body === undefined ? undefined : JSON.stringify(body) }));
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new BlackboxError({ status: 0, error: 'Unravis could not be reached. Check that it is still running.', reason: 'offline' });
   }
   if (response.status === 401) {
+    noteRefused();
     forgetSession();
     throw new BlackboxError({ status: 401, error: NO_SESSION_MESSAGE, reason: 'no_session' });
   }
@@ -624,7 +630,9 @@ export const blackboxApi = {
   check: (id: string) => call<BlackboxItem>('POST', '/' + encodeURIComponent(id) + '/check', {}),
   setKey: (id: string, key: string) => call<BlackboxItem>('PUT', '/' + encodeURIComponent(id) + '/key', { key }),
   forget: (id: string) => call<{ removed: boolean; note: string }>('DELETE', '/' + encodeURIComponent(id)),
-  validate: (settings: Settings) => call<{ ok: boolean }>('POST', '/validate', settings),
+  validate: (settings: Settings) => call<{ ok: boolean; loadWarning?: string }>('POST', '/validate', settings),
+  /** The server's load warning for these SQL picks (BL-1195), before anything is saved. Only the picks are judged. */
+  sqlLoadWarning: (sql: Settings['sql']) => call<{ ok: boolean; loadWarning?: string }>('POST', '/validate?only=sqlLoad', { sql }),
   install: (settings: Settings) => call<InstallAnswer>('POST', '/this-pc/install', settings),
   start: () => call<{ ok: boolean; started: boolean }>('POST', '/this-pc/start', {}),
   stop: () => call<{ ok: boolean; started: boolean }>('POST', '/this-pc/stop', {}),
@@ -657,6 +665,8 @@ export const blackboxApi = {
   updateThisPc: () => call<UpdateAnswer>('POST', '/this-pc/update', {}),
   hostReading: (id: string, body: { incident: { start: string; end: string }; reference: { start: string; end: string } }) =>
     call<HostAnswer>('POST', '/' + encodeURIComponent(id) + '/host-reading', body),
+  /** What stands out in one time window: each usual cause named, ruled out or marked as not tellable (Find the cause, BL-1178). Reads only. */
+  suspects: (id: string, body: { start: string; end: string }, signal?: AbortSignal) => call<unknown>('POST', '/' + encodeURIComponent(id) + '/suspects', body, signal),
   /** Every recorded measurement for one window. Browser charts opt into packed M4 data; JSON remains the fallback. */
   series: async (id: string, body: SeriesRequest, signal?: AbortSignal, binary = false): Promise<unknown> => {
     const path = '/' + encodeURIComponent(id) + '/series';

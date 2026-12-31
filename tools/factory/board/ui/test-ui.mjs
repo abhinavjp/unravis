@@ -27,11 +27,13 @@ async function server(getSnapshot) {
   fake.close = (callback) => callback();
   http.createServer = (fn) => { handler = fn; return fake; };
   let board;
-  try { board = createBoardServer({ getSnapshot }); } finally { http.createServer = original; }
+  try { board = createBoardServer({ getSnapshot, peer: { sameAccount: async () => true } }); } finally { http.createServer = original; }
   await board.listen();
+  const socket = {};
+  fake.emit('connection', socket);
   return {
     async request(url, headers = {}) {
-      const req = { method: 'GET', url, headers: { host: '127.0.0.1:4711', ...headers } };
+      const req = { method: 'GET', url, socket, headers: { host: '127.0.0.1:4711', ...headers } };
       return new Promise((resolve) => {
         const res = {
           writeHead(status, responseHeaders) { this.status = status; this.headers = responseHeaders; },

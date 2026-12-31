@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "item": "bl1007-hold",
+  "title": "BL-1007: bring back the several-databases keeper change and CLI (PR 1615), to ship with its screen",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-30T07:44:27.781Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-30T07:44:27.781Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-30T07:44:27.781Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-30T07:44:27.781Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-30T07:44:27.781Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:129fd63"
+          ],
+          "rev": "129fd630613b1072a8cbdaef082964dc1041bf72",
+          "at": "2026-12-30T08:45:23.336Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:129fd63"
+          ],
+          "rev": "129fd630613b1072a8cbdaef082964dc1041bf72",
+          "at": "2026-12-30T08:45:27.125Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:9ba6a21"
+          ],
+          "rev": "9ba6a21bf7f5fdbf16e6a3cec607ba08a29b81de",
+          "at": "2026-12-30T09:21:09.946Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:9ba6a21"
+          ],
+          "rev": "9ba6a21bf7f5fdbf16e6a3cec607ba08a29b81de",
+          "at": "2026-12-30T09:21:12.146Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-30T09:21:12.146Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-30T07:44:27.781Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-30T07:44:27.781Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-30T07:44:27.781Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1007: bring back the several-databases keeper change and CLI (PR 1615), to ship with its screen"
+    },
+    {
+      "at": "2026-12-30T07:44:27.781Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T07:44:27.781Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T07:44:27.781Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T07:44:27.781Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T07:44:27.781Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T07:44:27.781Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1007-hold\",\"thread\":null,\"backlog\":[\"BL-1007\"]}"
+    },
+    {
+      "at": "2026-12-30T08:45:23.336Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-30T08:45:27.125Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-30T09:21:09.946Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-30T09:21:12.146Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1007-hold",
+    "thread": null,
+    "backlog": [
+      "BL-1007"
+    ]
+  }
+}

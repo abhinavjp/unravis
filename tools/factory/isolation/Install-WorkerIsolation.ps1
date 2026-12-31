@@ -10,13 +10,18 @@
   2. Logon rights: batch only. Interactive, remote desktop and network logon are denied.
   3. <Root>\{runtime,inbox,outbox,workspace,home} with explicit ACLs (inheritance removed): the worker reads runtime and inbox,
      writes outbox, workspace and home; the owner writes inbox, reads outbox and workspace; home is the worker's alone.
-  4. A full DENY entry for the worker on the owner's profile, the repository, D:\secret, D:\Projects and every -Protect path.
+  4. A full DENY entry for the worker on the owner's profile, the repository, D:\secret, D:\Projects, every -Protect path, every other
+     fixed drive and every folder at the top of the system drive that any account may write to. The status check looks for new ones.
   5. Copies launcher.mjs and probe.mjs from the repository's HEAD (byte for byte) and claude.exe into runtime; writes worker.json.
   6. Optionally stores the worker's OWN Claude credential (a dedicated API key, or a token) in home\claude.env, readable only by
      the worker. Typed hidden; never the owner's sign-in.
   7. Registers \Unravis\Unravis-Worker (principal: the worker, password logon, limited) and lets the owner start it.
   8. Sets `fsutil behavior set SymlinkEvaluation L2R:0` (local links to remote paths are not followed), idempotent, before and after printed.
      Revert: `fsutil behavior set SymlinkEvaluation L2R:1`. The WebClient service is not touched. Uninstall leaves the setting alone.
+  When a worker was installed before, the first run (also of -Uninstall) only switches it off and asks for a restart of Windows; run
+  the same command again after the restart. Its files are removed only then, when nothing of it can still be running.
+  Running it again is a clean start: the worker is stopped first, and outbox, workspace and home are removed and made new, so
+  unfinished worker output is lost. A saved Claude credential is not kept; paste a fresh one.
   It does not enable replenishment, raise the autonomy level or touch any other task.
 
 .EXAMPLE
@@ -41,6 +46,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
+$env:Path = "$env:SystemRoot\System32;$env:Path" # icacls, secedit, fsutil and cmd are Windows' own
 $TaskPath = '\Unravis\'; $TaskName = 'Unravis-Worker'
 $runtime = Join-Path $Root 'runtime'; $home_ = Join-Path $Root 'home'
 
@@ -96,7 +102,7 @@ function Get-FullPath([string]$p) { $f = [IO.Path]::GetFullPath($p); if ($f.Leng
 function Get-Denied {
   $state = Join-Path $OwnerProfile 'AppData\Local\Unravis'
   $drives = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Where-Object { $_.DeviceID -ne $env:SystemDrive } | ForEach-Object { "$($_.DeviceID)\" })
-  @($OwnerProfile, $Repo, $state) + $drives + $Protect | Where-Object { $_ } | ForEach-Object { Get-FullPath $_ } | Select-Object -Unique
+  @($OwnerProfile, $Repo, $state) + $drives + @(Get-OpenFolders "$env:SystemDrive\" @($Root)) + $Protect | Where-Object { $_ } | ForEach-Object { Get-FullPath $_ } | Select-Object -Unique
 }
 
 # Folders the owner runs programs from: its PATH and the executables of the factory's other scheduled tasks. The probe proves the
@@ -113,6 +119,36 @@ function Get-SecretFiles {
   @('.claude\.credentials.json', '.claude.json', '.git-credentials', '.ssh\id_ed25519', '.ssh\id_rsa', 'AppData\Roaming\GitHub CLI\hosts.yml',
     'AppData\Local\Unravis\factory\continuity.json') | ForEach-Object { Join-Path $OwnerProfile $_ }
   Join-Path $Repo '.git\config'
+}
+
+. (Join-Path $PSScriptRoot 'Prepare-WorkerFolders.ps1')
+
+# Nothing of the account may keep running, or be able to start, while its folders are changed.
+function Stop-Worker([string]$Sid) {
+  if (Get-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction SilentlyContinue) {
+    Disable-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName | Out-Null
+    Stop-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName
+  }
+  if (-not $Sid) { return }
+  Disable-LocalUser -Name $Account
+  for ($i = 0; ; $i++) {
+    $left = @(Get-CimInstance Win32_Process | Where-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue).Sid -eq $Sid })
+    if (-not $left) { break }
+    Clear-WorkerStop # it ran again, so an earlier restart no longer proves anything
+    if ($i -ge 5) { throw "programs of $Account are still running: $($left.Name -join ', '). Restart Windows, then run this again." }
+    $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 1
+  }
+}
+
+# Before anything of an earlier worker is removed. False on the run that switched it off: the owner restarts Windows first.
+function Test-SafeToRemove([string]$Sid) {
+  Stop-Worker $Sid
+  if (-not $Sid -and -not (Test-Entry $Root)) { return $true } # never installed
+  if (Test-RestartedSinceStop) { return $true }
+  Write-Host "The worker is switched off. Nothing was removed yet: a program it started could still be running."
+  Write-Host 'Restart Windows (choose Restart, not Shut down), then run the same command again.'
+  $false
 }
 
 function Write-Utf8([string]$Path, [string]$Text) { [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding $false)) }
@@ -141,37 +177,34 @@ function Set-LinkHardening {
   Write-Host 'Disabled. To revert: fsutil behavior set SymlinkEvaluation L2R:1'
 }
 
-if ($Uninstall) {
-  $sid = Get-WorkerSid
-  Stop-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction SilentlyContinue
+# The account goes with everything Windows keeps for it (its own scheduled tasks, registry and profile), so nothing an earlier worker
+# arranged can start again. Call it only when Test-SafeToRemove said yes.
+function Remove-Worker([string]$Sid) {
   Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
-  if ($sid) {
-    # Nothing of the account may keep running: disable it, then end its programs.
-    Disable-LocalUser -Name $Account
-    for ($i = 0; ; $i++) {
-      $left = @(Get-CimInstance Win32_Process | Where-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue).Sid -eq $sid })
-      if (-not $left) { break }
-      if ($i -ge 5) { throw "programs of $Account are still running: $($left.Name -join ', '). Restart Windows, then run -Uninstall again." }
-      $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-      Start-Sleep -Seconds 1
-    }
+  if ($Sid) {
+    $made = @(Get-WorkerMade "$env:SystemDrive\" $Sid)
+    if ($made) { throw "the worker made these itself, and other programs could pick them up: $($made -join ', '). Look at them, delete them, then run this again. The account stays switched off." }
+    Get-WorkerTasks $Account $Sid | ForEach-Object { Unregister-ScheduledTask -InputObject $_ -Confirm:$false }
     $old = try { (Get-Content -Raw -LiteralPath (Join-Path $Root 'runtime\worker.json') | ConvertFrom-Json).denied } catch { @() }
     $kept = foreach ($p in @(Get-Denied) + @($old) | Where-Object { $_ } | Select-Object -Unique) {
-      if (Test-Path -LiteralPath $p) { & icacls.exe $p /remove:d "*$sid" | Out-Null; if (Test-WorkerDeny $p $sid) { $p } }
+      if (Test-Path -LiteralPath $p) { & icacls.exe $p /remove:d "*$Sid" | Out-Null; if (Test-WorkerDeny $p $Sid) { $p } }
     }
     if ($kept) { throw "the deny entries on these paths are still there: $($kept -join ', '). The account was kept (disabled); run -Uninstall again." }
-    foreach ($r in 'SeBatchLogonRight', 'SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyNetworkLogonRight') { Set-Right $r $sid -Remove }
-    $userProfile = Get-CimInstance Win32_UserProfile -Filter "SID='$sid'"
+    foreach ($d in "$env:SystemDrive\", $env:ProgramData) { if (Test-CreateDeny $d $Sid) { Set-CreateDeny $d $Sid -Remove } }
+    foreach ($r in 'SeBatchLogonRight', 'SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyNetworkLogonRight') { Set-Right $r $Sid -Remove }
+    $userProfile = Get-CimInstance Win32_UserProfile -Filter "SID='$Sid'"
     if ($userProfile) { try { $userProfile | Remove-CimInstance } catch { Write-Warning "Windows kept the profile folder $($userProfile.LocalPath): $_" } }
     Remove-LocalUser -Name $Account
   }
-  # The worker could leave junctions or links in its folders: remove the links themselves first, so the elevated delete below never
-  # follows one into the owner's files (PowerShell 7 does not recurse through them; this also holds if that ever changes).
-  if (Test-Path $Root) {
-    Get-ChildItem -LiteralPath $Root -Recurse -Force -Attributes ReparsePoint -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Length } -Descending |
-      ForEach-Object { if ($_.PSIsContainer) { [IO.Directory]::Delete($_.FullName, $false) } else { [IO.File]::Delete($_.FullName) } }
-    Remove-Item -LiteralPath $Root -Recurse -Force
-  }
+  # The worker could leave junctions or links in its folders: only the links themselves are removed, never what they point to.
+  if (Test-Entry $Root) { Assert-PlainFolder $Root; Remove-TreeNoFollow $Root }
+  Clear-WorkerStop
+}
+
+if ($Uninstall) {
+  $sid = Get-WorkerSid
+  if (-not (Test-SafeToRemove $sid)) { return }
+  Remove-Worker $sid
   Write-Host "Removed the worker account, its task, its deny entries and $Root."
   Write-Host "Now revoke the worker's Claude token in your Claude account settings: code the worker ran could have read it."
   return
@@ -189,6 +222,13 @@ $bash = Join-Path (Split-Path (Split-Path $git)) 'bin\bash.exe'
 foreach ($t in $node, $git, $bash) { if ($t.StartsWith($OwnerProfile, [StringComparison]::OrdinalIgnoreCase)) { throw "$t is inside the owner's profile; install it for all users first" } }
 if (-not (Test-Path $bash)) { throw "bash not found next to git ($bash)" }
 
+# 0. A worker from an earlier install is stopped, and after a restart removed completely: the new one gets a new account.
+$old = Get-WorkerSid
+if (-not (Test-SafeToRemove $old)) { return }
+if ($old) { Remove-Worker $old }
+$left = @(Get-WorkerMade "$env:SystemDrive\" '')
+if ($left) { throw "an account that no longer exists, possibly an earlier worker, made these, and programs could pick them up: $($left -join ', '). Look at them, delete them or give them another owner, then run this again." }
+
 # 1. Account. The first password is a throwaway; step 7 sets the one the task uses. Nobody is meant to sign in.
 $sid = Get-WorkerSid
 if (-not $sid) {
@@ -205,18 +245,19 @@ if (Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object { $_.SID.Value -eq $
 Set-Right 'SeBatchLogonRight' $sid
 foreach ($r in 'SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyNetworkLogonRight') { Set-Right $r $sid }
 
-# 3. Folders and ACLs (SYSTEM and Administrators keep full control everywhere).
+# 3. Folders and ACLs (SYSTEM and Administrators keep full control everywhere). The worker gets nothing in outbox, workspace and home
+#    until everything we write there is written (6.).
 $base = @('/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '/grant:r', '*S-1-5-32-544:(OI)(CI)F')
-foreach ($d in 'runtime', 'inbox', 'outbox', 'workspace', 'home') { New-Item -ItemType Directory -Force (Join-Path $Root $d) | Out-Null }
-New-Item -ItemType Directory -Force (Join-Path $runtime 'bin') | Out-Null
+Reset-WorkerFolders $Root
+New-Item -ItemType Directory -Force $Root | Out-Null
 Invoke-Icacls $Root @base '/grant:r' "*${OwnerSid}:(RX)" '/grant:r' "*${sid}:(RX)"
+foreach ($d in 'runtime', 'runtime\bin', 'inbox', 'outbox', 'workspace', 'home') { New-Item -ItemType Directory -Force (Join-Path $Root $d) | Out-Null }
 Invoke-Icacls $runtime @base '/grant:r' "*${OwnerSid}:(OI)(CI)RX" '/grant:r' "*${sid}:(OI)(CI)RX"
 Invoke-Icacls (Join-Path $Root 'inbox') @base '/grant:r' "*${OwnerSid}:(OI)(CI)M" '/grant:r' "*${sid}:(OI)(CI)RX"
-Invoke-Icacls (Join-Path $Root 'outbox') @base '/grant:r' "*${OwnerSid}:(OI)(CI)RX" '/grant:r' "*${sid}:(OI)(CI)M"
-Invoke-Icacls (Join-Path $Root 'workspace') @base '/grant:r' "*${OwnerSid}:(OI)(CI)RX" '/grant:r' "*${sid}:(OI)(CI)M"
-Invoke-Icacls $home_ @base '/grant:r' "*${sid}:(OI)(CI)M"
+foreach ($d in 'outbox', 'workspace', 'home') { Invoke-Icacls (Join-Path $Root $d) @base }
 
 # 4. Deny entries (applied with inheritance; a large profile takes a few minutes).
+foreach ($d in "$env:SystemDrive\", $env:ProgramData) { Set-CreateDeny $d $sid }
 $denied = @(Get-Denied)
 # A locked file below (NTUSER.DAT) can make icacls report errors; the probe and the status check verify the effect, not this exit code.
 # A path that already has the worker's deny is skipped (re-applying it walks the whole tree). After an interrupted run, -Uninstall first.
@@ -241,7 +282,7 @@ Write-Utf8 (Join-Path $home_ '.gitconfig') "[user]`n`tname = Unravis factory wor
 #    its own); -Credential ApiKey only if the owner chooses paid API usage. Never the owner's login.
 if ($Credential -ne 'None') {
   $name = if ($Credential -eq 'ApiKey') { 'ANTHROPIC_API_KEY' } else { 'CLAUDE_CODE_OAUTH_TOKEN' }
-  $secret = Read-Host -AsSecureString "Paste the worker's dedicated $name (Enter to skip and keep any existing one)"
+  $secret = Read-Host -AsSecureString "Paste the worker's dedicated $name (Enter to skip; the worker then has none)"
   if ($secret.Length -gt 0) {
     $file = Join-Path $home_ 'claude.env'
     $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
@@ -250,6 +291,11 @@ if ($Credential -ne 'None') {
   }
   $secret.Dispose()
 }
+
+# The worker's own rights, last.
+Invoke-Icacls (Join-Path $Root 'outbox') '/grant:r' "*${OwnerSid}:(OI)(CI)RX" '/grant:r' "*${sid}:(OI)(CI)M"
+Invoke-Icacls (Join-Path $Root 'workspace') '/grant:r' "*${OwnerSid}:(OI)(CI)RX" '/grant:r' "*${sid}:(OI)(CI)M"
+Invoke-Icacls $home_ '/grant:r' "*${sid}:(OI)(CI)M"
 
 # 7. The task: the worker as principal, password logon (S4U is refused for another account), limited; every 5 minutes as a backstop,
 # woken by the owner's runner.
@@ -263,6 +309,8 @@ $secure = New-RandomPassword
 $ptr = [IntPtr]::Zero; $plain = $null
 try {
   Set-LocalUser -Name $Account -Password $secure
+  Clear-WorkerStop # from here the account can run again, so the next install needs a new restart
+  Enable-LocalUser -Name $Account
   $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
   $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
   Register-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings `

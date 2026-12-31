@@ -213,3 +213,43 @@ func TestSQLRowBuilderGivesRowsForEveryExtraKind(t *testing.T) {
 		}
 	}
 }
+
+// BL-1590: the daily server facts and settings are the sqlDmv.cpu row, beside the processor split.
+func TestSQLRowsDailyServerFacts(t *testing.T) {
+	model, set := uint8(2), int64(50)
+	samples := []blackbox.SQLSample{
+		{T: sqlRowsT0.Add(time.Minute), Kind: "facts", Facts: &bbsql.Facts{Version: "16.0.1", CPUs: 8, Schedulers: 4, MemModel: &model}},
+		{T: sqlRowsT0.Add(time.Minute), Kind: "factscfg", FactsCfg: []bbsql.FactsCfg{{ID: 1538, Value: 5, Set: &set}}},
+	}
+	rows := NewSQLRowBuilder(sqlRowsT0, sqlRowsT0.Add(time.Hour), []string{"sqlDmv.cpu"}).Add(samples)
+	if len(rows) != 1 || rows[0].Group != "sqlDmv.cpu" {
+		t.Fatalf("rows = %+v", rows)
+	}
+	for key, want := range map[string]float64{"server.processorsUnused": 4, "server.memoryModel": 2, "settings.pending": 1, "settings.c1538.configured": 50} {
+		if got := rows[0].Figures[key]; got != want {
+			t.Errorf("%s = %v, want %v", key, got, want)
+		}
+	}
+	if rows := NewSQLRowBuilder(sqlRowsT0, sqlRowsT0.Add(time.Hour), []string{SQLGroup}).Add(samples); len(rows) != 0 {
+		t.Errorf("the plain group gave %+v", rows)
+	}
+}
+
+func TestSQLRowsWaitTotalsOnlyWhenAskedFor(t *testing.T) {
+	samples := []blackbox.SQLSample{{T: sqlRowsT0.Add(time.Minute), Kind: "waits",
+		More: blackbox.SQLMore{Waits: &bbsql.WaitsMore{AllMs: 9000, AllTasks: 40, Watched: []bbsql.Waits{{WaitType: "THREADPOOL", DeltaMs: 700, DeltaTasks: 2}}}}}}
+	build := func(group string) []SQLRow {
+		return NewSQLRowBuilder(sqlRowsT0, sqlRowsT0.Add(time.Hour), []string{group}).Add(samples)
+	}
+	rows := build("sqlDmv.perfLocking")
+	if len(rows) != 1 || rows[0].Group != "sqlDmv.perfLocking" || rows[0].Figures["waitTotals.waitMs"] != 9000 || rows[0].Figures["waitTotals.threadpoolMs"] != 700 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	for _, r := range build(SQLGroup) {
+		for key := range r.Figures {
+			if strings.HasPrefix(key, "waitTotals.") || strings.Contains(key, "THREADPOOL") {
+				t.Errorf("the plain group gave %s", key)
+			}
+		}
+	}
+}

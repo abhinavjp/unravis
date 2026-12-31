@@ -1,0 +1,340 @@
+{
+  "schema": 1,
+  "item": "project-thread-b69ldd",
+  "title": "Local CI: a late lease refresh no longer reopens a finished claim",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:83e1518"
+          ],
+          "rev": "83e151875e04182145fbc12695c6e379d5d39e2b",
+          "at": "2026-12-28T12:11:43.176Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:83e1518"
+          ],
+          "rev": "83e151875e04182145fbc12695c6e379d5d39e2b",
+          "at": "2026-12-28T12:11:44.645Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:03ca235"
+          ],
+          "rev": "03ca235aca528a41e754e5e36ac5b1f6dcabb758",
+          "at": "2026-12-28T12:30:24.402Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:03ca235"
+          ],
+          "rev": "03ca235aca528a41e754e5e36ac5b1f6dcabb758",
+          "at": "2026-12-28T12:30:26.064Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:c83cdce"
+          ],
+          "rev": "c83cdcea81b2016b5c9ee7cb84b900375970e9c9",
+          "at": "2026-12-28T15:55:18.800Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:c83cdce"
+          ],
+          "rev": "c83cdcea81b2016b5c9ee7cb84b900375970e9c9",
+          "at": "2026-12-28T15:55:18.971Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:7791880"
+          ],
+          "rev": "779188056db6dc7425c6c4bec7b92df37cfce4b2",
+          "at": "2026-12-28T20:08:46.569Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:7791880"
+          ],
+          "rev": "779188056db6dc7425c6c4bec7b92df37cfce4b2",
+          "at": "2026-12-28T20:08:47.497Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:115a7b0"
+          ],
+          "rev": "115a7b041661aeb887f0e8d196d3de85d5a1f47f",
+          "at": "2026-12-30T02:59:59.205Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:115a7b0"
+          ],
+          "rev": "115a7b041661aeb887f0e8d196d3de85d5a1f47f",
+          "at": "2026-12-30T03:00:00.327Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:66f85f6"
+          ],
+          "rev": "66f85f6904e54011a81c182b89ef59402ff9d635",
+          "at": "2026-12-30T19:27:18.587Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:66f85f6"
+          ],
+          "rev": "66f85f6904e54011a81c182b89ef59402ff9d635",
+          "at": "2026-12-30T19:27:18.831Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:a013509"
+          ],
+          "rev": "a013509be187f790f218cd26eb8d4c7544a26821",
+          "at": "2026-12-30T22:48:19.830Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a013509"
+          ],
+          "rev": "a013509be187f790f218cd26eb8d4c7544a26821",
+          "at": "2026-12-30T22:48:20.094Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-30T22:48:20.094Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Local CI: a late lease refresh no longer reopens a finished claim"
+    },
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-b69ldd\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-28T12:11:43.176Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-28T12:11:44.645Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-28T12:30:24.402Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-28T12:30:26.064Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-28T15:55:18.800Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-28T15:55:18.971Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-28T20:08:46.569Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-28T20:08:47.497Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-30T02:59:59.205Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-30T03:00:00.327Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-30T19:27:18.587Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-30T19:27:18.831Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-30T22:48:19.830Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-30T22:48:20.094Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-b69ldd",
+    "thread": null,
+    "backlog": []
+  }
+}

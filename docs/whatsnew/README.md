@@ -84,6 +84,9 @@ pull request merged). If not, it stops and says to run Prepare-WhatsNew. The old
 out without notes through it) and stops with a message. If nothing a person can see changes in the promotion, say so on purpose:
 `-NoUserVisibleChange "only CI and release scripts changed"` (a real sentence, at least three words). The sentence goes into the pull request.
 
+When there are no notes at all, the pre-flight also reads every merge since the newest release: each one that changed the app needs
+a note or its `No visible change:` reason, otherwise the release fails and names the pull request (it is not skipped).
+
 `Release.ps1` is the last gate. Preflight reads `web/dist/releases/notes.json` (the file the app actually ships) and FAILS when the
 version has no entry with at least one highlight or change. The same switch declares a version with nothing visible:
 `-NoUserVisibleChange "reason"`. It is ignored when the entry exists, and the reason is written to the audit log (`preflight-ok`).

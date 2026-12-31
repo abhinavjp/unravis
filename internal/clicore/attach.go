@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"api-audit-explorer/internal/audit"
 	"api-audit-explorer/internal/locator"
 	"api-audit-explorer/internal/pipesec"
 )
@@ -269,9 +270,10 @@ type wireAnswer struct {
 	Data  json.RawMessage `json:"data"`
 	Meta  Meta            `json:"meta"`
 	Error *struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-		Action  string `json:"action"`
+		Code    string           `json:"code"`
+		Message string           `json:"message"`
+		Action  string           `json:"action"`
+		Plan    *audit.BatchPlan `json:"plan"`
 	} `json:"error"`
 }
 
@@ -321,6 +323,7 @@ func (s *Session) Do(ctx context.Context, c Call) (*Result, *Error) {
 		// a live query, which a repeat would run again.
 		code := ParseCode(a.Error.Code)
 		e := NewErrorAfterWork(code, clip(a.Error.Message), clip(a.Error.Action))
+		e.Plan = a.Error.Plan
 		e.Retryable = Retryable(code, false)
 		return nil, e
 	}

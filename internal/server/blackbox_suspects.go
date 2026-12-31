@@ -40,6 +40,7 @@ func (h *handler) bbSuspects(w http.ResponseWriter, r *http.Request, id string) 
 	if !h.bbReady(w) {
 		return
 	}
+	w = lateAnswer{w}
 	b := h.bb
 	var body bbSuspectsBody
 	if !decodeJSON(w, r, &body) {
@@ -65,6 +66,12 @@ func (h *handler) bbSuspects(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	in := correlate.Input{Incident: incident, Reference: reference, Samples: samples, Partial: rep.CoverageIncomplete(), Rows: correlate.RowEvents(samples, incident)}
 	in.Host = correlate.HostInput(rd.Manifest, samples)
+	// The settings say what is switched off; only this PC's own recorder settings are known here.
+	if e.ThisPC {
+		if found, err := b.scan(); err == nil && found != nil {
+			in.Config = found.Settings
+		}
+	}
 	// The SQL samples after the incident are read for the deadlock reports only, which the collector reads once an hour.
 	tail := correlate.Tail(incident)
 	for _, part := range []struct {
@@ -76,11 +83,12 @@ func (h *handler) bbSuspects(w http.ResponseWriter, r *http.Request, id string) 
 			in.PartialSQL = true
 		}
 		if sql != nil {
+			in.SQLLocked = in.SQLLocked || sql.Report.Locked
 			*part.into = append(*part.into, sql.Samples...)
 		}
 	}
 	rp := rep
-	state := blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp})
+	state := b.savedState(e, blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp}), rd.Manifest.LastSample)
 	writeJSON(w, http.StatusOK, bbSuspectsAnswer{Start: incident.Start, End: incident.End, CompareStart: reference.Start, CompareEnd: reference.End,
 		State: state, Read: summarize(rep), Result: correlate.Run(in)}, maxResponseBytes)
 }

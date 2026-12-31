@@ -2,7 +2,6 @@
   import { tick } from 'svelte';
   import { areasOf, countsOf, markOf, nameOf, problemsOf, splitStep, wordOf, type Collection, type Mark } from '../lib/blackboxDoctorCollections';
   import { COLLECT as T } from '../lib/copy/blackboxDoctorCopy';
-  import Icon from './BlackboxStatusIcon.svelte';
 
   /** What this PC records, under the doctor's verdict and steps: the broken things with their fix, then one tile per area. */
   let { list, onArea }: { list: Collection[]; onArea: (id: 'redis' | 'mongo') => void } = $props();
@@ -12,7 +11,8 @@
   let open = $state('');
   let copied = $state('');
   let root = $state<HTMLElement>();
-  const icon = (m: Mark) => (m === 'ok' ? 'good' : m === 'part' ? 'warn' : m === 'bad' ? 'bad' : 'idle') as 'good' | 'warn' | 'bad' | 'idle';
+  // The approved prototype's own four glyphs (docs/prototypes/blackbox-doctor-collections).
+  const GLYPH: Record<Mark, string> = { part: 'M7 2v7M7 11v2', ok: 'M2 7.5l3 3 7-7', bad: 'M3 3l8 8M11 3l-8 8', quiet: 'M3 7h8' };
 
   async function toggle(id: string) {
     open = open === id ? '' : id;
@@ -32,6 +32,8 @@
   }
 </script>
 
+{#snippet glyph(m: Mark)}<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" data-glyph={m}><path d={GLYPH[m]} fill="none" stroke="currentColor" stroke-width="2" /></svg>{/snippet}
+
 {#snippet steps(fix: string[])}
   {#if fix.some((l) => splitStep(l).command)}<p class="dcc-note">{T.where}</p>{/if}
   {#if fix.some((l) => l.includes('<'))}<p class="dcc-note">{T.replace}</p>{/if}
@@ -47,18 +49,18 @@
   <div class="dcc-head"><h4>{T.heading}</h4><span>{T.counts(counts.on, counts.off, counts.broken)}</span></div>
   {#each problems as p (p.key)}
     <div class="dcc-card {p.mark}" data-collect-card={p.key} tabindex="-1">
-      <span class="dcc-mark {p.mark}"><Icon kind={icon(p.mark)} size={14} />{p.word}</span>
+      <span class="dcc-mark {p.mark}">{@render glyph(p.mark)}{p.word}</span>
       <b>{p.name}</b>
       <p>{p.say}</p>
       {#if p.area}{@const area = p.area}<div><button type="button" class="btn primary" data-act="doctor-area" data-area={area} onclick={() => onArea(area)}>{area === 'redis' ? T.openRedis : T.openMongo}</button></div>{/if}
-      {#if p.fix.length}<details><summary>{p.area ? T.byHand(p.fix.length) : T.howTo(p.fix.length)}</summary>{@render steps(p.fix)}</details>{/if}
+      {#if p.fix.length}<details><summary>{p.action ? T.yourself(p.fix.length) : p.area ? T.byHand(p.fix.length) : T.howTo(p.fix.length)}</summary>{@render steps(p.fix)}</details>{/if}
     </div>
   {/each}
   <h4>{T.byArea}</h4>
   <div class="dcc-tiles">
     {#each areas as a (a.id)}
       <button type="button" class="dcc-tile {a.mark}" data-act="doctor-tile" data-area={a.id} aria-expanded={open === a.id} onclick={() => toggle(a.id)}>
-        <span class="dcc-mark {a.mark}"><Icon kind={icon(a.mark)} size={14} />{a.word}</span>
+        <span class="dcc-mark {a.mark}">{@render glyph(a.mark)}{a.word}</span>
         <b>{a.name}</b>
         <span class="dcc-n">{a.on}/{a.total}{a.off ? ` · ${a.off} off` : ''}</span>
       </button>
@@ -70,7 +72,7 @@
       {#each a.rows as c (c.group)}
         <div class="dcc-row">
           <span>{nameOf(c)}</span>
-          <span class="dcc-end"><span class="dcc-mark {markOf(c)}"><Icon kind={icon(markOf(c))} size={14} />{wordOf(c)}</span>
+          <span class="dcc-end"><span class="dcc-mark {markOf(c)}">{@render glyph(markOf(c))}{wordOf(c)}</span>
             {#if markOf(c) === 'bad' || markOf(c) === 'part'}<button type="button" class="btn" data-act="doctor-seefix" onclick={() => seeFix(c.group, c.reason)}>{T.seeFix}</button>{/if}</span>
         </div>
         {#if markOf(c) === 'quiet' && c.fix.length}<details><summary>{c.reason === 'not-set-up' ? T.checkFor : T.turnOn}</summary>{@render steps(c.fix)}</details>{/if}
@@ -99,7 +101,10 @@
   .dcc-n { font-family: var(--mono); font-size: 12px; color: var(--text-2); }
   .dcc-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line-soft); padding-top: 8px; font-size: 13px; }
   .dcc-end { display: inline-flex; gap: 8px; align-items: center; }
-  .dcc summary { cursor: pointer; font-size: 13px; color: var(--text-2); line-height: 24px; }
+  /* The prototype keeps the browser's own fold marker here, not the chevron of the other folds. */
+  .dcc summary { display: list-item; list-style: revert; cursor: pointer; font-size: 13px; color: var(--text-2); line-height: 24px; }
+  .dcc summary::before { content: none; }
+  .dcc summary::-webkit-details-marker { display: inline-block; }
   .dcc-note { margin: 4px 0; }
   .dcc-steps { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 8px; font-size: 13px; }
   .dcc-cmd { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

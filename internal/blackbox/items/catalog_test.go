@@ -224,6 +224,9 @@ func TestBBCK7OtherAreasMatchRecorderSettings(t *testing.T) {
 		}
 	}
 	wantRec = append(wantRec, "counters")
+	for row := range autoRows {
+		wantRec = append(wantRec, row)
+	}
 	sort.Strings(wantRec)
 	if got := idsOf(rec, func(i Item) bool { return i.Kind != KindAlways }); !slices.Equal(got, wantRec) {
 		t.Errorf("Recorder rows in the catalog %v differ from the recorder's switches and collectors %v", got, wantRec)
@@ -231,6 +234,22 @@ func TestBBCK7OtherAreasMatchRecorderSettings(t *testing.T) {
 	for _, id := range []string{"sqlHost", "events", "dumps"} {
 		if _, ok := blackbox.CollectorOfGroup(id); !ok {
 			t.Errorf("always-on row %q names a recorder group that does not exist", id)
+		}
+	}
+}
+
+// BL-132: every figure a person can see has its own four plain sentences, and every door gets them from the same file.
+func TestBL132EveryFigureHasDetails(t *testing.T) {
+	for area, a := range Load().Areas {
+		for _, it := range a.Items {
+			if want := max(1, len(it.Figures)); len(it.Details) != want {
+				t.Errorf("%s/%s: %d details, want %d", area, it.ID, len(it.Details), want)
+			}
+			for _, d := range it.Details {
+				if d.What == "" || d.Why == "" || d.Watch == "" || d.Stored == "" {
+					t.Errorf("%s/%s: a details sentence is empty", area, it.ID)
+				}
+			}
 		}
 	}
 }

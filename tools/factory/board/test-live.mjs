@@ -223,18 +223,22 @@ test('metrics command timeout remains a timeout even after partial results', asy
 test('evidence is resolved at the gate revision and external references remain unverified', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-rev-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const source = fileURLToPath(new URL('../../../', import.meta.url));
   const root = path.join(dir, 'repo');
   const git = (cwd, args) => {
     const result = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
   };
-  // Shared objects: copying them was 1.7 GB per run, and on a busy CI PC the test sat in this clone past the 900 s limit.
-  git(dir, ['clone', '--shared', source, root]);
-  const head = git(root, ['rev-parse', 'HEAD']);
-  git(root, ['remote', 'set-url', 'origin', 'https://dummy:secret@example.test/owner/project.git']);
+  // A small repository of its own. A clone of this one reads its objects where they are, and on a slow disk git needs longer
+  // than the 500 ms the board allows it, so the answer depended on the PC.
   const tracked = 'tools/factory/board/collect.mjs';
+  fs.mkdirSync(path.dirname(path.join(root, tracked)), { recursive: true });
+  fs.writeFileSync(path.join(root, tracked), 'export {}\n');
+  git(root, ['init', '-q']);
+  git(root, ['add', '.']);
+  git(root, ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'evidence']);
+  const head = git(root, ['rev-parse', 'HEAD']);
+  git(root, ['remote', 'add', 'origin', 'https://dummy:secret@example.test/owner/project.git']); // made-up login, trufflehog:ignore
   fs.rmSync(path.join(root, ...tracked.split('/')));
   fs.writeFileSync(path.join(root, 'untracked.txt'), 'not in the commit');
   const state = { item: 'demo', stage: 'implement', stages: {}, links: { pr: 1 }, blockers: [] };

@@ -208,6 +208,21 @@ func (a *adaptiveMongoHandle) ListDatabases(ctx context.Context) ([]string, erro
 	return names, nil
 }
 
+func (a *adaptiveMongoHandle) ListCollections(ctx context.Context, database string) ([]string, error) {
+	type lister interface {
+		ListCollections(context.Context, string) ([]string, error)
+	}
+	var handle any = a.modern
+	if a.isLegacy() {
+		handle = a.current()
+	}
+	l, ok := handle.(lister)
+	if !ok {
+		return nil, errors.New("MongoDB client does not support collection listing")
+	}
+	return l.ListCollections(ctx, database)
+}
+
 func (a *adaptiveMongoHandle) Aggregate(ctx context.Context, database, collection string, pipeline mongo.Pipeline) (mongoCursor, error) {
 	if a.isLegacy() {
 		return a.current().Aggregate(ctx, database, collection, pipeline)
@@ -475,6 +490,10 @@ func (m *legacyMongoHandle) ListDatabases(ctx context.Context) ([]string, error)
 	// normal permission filtering still returns only databases visible to the
 	// authenticated principal.
 	return m.client.ListDatabaseNames(ctx, bson.D{})
+}
+
+func (m *legacyMongoHandle) ListCollections(ctx context.Context, database string) ([]string, error) {
+	return m.client.Database(database).ListCollectionNames(ctx, bson.D{})
 }
 
 func (m *legacyMongoHandle) Aggregate(ctx context.Context, database, collection string, pipeline mongo.Pipeline) (mongoCursor, error) {

@@ -501,7 +501,7 @@ func sqlCardState(it Item, pc ThisPC) *Card {
 		return nil
 	}
 	switch {
-	case q.State == "denied":
+	case q.State == "denied" || q.State == "waiting-grant":
 		if local {
 			c := with(ToneWarn, wordSQLGrant, noteSQLGrant, "")
 			if pc.SQLShowGrant {

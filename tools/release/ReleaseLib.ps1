@@ -1127,7 +1127,8 @@ function Assert-CiFullJobs($Attempt, [string]$Run, [string]$Commit) {
         throw "CI run $Run returned an incomplete or invalid job list."
     }
     $heavyJobs = @('go-tests', 'go-race', 'package', 'package-checks', 'web', 'linux-tests', 'linux-lint', 'desktop-sidecar', 'powershell-syntax')
-    $matrix = @{ 'go-tests' = 4; 'go-race' = 4; 'linux-tests' = 4; 'desktop-sidecar' = 2 }
+    # Test-TreeGreen.ps1 builds its job list from the matrices in ci.yml, so it fails when a number here is out of date.
+    $matrix = @{ 'go-tests' = 4; 'go-race' = 7; 'linux-tests' = 4; 'desktop-sidecar' = 2 }
     foreach ($name in $heavyJobs) {
         $expected = 1
         if ($matrix.ContainsKey($name)) { $expected = $matrix[$name] }

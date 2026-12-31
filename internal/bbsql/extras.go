@@ -213,6 +213,23 @@ func registerExtraStatementFrags(id, text string, rowCap int, source string, fra
 	extraCaps[text] = rowCap
 }
 
+// registerPinnedStatement adds the one reviewed statement that is not a SELECT, which therefore has no TOP and no FROM source. The
+// row cap is applied by the reader. lintStatement refuses any id but the pinned one with any text but the pinned one.
+func registerPinnedStatement(id, text string, rowCap int) {
+	if _, dup := statements[id]; dup || rowCap < 1 {
+		panic("bbsql: bad pinned statement " + id)
+	}
+	if id != lintTraceFlagsID {
+		panic("bbsql: no pinned statement is reviewed for " + id)
+	}
+	if err := lintStatement(id, text); err != nil {
+		panic("bbsql: pinned statement " + id + " fails the C2 grammar: " + err.Error())
+	}
+	statements[id] = text
+	extraStatements[id] = text
+	extraCaps[text] = rowCap
+}
+
 // registerExtraColumns maps result columns to JSON keys for the extras. The
 // same column may be mapped again only to the same key, and never differently
 // from the Standard table.
@@ -475,6 +492,9 @@ func (r *Runner) tickExtras(ctx, parent context.Context, now time.Time) error {
 		}
 		rows, err := Query(qctx, r.q, text, timeout)
 		if err != nil {
+			if r.stepsDown(parent, s, run, err) {
+				continue // still due: the next tick asks the simpler statement
+			}
 			if herr := r.extraFailed(parent, s, run, now, err, clamped); herr != nil {
 				return herr
 			}
@@ -498,9 +518,7 @@ func (r *Runner) tickExtras(ctx, parent context.Context, now time.Time) error {
 		if kind == qtextKind {
 			path = TextSamplePath(r.Dir, now) // statement text never shares a file with the numbers the read key can fetch
 		}
-		if err := r.appendSample(path, SampleDoc{
-			V: 1, T: now.UTC(), Kind: kind, Truncated: truncated, Rows: payload,
-		}); err != nil {
+		if err := r.appendSample(path, SampleDocs(now, kind, truncated, payload)...); err != nil {
 			if restore != nil {
 				restore()
 			}
@@ -512,8 +530,68 @@ func (r *Runner) tickExtras(ctx, parent context.Context, now time.Time) error {
 		run.clamps = 0
 		run.unsupported = false
 		r.lastRun[kind] = now
+		readingOver(s)
 	}
 	return nil
+}
+
+// steppingSampler is an extra with a list of statements, fullest first (BL-1590). stepDown moves to the next simpler one and says
+// false when there is none; lasting means the server cannot answer the fuller ones until the service restarts. readingOver ends one
+// reading: the next begins at the fullest statement the server has not refused.
+type steppingSampler interface {
+	stepDown(lasting bool) bool
+	readingOver()
+}
+
+// statementSteps is what a stepping extra embeds.
+type statementSteps struct {
+	ids         []string
+	step, floor int // the statement of now, and the fullest one not refused
+}
+
+func (s *statementSteps) ID() string   { return s.ids[s.step] }
+func (s *statementSteps) readingOver() { s.step = s.floor }
+func (s *statementSteps) stepDown(lasting bool) bool {
+	if s.step+1 >= len(s.ids) {
+		return false
+	}
+	s.step++
+	if lasting {
+		s.floor = s.step
+	}
+	return true
+}
+
+// stepsDown moves a stepping extra to its simpler statement after a failure that belongs to the statement, so a figure added to a
+// statement can never cost the figures it already had. A refused view or a missing column lasts until the service restarts. A
+// statement that timed out or failed otherwise is given up for this reading only: the full one is asked once at the next.
+func (r *Runner) stepsDown(parent context.Context, s Sampler, run *extraRun, err error) bool {
+	st, ok := s.(steppingSampler)
+	if !ok || parent.Err() != nil || IsCeilingFailure(err) {
+		return false
+	}
+	code, lasting, until := Classify(err).Code, false, "for this reading"
+	switch code {
+	case CodeNotSupported, CodePermission:
+		lasting, until = true, "from now on"
+	case CodeTimeout, CodeQuery:
+	default:
+		return false
+	}
+	if !st.stepDown(lasting) {
+		return false
+	}
+	run.epoch++
+	run.skipUntil = time.Time{}
+	r.logf("extra %s: %s, reading less %s", s.Kind(), code, until)
+	return true
+}
+
+// readingOver tells a stepping extra that its reading ended, with an answer or without one.
+func readingOver(s Sampler) {
+	if st, ok := s.(steppingSampler); ok {
+		st.readingOver()
+	}
 }
 
 // extraFailed routes one extra's failure. Only a failure that is
@@ -525,6 +603,7 @@ func (r *Runner) tickExtras(ctx, parent context.Context, now time.Time) error {
 func (r *Runner) extraFailed(parent context.Context, s Sampler, run *extraRun, now time.Time, err error, clamped bool) error {
 	e := Classify(err)
 	run.epoch++ // the next observation of this extra must rebaseline
+	readingOver(s)
 	if parent.Err() != nil {
 		return e // a service stop is nobody's fault
 	}

@@ -220,6 +220,7 @@ export const REASON_TEXT: Record<string, string> = {
   unreachable: 'The server could not be reached. Try again.',
   unreadable: 'The server sent an answer that could not be read.',
   'cases-unavailable': 'Imported cases are not available in this session.',
+  'cases-folder-missing': 'The folder that holds the cases is missing. Put it back, then try again.',
   'case-not-found': 'That case was not found. It may have been erased.',
   'case-closed': 'This case is closed, so nothing can be imported into it.',
   'case-changed': 'This case changed in another tab. The list now shows how it is.',

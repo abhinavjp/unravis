@@ -197,6 +197,9 @@ func (s *Store) createFor(ctx context.Context, title, requestID string, pass []b
 func (s *Store) lockCase(dir string, id casestore.CaseID) (release func(), h *caseState, erasing bool, err error) {
 	deadline := time.Now().Add(lockCaseWait)
 	for {
+		if s.beforeCaseLock != nil {
+			s.beforeCaseLock()
+		}
 		release, err = sealedfile.Lock(dir)
 		if err != nil {
 			return nil, nil, false, err

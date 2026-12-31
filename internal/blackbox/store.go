@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 )
@@ -48,6 +47,10 @@ type Store struct {
 	m    Manifest
 	cur  recFile
 	curN string
+	// cutN and cutAt remember a failed write that could not be cut off its file (rollbackLocked): the file and the size it
+	// must go back to. openFileLocked mends it before anything is written after it (BL-1564).
+	cutN  string
+	cutAt int64
 
 	// wrapFile lets tests put a failing writer around the opened file.
 	wrapFile func(*os.File) recFile
@@ -64,6 +67,7 @@ type Store struct {
 	firstOfRun    bool
 	priorClean    bool
 	lastMax       time.Time                  // newest sample time written (by time, not by order)
+	lastT         time.Time                  // time of the sample written last (by order); the newest on record at the open
 	lastThrottle  map[throttleMark]time.Time // most recent marker per group and reason
 	lastScheduled map[string]scheduledSeen   // most recent scheduled marker per group
 	manifestOK    bool                       // false when the last manifest write failed
@@ -91,6 +95,11 @@ type Store struct {
 	suppressedManifestRebuilt int
 	needManifestWrite         bool
 	unsynced                  int
+
+	// sum is what the store remembers of the per-minute summaries (summary_build.go). It has its own lock.
+	sum summaryBook
+	// removeSummaryFile replaces os.Remove for a summary housekeeping drops. Only tests set it.
+	removeSummaryFile func(string) error
 }
 
 // Sample fsync batching, used only at an interval under syncPerSampleFrom.
@@ -109,7 +118,8 @@ const (
 // OpenStore opens (and when needed creates) the recordings folder. It repairs
 // what an unclean stop can leave: a torn last line, a file missing from the
 // manifest, a manifest that is not there or not readable. A folder written by a
-// newer recorder is refused.
+// newer recorder is refused. A drive that is full does not stop the open: the
+// store then reports ManifestWritable false until a later write lands.
 func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	if opt.Now == nil {
 		opt.Now = time.Now
@@ -121,7 +131,7 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	now := s.now().UTC()
 
 	m, err := readManifest(dir)
-	rebuilt := false
+	rebuilt, unreadable := false, false
 	switch {
 	case err == nil:
 	case errors.Is(err, os.ErrNotExist):
@@ -134,7 +144,7 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 		bad := filepath.Join(dir, fmt.Sprintf("%s.bad-%s", ManifestName, now.Format("20060102T150405Z")))
 		_ = os.Rename(filepath.Join(dir, ManifestName), bad)
 		m = Manifest{Format: FormatVersion, Created: now}
-		rebuilt = true
+		rebuilt, unreadable = true, true
 	}
 	// The interval the previous run ticked at, before this run's settings go in.
 	prior := m.EffectiveIntervalSeconds
@@ -161,7 +171,9 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	s.reconcile(now)
 
 	// A manifest that still says running means the last run did not stop cleanly.
-	s.priorClean = s.m.State != ManifestRunning
+	// So does a manifest that could not be read: a clean stop writes "stopped" with a flush, so what is left unreadable
+	// is what a crash or a power loss leaves (BL-1503). Its runs are gone with it; the restart is still told as one.
+	s.priorClean = s.m.State != ManifestRunning && !unreadable
 	if !s.priorClean && len(s.m.Runs) > 0 {
 		last := &s.m.Runs[len(s.m.Runs)-1]
 		if last.Stop == nil {
@@ -174,7 +186,7 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	}
 	// Every start after an earlier run says so, whether or not the hole is long
 	// enough to be a gap (a short restart is otherwise invisible).
-	if len(s.m.Runs) > 0 {
+	if len(s.m.Runs) > 0 || unreadable {
 		detail := RestartAfterCrash
 		if s.priorClean {
 			detail = RestartAfterStop
@@ -183,6 +195,7 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	}
 	if s.m.LastSample != nil {
 		s.lastMax = *s.m.LastSample
+		s.lastT = s.lastMax
 	}
 	s.m.Runs = append(s.m.Runs, RunEntry{ID: opt.RunID, Start: now, Version: opt.Version})
 	if len(s.m.Runs) > maxRuns {
@@ -191,7 +204,14 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	s.m.State = ManifestRunning
 	s.m.Probe = Probe{Enabled: false}
 	if err := s.writeManifestLocked(true); err != nil {
-		return nil, err
+		// A drive with no room left is the one start failure the recorder can cure itself: its housekeeping removes old
+		// recordings, and a pause ends when space comes back. Refusing to start leaves a service that is restarted every
+		// minute into the same failure, with no status page and no disk-low state (BL-1500). The manifest is current in memory and is
+		// written by the next event or sample. Any other failure (no right to write, no such drive) still stops the start.
+		if !isDiskFull(err) {
+			return nil, err
+		}
+		s.needManifestWrite = true
 	}
 	return s, nil
 }
@@ -211,14 +231,15 @@ func listRecordingFiles(dir string) []string {
 	return out
 }
 
-// removeStrayTemps deletes temporary files an interrupted write left behind.
+// removeStrayTemps deletes the temporary files an interrupted write of the store left behind (the manifest's and the
+// summaries'). Another program's file with ".tmp-" in its name is not ours and stays (BL-1593).
 func removeStrayTemps(dir string) {
 	ents, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
 	for _, e := range ents {
-		if !e.IsDir() && strings.Contains(e.Name(), ".tmp-") {
+		if !e.IsDir() && (isStoreTemp(e.Name()) || isSummaryTemp(e.Name())) {
 			_ = os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}
@@ -528,7 +549,7 @@ func sameProbationNames(a, b []GroupProbation) bool {
 
 // SetSelf sets the self block of this run's record (heap, private bytes,
 // handles, tick time and their peaks). It is in memory only; the file picks it
-// up at the next manifest write (every five minutes, an event, or the stop).
+// up at the next manifest write (manifestWriteEvery, an event, or the stop).
 func (s *Store) SetSelf(st SelfStats) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -580,6 +601,10 @@ func (s *Store) Append(smp Sample, causeHint string) error {
 	}
 	before, err := s.cur.Seek(0, 2)
 	if err != nil {
+		// A handle whose drive went away stays dead after the drive is back. Kept, it would refuse every sample until the
+		// hour rolls; closed, the next sample opens the file again (BL-1560).
+		_ = s.cur.Close()
+		s.cur, s.curN = nil, ""
 		return err
 	}
 	if _, err := s.cur.Write(line); err != nil {
@@ -598,8 +623,12 @@ func (s *Store) Append(smp Sample, causeHint string) error {
 	}
 
 	// The sample is on disk; now the bookkeeping.
-	if !s.lastMax.IsZero() {
-		if smp.T.Before(s.lastMax) {
+	// A sample is judged against the one written just before it, not against the newest time on record: after the
+	// clock is set back, every sample until the clock passes the old newest time is "before the newest one", and one
+	// event each would push everything else out of the event window and hide a real hole in that stretch (BL-1501).
+	// The step back itself is the event, once; the detail still says how far behind the newest time it is.
+	if !s.lastT.IsZero() {
+		if smp.T.Before(s.lastT) {
 			s.event(smp.T, EventClockBack, fmt.Sprintf("sample is %.1f s before the newest one", s.lastMax.Sub(smp.T).Seconds()))
 			mustWrite = true
 		} else {
@@ -617,9 +646,9 @@ func (s *Store) Append(smp Sample, causeHint string) error {
 			if s.firstOfRun {
 				// A restart is judged against 1.5 x the interval the earlier run
 				// was ticking at, not 3 x the new run's base.
-				g, ok = gapOver(s.lastMax, smp.T, RestartGapLimit(s.priorInterval), cause)
+				g, ok = gapOver(s.lastT, smp.T, RestartGapLimit(s.priorInterval), cause)
 			} else {
-				g, ok = GapBetween(s.lastMax, smp.T, s.gapInterval, cause)
+				g, ok = GapBetween(s.lastT, smp.T, s.gapInterval, cause)
 			}
 			if ok {
 				s.m.Gaps = append(s.m.Gaps, g)
@@ -631,6 +660,7 @@ func (s *Store) Append(smp Sample, causeHint string) error {
 		}
 	}
 	s.firstOfRun = false
+	s.lastT = smp.T
 	if smp.T.After(s.lastMax) {
 		s.lastMax = smp.T
 	}
@@ -665,7 +695,8 @@ func (s *Store) Append(smp Sample, causeHint string) error {
 // O_APPEND): on Windows a handle opened with O_APPEND has no right to change the
 // file's length, so Truncate on it is refused and the half line would stay and
 // get the next sample glued onto it. If the handle still cannot truncate, the
-// file is closed and cut by name; the next Append reopens it.
+// file is closed and cut by name; the next Append reopens it. When that fails
+// too (the drive is gone), the cut is left for the reopening (BL-1564).
 func (s *Store) rollbackLocked(before int64) {
 	if err := s.cur.Truncate(before); err == nil {
 		return
@@ -674,6 +705,7 @@ func (s *Store) rollbackLocked(before int64) {
 	_ = s.cur.Close()
 	s.cur, s.curN = nil, ""
 	if err := os.Truncate(filepath.Join(s.dir, name), before); err != nil {
+		s.cutN, s.cutAt = name, before
 		// Fixed code only (C10): the file name, the folder path and the OS
 		// error text must never reach the manifest, which ships in snapshots.
 		s.event(s.now(), EventWriteFailed, codeWriteFailed)
@@ -845,7 +877,29 @@ func (s *Store) openFileLocked(name string) error {
 	if s.wrapFile != nil {
 		s.cur = s.wrapFile(f)
 	}
+	if s.cutN == name {
+		if err := s.finishCutLocked(); err != nil {
+			_ = s.cur.Close()
+			s.cur, s.curN = nil, ""
+			return err
+		}
+		s.cutN = ""
+	}
 	return nil
+}
+
+// finishCutLocked takes the rest of a failed write off the file just opened, so the next sample is not glued onto half a line and
+// lost with it (BL-1564). When the file still cannot be cut, a line end closes the half line: readers skip a line that is no sample.
+func (s *Store) finishCutLocked() error {
+	end, err := s.cur.Seek(0, 2)
+	if err != nil || end <= s.cutAt { // never made longer: the file may have been replaced or cut since
+		return err
+	}
+	if s.cur.Truncate(s.cutAt) == nil {
+		return nil
+	}
+	_, err = s.cur.Write([]byte{'\n'})
+	return err
 }
 
 // manifestRetryPause is the one pause before the single retry of a manifest
@@ -863,8 +917,9 @@ func (s *Store) pause(d time.Duration) {
 // writeManifestLocked rewrites the manifest through a temporary file and a
 // rename. A remote reader holding the file open can make the rename fail on
 // Windows; a write on the way is left for the next sample and a write that must
-// land is retried once, so a reader never stops the recording. sync forces the
-// data to disk first.
+// land is retried once, so a reader never stops the recording. sync says the
+// write must land (one retry, and the error is returned); the data is flushed
+// to disk before the rename either way.
 func (s *Store) writeManifestLocked(sync bool) error {
 	s.m.normalize()
 	s.m.Updated = s.now().UTC()
@@ -889,7 +944,10 @@ func (s *Store) writeManifestLocked(sync bool) error {
 		if i > 0 {
 			s.pause(manifestRetryPause)
 		}
-		if werr = writeFileAtomicSync(path, data, 0o644, sync); werr == nil {
+		// Always flushed before the rename (BL-1503): a rename can outlive a power loss that the bytes did not, which
+		// leaves a manifest of the right length holding nothing, and with it the events, gaps and runs of the recording.
+		// The file is small and is written on an event, an hour roll or every manifestWriteEvery, never per sample.
+		if werr = manifestWriteFn(path, data, 0o644, true); werr == nil {
 			s.manifestOK = true
 			s.needManifestWrite = false
 			s.lastWrite = s.now()
@@ -902,6 +960,9 @@ func (s *Store) writeManifestLocked(sync bool) error {
 	}
 	return nil
 }
+
+// manifestWriteFn writes the manifest file. Tests replace it to stand for a drive with no room left.
+var manifestWriteFn = writeFileAtomicSync
 
 func writeFileAtomicSync(path string, data []byte, perm os.FileMode, sync bool) error {
 	dir := filepath.Dir(path)
@@ -965,6 +1026,7 @@ func (s *Store) remove(name string, write bool) error {
 	if err := rm(filepath.Join(s.dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	s.removeSummary(name) // the per-minute summary goes with its recording (BL-1009)
 	kept := s.m.Files[:0]
 	for _, f := range s.m.Files {
 		if f.Name != name {

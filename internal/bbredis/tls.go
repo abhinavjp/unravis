@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
 	"unicode/utf8"
 
 	"api-audit-explorer/internal/sealedfile"
@@ -299,15 +298,9 @@ func RestoreTLS(dir string, snapshot []byte) error {
 	return nil
 }
 
-// TLSModTime is the time of the sealed file, or the zero time when there is none. The collector uses it to see that the owner
-// saved or removed the setting.
-func TLSModTime(dir string) time.Time {
-	fi, err := os.Stat(tlsPath(dir))
-	if err != nil {
-		return time.Time{}
-	}
-	return fi.ModTime()
-}
+// TLSMark is the sealed TLS setting as it is now, or that none is saved. The collector uses it to
+// see that the owner saved or removed the setting.
+func TLSMark(dir string) sealedfile.Mark { return sealedfile.MarkOf(tlsPath(dir)) }
 
 // ---- error stages ----
 

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -74,6 +75,13 @@ type FactsGroup struct {
 	// (BL-798). Absent when IIS is not installed.
 	IISBindings *SetFact `json:"iisBindings,omitempty"`
 	IISPools    *SetFact `json:"iisPools,omitempty"`
+	// The five diagnostic batches (BL-1670 to BL-1674). Each block is filled by its own file, facts_<name>.go, and is
+	// absent when nothing in it was read.
+	Host     *HostFacts     `json:"host,omitempty"`     // batch A: processor, memory, licence, time source, listeners, hosts and proxy flags
+	Changes  *ChangeFacts   `json:"changes,omitempty"`  // batch B: what changed (deploys, installs, restarts)
+	Expiry   *ExpiryFacts   `json:"expiry,omitempty"`   // batch C: certificates, secrets and headroom
+	Platform *PlatformFacts `json:"platform,omitempty"` // batch D: virtual machine, cloud and container limits
+	Security *SecurityFacts `json:"security,omitempty"` // batch E: security software and filter drivers
 	// Unread names the questions that could not be answered (access denied, not present), so a gap is visible.
 	Unread []string `json:"unread,omitempty"`
 }
@@ -116,13 +124,21 @@ func setFact(entries []string) *SetFact {
 // store; elsewhere it answers nothing. It is a variable so tests run without Windows.
 var factsPlatform = readFactsPlatform
 
-type factsGroup struct{ read func() *FactsGroup }
+// factsSettings is the recorder's settings, for the readers that need the watched targets.
+var factsSettings atomic.Pointer[Config]
 
-func newFactsGroup(GroupDeps) (Group, error) {
+type factsGroup struct {
+	read    func() *FactsGroup
+	targets func() []ResolvedTarget // the watched programs; nil when none are selected
+}
+
+func newFactsGroup(d GroupDeps) (Group, error) {
 	if !factsSupported {
 		return nil, errNotApplicable
 	}
-	return &factsGroup{read: factsPlatform}, nil
+	cfg := d.Config
+	factsSettings.Store(&cfg)
+	return &factsGroup{read: factsPlatform, targets: d.Targets}, nil
 }
 
 func (g *factsGroup) Name() string   { return "facts" }
@@ -133,12 +149,16 @@ func (g *factsGroup) Collect(time.Time, float64) (any, error) {
 	if f == nil {
 		return nil, errGroupUnavailable
 	}
+	if f.Platform != nil && g.targets != nil {
+		factsWatchedLimits(f.Platform, g.targets())
+	}
 	return boundFacts(f), nil
 }
 
 // boundFacts sorts, deduplicates and caps what the platform returned.
 func boundFacts(f *FactsGroup) *FactsGroup {
 	out := *f
+	boundBatchFacts(&out)
 	out.OS = clip(out.OS)
 	out.IIS = clip(out.IIS)
 	out.TimeZone = clip(out.TimeZone)

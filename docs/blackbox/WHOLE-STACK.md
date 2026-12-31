@@ -29,6 +29,7 @@ Host recorder (service `UnravisBlackbox`, LocalSystem, every 15 s, 7 days, 2 GB 
 | Redis on this machine (INFO, commandstats, slowlog, latency, client counts) | `redis` (collector `redis.info`) | built, not live-verified; `set-redis-password` seals a password |
 | Snapshot (copy recordings to `snapshots\`) | CLI `snapshot` | built |
 | Watch list (app pools, services, up to 32) | `targets` | built |
+| Windows services: state, last change, restart count, exit code while stopped (default list plus up to 8 added names, at most 16 a reading; names only, never a path, command line or account) | `services` (collector `host.services`) | built, not live-verified (BL-1008); see [SERVICE-STATE.md](SERVICE-STATE.md) |
 
 SQL service `UnravisBlackboxSql` (own Windows service, virtual account, opt-in): 7 Standard samplers (requests, waits, schedulers, semaphores, tempdb, filestats, ag) plus 17 "Everything" extras (perfctr, mem, memclerks, conns, trans, waiting, agdetail, locks, facts, factsdb, factscfg, grants, workers, pendingio, latches, rg, qhash) and the separate query text sampler (qtext, opt-in). Also built: `setup-sql`, `set-sql-login` (sealed), query hash, scrubbed query text opt-in. **All unit-tested on Linux. None verified on a live SQL Server** (BL-141, BL-551, BL-552, BL-555, BL-548, BL-549, BL-550).
 
@@ -115,6 +116,8 @@ From your PC: the remote tool gets one new write action, `BlackboxConfig`, that 
 
 Auto-snapshot (opt in): when the recorder sees a trigger (crash dump written, service restart, low disk, SQL blocking over N minutes) it makes a small bundle. Capped to 5 and 500 MB.
 
+Built 26 Dec 2026 (BL-697), not live-verified. The log tails are not scrubbed text: a line is reduced to its time, a fixed kind and numbers, and any other line is only counted (`bundle_logs.go`). The triggers are switched on one by one with `unravis-blackbox config set autoSnapshot...` (`autosnapshot.go`; limits and cost in `AUTO-SNAPSHOT-FOOTPRINT.md`).
+
 **Pull**: the existing read-only Salt tool reads files only inside allowed folders, as text. A zip is binary and can be large. Proposal: a `LogPull` recipe that reads the bundle in base64 chunks (about 64 KB each) with sha256 check at the end, only inside the `snapshots\` folder. **Not verified**: Salt master limits on output size, speed over your link, whether 100 MB is practical. First test: pull a 5 MB bundle from one server. Fallback if too slow: bundle goes to a share you name.
 
 ### 4.6 Live view
@@ -156,7 +159,7 @@ Level: **N** numbers, **P** path only, **F** file facts (size/time/hash), none r
 |---|---|---|---|
 | IIS site, binding, app pool settings (recycle, identity name, runtime, queue length, limits) | N, P | explains restarts | identity names scrubbed on request |
 | IIS logs folders, HTTPERR, FREB (failed request tracing) folders | P, F | the logs you read later | exists as catalogue, add HTTPERR and FREB |
-| Windows Service Control Manager changes: crash, restart, start-failed | N | pairs with events | via the events group once BL-604 is fixed |
+| Windows Service Control Manager changes: crash, restart, start-failed | N | pairs with events | the event log entries: numbers only, via the events group once BL-604 is fixed, not recorded by the services group. The state changes themselves (running, stopped, when, restarts, exit code) are recorded by the `services` group (BL-1008, built, not live-verified) |
 | Scheduled tasks: last run result, next run | N | silent failures | names only |
 | Certificates: subject, thumbprint, expiry date for local machine store | N | expiry outages | no private keys, ever |
 | Pending reboot, last boot time, hotfix list | N | "what changed" | |

@@ -38,6 +38,8 @@ Key states (one prototype selector per state. Fidelity screenshots at 1440×900 
 
 Primary buttons: Open status, Check connection, Change the whole connection, Save and check, Save anyway, Copy the fix, Done, Back, Close.
 
+Recorder rows off until switched on (26 Dec 2026, under the owner's standing authority for small reversible UI additions, cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L): after the file paths row come IIS requests by page pattern (needs IIS request logs), outgoing port use, and four automatic snapshot triggers. None is in Recommended or Light. Saving one of them on a recorder that does not know it is refused with a plain sentence.
+
 Data: status, settings and available fixes come from the recorder. The prototype's switches set up the equivalent browser fixtures for comparison.
 
 Amendments approved by nachi 13 Dec 2026 (the prototype now matches the built app):
@@ -71,4 +73,56 @@ Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcVte17MjmjWPkzCTwRtVorF
 ### 23 Dec 2026 (owner approval on the decision card cmsg_01VVUHoHEyyvssnDwyqE3iAcVte17MjmjWPkzCTwRtVorF)
 
 - SQL "What to record" gains six Light checks: "Processor split", "Running Agent jobs" and "Failed Agent jobs" under Sessions and work; "Backup age", "Last consistency check" and "Damaged pages" under Disk and availability.
-- Everything reads "Adds 21 extra checks, all read only."
+- Everything reads "Adds 22 extra checks, all read only."
+
+### 26 Dec 2026: event source, time and meaning in "What happened" (BL-1141)
+
+A minor, reversible addition under the owner's standing authority of 26 Dec 2026, drawn in
+`docs/prototypes/blackbox-investigate/index.html` (screen "What happened") and described in its SPEC.md. The approved status
+prototype does not draw the inside of the charts pop-up, so no drawn state of it changes.
+
+- The table under "Windows events in this range" has the columns Level, Source, Event ID, Count, When and Meaning; on a phone each
+  event is a small card. The Log column is gone: the log is in the tooltip of the source.
+- One row per log, event ID, level and source, so the same event ID from two sources is two rows. Four rows are listed, then
+  "Show N more" and "Show fewer".
+- Source: the everyday word with the Windows name in brackets ("Storage driver (storvsc)"), or the name alone; "Could not be
+  read" and "Unlisted source" for the recorder's two codes without a name; "Not recorded" for a recording made before the
+  source was kept, with the line "Some events have no source. An older recorder did not save it." above the table.
+- When: the first time, or "first to last"; with the day when the range covers more than one day.
+- Meaning: the fixed line of the recorder's table without its last bracket (the whole line is the tooltip); an older row keeps
+  "Usually means: ..."; with none, "Unravis has no meaning for this event. Look up ID in Event Viewer."
+- Kept from today: the fold, its heading, the hint under it and "No events were recorded in this time range."
+- Data: `eventProviders` of the series answer; the words come from `internal/blackbox/events_providers.go`, as for
+  `unravis blackbox events` and `blackbox_get_events`.
+
+Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L
+
+## Next-step words and Escape (BL-1204, 28 Dec 2026)
+
+- After a save the next step reads "Next: check What to record, below."
+- Escape on the other-server save warning answers Cancel; focus goes back to Save. The form stays open.
+- Escape on the Add sources "Leave this form?" question means Keep editing (already built).
+
+Decided under the owner's small-change authority (26 Dec 2026).
+
+Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L
+
+## Load warning beside Heaviest queries (BL-1195, BL-1203, 28 Dec 2026)
+
+- SQL Server, What to record: while the saved selection runs Heaviest queries outside the Deep level and the box is ticked, the
+  `loadWarning` sentence of the record answer sits under that row, unchanged. No answer field, no line. Unticking the box hides it.
+- Not shown for a tick that is not saved yet: only the server knows the level.
+
+Owner decision D3 (17 Dec 2026: allow it, with a load warning); placement decided under the small-change authority (26 Dec 2026).
+
+Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L
+
+## Load warning in the Place a Blackbox pop-up (BL-1195, 29 Dec 2026)
+
+- SQL step (also Change on the card): while Heaviest queries is ticked and the server says the picks on screen are outside the Deep
+  level, its `loadWarning` sentence sits under that row, unchanged. The ticks are not saved yet, so the pop-up asks
+  `POST /api/blackbox/validate` with them. No answer, no line.
+
+Owner decision D3 (17 Dec 2026: allow it, with a load warning); placement decided under the small-change authority (26 Dec 2026).
+
+Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L

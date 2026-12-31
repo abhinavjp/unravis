@@ -37,8 +37,8 @@
 .PARAMETER Repo       Repository folder. Default: the one saved by -Install, else the checkout this script is in.
 .PARAMETER Install    Copy the scripts to %LOCALAPPDATA%\Unravis\maint, save the repository folder, and register the hourly user-level task
                       'Unravis-Housekeeping' (this is what makes the cleanup run on a checkout that does not have the hooks yet). Re-run after
-                      the scripts change. It also removes the older daily 'Unravis-CleanScratch' task. Run it from a NORMAL terminal:
-                      it refuses when a marker file written under %LOCALAPPDATA% turns up in a Packages\*\LocalCache\Local mirror (the Claude
+                      the scripts change. It also removes the older daily 'Unravis-CleanScratch' task. Run it from a NORMAL terminal.
+                      The main guard is the write probe (the other checks only back it up): it refuses when a marker file written under %LOCALAPPDATA% turns up in a Packages\*\LocalCache\Local mirror (the Claude
                       desktop app sandbox redirects file writes there while $env:LOCALAPPDATA still shows the real path), when the probe
                       cannot be completed, when the package is Claude_*, and when the script itself sits in such a redirect folder, because the
                       installed copy would land there and the hourly task would keep running the old one. Having a package identity alone
@@ -161,16 +161,22 @@ function Get-WorktreeKeepReason {
         $pp = [IO.Path]::GetFullPath($p).TrimEnd('\')
         if ($pp -ieq $Path -or $pp.StartsWith($Path + '\', [StringComparison]::OrdinalIgnoreCase)) { return 'the main checkout or the checkout in use' }
     }
+    # The owner's own list protects a worktree at, inside or around a listed folder; a list that cannot be read protects them all.
+    try { $kept = @(Get-StorageKeepList $script:KeepFile) } catch { return 'storage-keep.txt could not be read' }
+    foreach ($k in $kept) {
+        if ("$Path\".StartsWith("$k\", [StringComparison]::OrdinalIgnoreCase) -or "$k\".StartsWith("$Path\", [StringComparison]::OrdinalIgnoreCase)) { return 'storage-keep.txt protects it' }
+    }
     $it = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
     if (-not $it) { return $null }
     if ($it.Attributes -band [IO.FileAttributes]::ReparsePoint) { return 'is a link' }
     $fwd = $Path.Replace("\", "/")
     foreach ($line in $Running) { if ($line.IndexOf($Path, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $line.IndexOf($fwd, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return 'a running process names it' } }
-    # A worktree inside a Claude session folder follows that session: a recently written transcript means it may be in use.
+    # A worktree inside a Claude session folder follows that session: a recently written transcript means it may be in use. A session that
+    # is not known here falls through: the worktree then still has to be quiet, clean and merged, so nothing in it can be lost.
     $sm = [regex]::Match($Path, '(?i)\\Temp\\claude\\[^\\]+\\([^\\]+)(\\|$)')
     if ($sm.Success -and $null -ne $OwnerDirs) {
         $ov = Get-OwnerVerdict -Id $sm.Groups[1].Value -OwnerDirs $OwnerDirs -IdleMinutes $IdleMinutes -Clock $Clock
-        if ($ov -like 'its transcript changed*') { return 'its Claude session may be alive' }
+        if ($ov -like 'its transcript changed*' -or $ov -like 'more than one session*' -or $ov -like 'a project folder could not be read*') { return 'its Claude session may be alive' }
     }
     # If a Claude project folder exists under this worktree's own name, anything in it (at any depth) that changed within the same
     # -AgeHours window the worktree itself must have been quiet for keeps the worktree. A folder that cannot be read keeps it too.
@@ -213,7 +219,7 @@ function Get-WorktreeKeepReason {
     foreach ($l in $ig) {
         if ($l -notmatch '^!! (.+)$') { continue }
         $rel = $Matches[1].Trim('"')
-        if ($rel -notmatch '(^|/)(node_modules|dist|\.cache|\.vite|coverage)/$') { return 'ignored files that are in no branch (' + $rel + ')' }
+        if ($rel -notmatch '(^|/)(node_modules|dist|\.cache|\.vite|coverage|__pycache__|\.pytest_cache)/$') { return 'ignored files that are in no branch (' + $rel + ')' }
     }
     return $null
 }
@@ -353,6 +359,8 @@ function Get-RepoFolder {
     $cfg = Join-Path $Dir 'housekeeping.json'
     if (Test-Path -LiteralPath $cfg) {
         try { $c = Get-Content -LiteralPath $cfg -Raw | ConvertFrom-Json; if ($c.repo -and (Test-Path -LiteralPath $c.repo -PathType Container)) { return [string]$c.repo } } catch { }
+        # A saved repository that is away for a moment must not be replaced by whatever checkout this copy runs from.
+        return $null
     }
     $top = Get-GitLines -Dir $PSScriptRoot -GitArgs @('rev-parse', '--show-toplevel')
     if ($top) { return [IO.Path]::GetFullPath($top[0]) }
@@ -386,9 +394,11 @@ function Get-PackageFullName {
 function Test-LocalAppDataRedirect {
     param([string]$LocalAppData, [string]$PackagesRoot, [scriptblock]$AfterWrite = $null)
     $rel = 'Unravis\.probe-' + [guid]::NewGuid().ToString('N')
-    $probeDir = Join-Path $LocalAppData $rel
-    $marker = Join-Path $probeDir 'marker.txt'
+    $probeDir = $null
     try {
+        # Join-Path throws on a drive that does not exist: inside the try, so it answers 'failed' like any other probe that cannot run (BL-744).
+        $probeDir = Join-Path $LocalAppData $rel -ErrorAction Stop
+        $marker = Join-Path $probeDir 'marker.txt' -ErrorAction Stop
         New-Item -ItemType Directory -Force -Path $probeDir -ErrorAction Stop | Out-Null
         Set-Content -LiteralPath $marker -Value 'unravis redirect probe' -ErrorAction Stop
         if ($null -ne $AfterWrite) { & $AfterWrite $rel }
@@ -402,7 +412,7 @@ function Test-LocalAppDataRedirect {
         return 'direct'
     } catch { return 'failed' } finally {
         # the unique marker folder goes from the real path and from every mirror (a redirected write may have landed there)
-        Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue
+        if ($probeDir) { Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue }
         if ($PackagesRoot -and (Test-Path -LiteralPath $PackagesRoot -PathType Container)) {
             foreach ($pkg in @(Get-ChildItem -LiteralPath $PackagesRoot -Directory -Force -ErrorAction SilentlyContinue)) {
                 Remove-Item -LiteralPath (Join-Path (Join-Path $pkg.FullName 'LocalCache\Local') $rel) -Recurse -Force -ErrorAction SilentlyContinue
@@ -441,18 +451,59 @@ function Get-InstallRefusal {
     return $null
 }
 
+# Install-CleanupFiles: replaces the installed scripts together. Every file is copied aside and checked first, so a missing, unreadable or broken
+# source changes nothing, and it waits for a running cleanup, which must not load half of the old and half of the new.
+function Install-CleanupFiles {
+    param([string]$Dir, [Collections.IDictionary]$Files, [int]$WaitSeconds = 120)
+    $ErrorActionPreference = 'Stop'
+    $stage = Join-Path $Dir ".install-$PID"
+    $lock = $null
+    try {
+        foreach ($name in $Files.Keys) {
+            $to = Join-Path $stage $name
+            New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
+            Copy-Item -LiteralPath $Files[$name] -Destination $to
+            if ($name -notlike '*.ps1') { continue }
+            $bad = $null
+            [Management.Automation.Language.Parser]::ParseFile($to, [ref]$null, [ref]$bad) | Out-Null
+            if ($bad) { throw "$name is not a valid script, so nothing was installed: $($bad[0].Message)" }
+        }
+        $until = (Get-Date).AddSeconds($WaitSeconds)
+        while (-not $lock) {
+            try { $lock = [IO.File]::Open((Join-Path $Dir 'housekeeping.lock'), 'OpenOrCreate', 'ReadWrite', 'None') } catch {
+                if ((Get-Date) -ge $until) { throw 'a cleanup is still running, so nothing was installed' }
+                Start-Sleep -Milliseconds 500
+            }
+        }
+        foreach ($name in $Files.Keys) {
+            $to = Join-Path $Dir $name
+            New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
+            Move-Item -LiteralPath (Join-Path $stage $name) -Destination $to -Force
+        }
+    } finally {
+        if ($lock) { $lock.Dispose() }
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Register-HousekeepingTask {
     param([string]$RepoFolder)
     $refusal = Get-InstallRefusal -Self $PSCommandPath -LocalAppData $env:LOCALAPPDATA
     if ($refusal) { throw $refusal }
+    $ErrorActionPreference = 'Stop'
+    if (-not $RepoFolder) { throw 'the repository folder saved in housekeeping.json cannot be found, so nothing was installed. Pass -Repo to choose another.' }
     $dir = Get-StateDir
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $self = [IO.Path]::GetFullPath($PSCommandPath)
     if ($self -match '(?i)\\Temp\\claude\\') { throw 'Run -Install from the repository checkout, not from a Temp\claude folder: the cleanup itself prunes it.' }
-    Copy-Item -LiteralPath $self -Destination (Join-Path $dir 'Housekeeping.ps1') -Force
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Clean-Scratch.ps1') -Destination (Join-Path $dir 'Clean-Scratch.ps1') -Force
     if (-not $script:HiddenTaskScript) { throw 'HiddenTask.ps1 was not found next to this script or in tools/factory/tasklog, so the task cannot be registered hidden.' }
-    if ((Join-Path $dir 'HiddenTask.ps1') -ne $script:HiddenTaskScript) { Copy-Item -LiteralPath $script:HiddenTaskScript -Destination (Join-Path $dir 'HiddenTask.ps1') -Force }
+    $tools = Split-Path $PSScriptRoot
+    Install-CleanupFiles -Dir $dir -Files ([ordered]@{
+        'Clean-Scratch.ps1' = Join-Path $PSScriptRoot 'Clean-Scratch.ps1'; 'HiddenTask.ps1' = $script:HiddenTaskScript; 'StorageGuard.ps1' = Join-Path $PSScriptRoot 'StorageGuard.ps1'
+        # The guard asks whose Docker it is before using it; same layout as tools/, so the import inside it resolves.
+        'ci\docker-owner.mjs' = Join-Path $tools 'ci\docker-owner.mjs'; 'factory\dashboard\peer.mjs' = Join-Path $tools 'factory\dashboard\peer.mjs'
+        'Housekeeping.ps1' = $self
+    })
     $launcher = Install-HiddenLauncher
     @{ repo = $RepoFolder } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dir 'housekeeping.json') -Encoding utf8
     $pwsh = (Get-Command pwsh -ErrorAction Stop).Source
@@ -462,12 +513,11 @@ function Register-HousekeepingTask {
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 3650)
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew -Hidden
     Register-ScheduledTask -TaskName $script:HkTask -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'StorageGuard.ps1') -Destination (Join-Path $dir 'StorageGuard.ps1') -Force
     # Every 5 minutes: free-space watch, forecast and safe cleanup (writes storage-state.json).
     $guardArgs = @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $dir 'StorageGuard.ps1'))
     $guardAction = New-HiddenTaskAction -Task 'storage-guard' -Exe $pwsh -ArgumentList $guardArgs -Launcher $launcher
     $guardTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
-    $guardSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 4) -MultipleInstances IgnoreNew -Hidden
+    $guardSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 8) -MultipleInstances IgnoreNew -Hidden
     Register-ScheduledTask -TaskName 'Unravis-StorageGuard' -Action $guardAction -Trigger $guardTrigger -Settings $guardSettings -Force | Out-Null
     Unregister-ScheduledTask -TaskName 'Unravis-CleanScratch' -Confirm:$false -ErrorAction SilentlyContinue
     Write-Host "registered '$($script:HkTask)' (hourly, user level), scripts copied to $dir, repository $RepoFolder"

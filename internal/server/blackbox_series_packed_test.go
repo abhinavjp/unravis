@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"api-audit-explorer/internal/bbrows"
 	"api-audit-explorer/internal/blackbox"
 )
 
@@ -19,8 +20,8 @@ func TestPackedSeriesMatchesUnpacked(t *testing.T) {
 	dir := t.TempDir()
 	start := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
 	line := func(at time.Duration, seq int) string {
-		return fmt.Sprintf(`{"v":1,"run":"r","seq":%d,"t":%q,"cpu":%d,"netIn":%d,"procs":[{"pid":1,"name":"a.exe","cpuPct":%d,"ws":5,"threads":1}]}`+"\n",
-			seq, start.Add(at).Format(time.RFC3339), seq, seq*1000, seq)
+		return fmt.Sprintf(`{"v":1,"run":"r","seq":%d,"t":%q,"cpu":%d,"netIn":%d,"redis":{"slow":[{"id":%d,"t":1767312060,"usec":5000,"cmd":"GET"}]},"mongoOps":{"list":[{"op":"query","secs":4}]},"procs":[{"pid":1,"name":"a.exe","cpuPct":%d,"ws":5,"threads":1}]}`+"\n",
+			seq, start.Add(at).Format(time.RFC3339), seq, seq*1000, seq, seq)
 	}
 	m := blackbox.Manifest{Format: 1}
 	for i, body := range []string{
@@ -51,11 +52,26 @@ func TestPackedSeriesMatchesUnpacked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := json.Marshal(buildBBSeriesPacked(m, packed, prep, state, win, 600, true, true, nil))
+	add, done := bbrows.Stream(win.Start, win.End)
+	ans := buildBBSeriesPacked(m, packed, prep, state, win, 600, true, true, nil, add)
+	// BL-AUD-075: the rows come out of the same single pass as the lines, and equal the rows of the whole sample list.
+	if a, b := rowsJSON(t, done()), rowsJSON(t, bbrows.Build(samples, win.Start, win.End)); a != b {
+		t.Fatalf("rows\ngot  %s\nwant %s", a, b)
+	}
+	got, err := json.Marshal(ans)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(samples) != 7 || string(got) != string(want) {
 		t.Fatalf("samples=%d\ngot  %s\nwant %s", len(samples), got, want)
 	}
+}
+
+func rowsJSON(t *testing.T, v *bbrows.Answer) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil || v.Counts.SlowCommands == 0 || v.Counts.MongoOperations == 0 {
+		t.Fatalf("no rows: %s %v", b, err)
+	}
+	return string(b)
 }

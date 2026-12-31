@@ -4,7 +4,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
+
+	"api-audit-explorer/internal/testcpu"
 )
 
 const rm = "[hidden]"
@@ -123,9 +124,7 @@ func TestMaskRecordsHostileInputIsFast(t *testing.T) {
 	}
 	for name, in := range cases {
 		t.Run(name, func(t *testing.T) {
-			start := time.Now()
-			_ = Mask(in, rm)
-			if d := time.Since(start); d > 3*time.Second {
+			if d := testcpu.Of(t, func() { _ = Mask(in, rm) }); d > hostileInputLimit {
 				t.Fatalf("%s: %s for %d bytes", name, d, len(in))
 			}
 		})
@@ -227,9 +226,7 @@ func TestMaskRecordsReviewCostShapes(t *testing.T) {
 		"escaped quotes":            strings.Repeat(`\"`, 1<<20),
 	} {
 		t.Run(name, func(t *testing.T) {
-			start := time.Now()
-			_ = Mask(in, rm)
-			if d := time.Since(start); d > 3*time.Second {
+			if d := testcpu.Of(t, func() { _ = Mask(in, rm) }); d > hostileInputLimit {
 				t.Fatalf("%s: %s for %d bytes", name, d, len(in))
 			}
 		})
@@ -299,9 +296,8 @@ func TestMaskRecordsRound2CostShapes(t *testing.T) {
 		"same names, many values": strings.Repeat("- name: DB_PASSWORD\n  value: x\n", 100000),
 	} {
 		t.Run(name, func(t *testing.T) {
-			start := time.Now()
-			out := Mask(in, rm)
-			if d := time.Since(start); d > 3*time.Second {
+			var out string
+			if d := testcpu.Of(t, func() { out = Mask(in, rm) }); d > hostileInputLimit {
 				t.Fatalf("%s: %s for %d bytes", name, d, len(in))
 			}
 			if len(out) > 2*len(in) {
@@ -385,9 +381,7 @@ func TestMaskRecordsRound3CostShapes(t *testing.T) {
 		"odd quotes and braces": strings.Repeat(`5" {"`, 200000),
 	} {
 		t.Run(name, func(t *testing.T) {
-			start := time.Now()
-			_ = Mask(in, rm)
-			if d := time.Since(start); d > 3*time.Second {
+			if d := testcpu.Of(t, func() { _ = Mask(in, rm) }); d > hostileInputLimit {
 				t.Fatalf("%s: %s for %d bytes", name, d, len(in))
 			}
 		})

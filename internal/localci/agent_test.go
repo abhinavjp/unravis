@@ -341,6 +341,23 @@ func TestAgentLetsARunningRequestFinishWhenANewerHeadArrives(t *testing.T) {
 		t.Fatal("new head did not run")
 	}
 }
+
+// BL-1657: serve may drain the agent while Run is still starting. The race detector fails this test when Drain
+// reads the wake channel without the lock.
+func TestAgentDrainWhileRunStarts(t *testing.T) {
+	rig := newAgentRig(t, "a1", 1, func(context.Context, Request) (Outcome, error) {
+		return Outcome{Conclusion: "success"}, nil
+	})
+	begun := make(chan struct{})
+	rig.agent.AfterName = func() { close(begun) }
+	rig.start()
+	<-begun
+	rig.agent.Drain()
+	if err := rig.wait(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAgentDrainFinishesRunningWorkAndClaimsNothingNew(t *testing.T) {
 	release := make(chan struct{})
 	started := make(chan struct{}, 4)

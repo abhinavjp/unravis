@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/bbmongo"
+	"api-audit-explorer/internal/sealedfile"
 )
 
 // M7: the Mongo group's small public status file. <folder>\mongo is locked to SYSTEM and Administrators, so an unelevated
@@ -89,13 +90,13 @@ func (g *mongoGroup) refreshMongoCredential(now time.Time) {
 		return
 	}
 	g.credAt = now
-	mod := bbmongo.CredentialModTime(g.dir)
-	has := !mod.IsZero() || bbmongo.HasCredential(g.dir)
-	if mod.Equal(g.credMod) && has == g.cred {
+	if has := bbmongo.HasCredential(g.dir); has == g.cred && !g.credMark.Changed() {
 		return
 	}
+	mark := bbmongo.CredentialMark(g.dir)
+	has := !mark.ModTime().IsZero() || bbmongo.HasCredential(g.dir)
 	oldPin := g.acceptedRemote
-	g.cred, g.credMod, g.acceptedRemote = has, mod, ""
+	g.cred, g.credMark, g.acceptedRemote = has, mark, ""
 	if has {
 		g.acceptedRemote = g.readMongoStatusPin()
 	}
@@ -112,7 +113,7 @@ func (g *mongoGroup) readMongoStatusPin() string {
 		}
 	}
 	// Retry a seal that could not be read at the next credential check.
-	g.credMod = time.Time{}
+	g.credMark = sealedfile.Mark{}
 	return ""
 }
 
@@ -128,7 +129,7 @@ func (g *mongoGroup) publish(now time.Time, out *MongoGroup) {
 	if out.State == MongoOK {
 		g.lastOK = now
 	}
-	saved := g.credMod.UTC().Truncate(time.Second)
+	saved := g.credMark.ModTime().UTC().Truncate(time.Second)
 	cur := mongoPublished{state: out.State, major: g.major, replica: g.replica, wide: g.wide, note: out.Note, cred: g.cred, saved: saved, pin: g.acceptedRemote}
 	if cur == g.pub && !g.pubAt.IsZero() && now.Sub(g.pubAt) < mongoStatusRewrite && !now.Before(g.pubAt) {
 		return

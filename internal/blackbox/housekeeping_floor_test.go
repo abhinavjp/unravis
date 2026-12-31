@@ -233,6 +233,10 @@ func TestHousekeepSaysWhenSpaceCutTheHistory(t *testing.T) {
 	if len(ev) == 0 || !strings.Contains(ev[len(ev)-1].Detail, want+", oldest first: ") {
 		t.Fatalf("events %+v, want %q", ev, want)
 	}
+	// The note the recorder really writes reads as the plain sentence on every door (BL-1351).
+	if got := MarkerWords(EventHousekeeping, ev[len(ev)-1].Detail); !strings.HasPrefix(got, "3 recording files were deleted to keep 10% of the drive free.") {
+		t.Fatalf("words %q for %q", got, ev[len(ev)-1].Detail)
+	}
 }
 
 // floorDisk is a 100000 byte volume where the 10% free rule needs exactly n of the 1000 byte recording files removed.

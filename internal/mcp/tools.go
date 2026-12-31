@@ -166,22 +166,9 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		if err := strictArgs(raw, &struct{}{}); err != nil {
 			return nil, err
 		}
-		var sources []audit.Source
-		if err := b.request(ctx, "/api/sources", nil, &sources); err != nil {
+		sources, err := b.sourceList(ctx)
+		if err != nil {
 			return nil, err
-		}
-		if b.scoped {
-			// A host sees only the sources of its grant, never the others' ids or labels.
-			kept := make([]audit.Source, 0, len(sources))
-			for _, s := range sources {
-				if _, ok := b.sources[s.ID]; ok {
-					kept = append(kept, s)
-				}
-			}
-			sources = kept
-		}
-		if sources == nil {
-			sources = []audit.Source{}
 		}
 		return map[string]any{"sources": sources, "note": "Only currently connected sources are available. Use the dashboard to connect sources; this tool cannot change connections."}, nil
 	case "audit_compare":
@@ -193,6 +180,9 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 			Zone  string      `json:"zone"`
 		}
 		if err := strictArgs(raw, &args); err != nil {
+			return nil, err
+		}
+		if err := b.planSources(ctx, args.Query.SourceIDs, "comparison"); err != nil {
 			return nil, err
 		}
 		window, werr := ResolveWindow(&args.Query, args.Last, args.Zone, b.now())
@@ -353,10 +343,14 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.blackboxFacts(ctx, raw)
 	case "blackbox_get_happened":
 		return b.blackboxHappened(ctx, raw)
+	case "blackbox_get_iis_routes":
+		return b.blackboxIISRoutes(ctx, raw)
 	case "blackbox_get_suspects":
 		return b.blackboxSuspects(ctx, raw)
 	case "blackbox_get_history":
 		return b.blackboxHistory(ctx, raw)
+	case "blackbox_get_host_reading":
+		return b.blackboxHostReading(ctx, raw)
 	case "blackbox_get_diagnostics":
 		return b.blackboxDiagnostics(ctx, raw)
 	case "blackbox_get_coverage":
@@ -385,6 +379,10 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.blackboxGetFixScript(ctx, raw)
 	case "blackbox_doctor":
 		return b.blackboxDoctor(ctx, raw)
+	case probeToolName:
+		return b.blackboxProbe(ctx, raw)
+	case "blackbox_get_captures":
+		return b.blackboxGetCaptures(ctx, raw)
 	case "servers_list":
 		return b.serversList(ctx, raw)
 	case "servers_browse":
@@ -393,6 +391,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.serversPlan(ctx, raw)
 	case "servers_check":
 		return b.serversCheck(ctx, raw)
+	case "servers_config_history":
+		return b.serversConfigHistory(ctx, raw)
 	case "audit_get_source_coverage":
 		return b.sourceCoverage(ctx, raw)
 	case "cases_list":
@@ -419,6 +419,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.hostsList(ctx, raw)
 	case "discover_scan":
 		return b.discoverScan(ctx, raw)
+	case "ledger_list":
+		return b.ledgerList(ctx, raw)
 	case "cases_health":
 		return b.casesHealth(ctx, raw)
 	case "ops_blackbox":

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"api-audit-explorer/internal/bbsql"
 )
 
 // Fixed words for a recorder note's detail, for the command line and the AI tools (BL-1060). They are the words the charts view
@@ -30,7 +32,9 @@ var (
 	markerRecoveredRe = regexp.MustCompile(`^rounds=([0-9]{1,9}) seconds=([0-9]{1,9})$`)
 	markerCrashRe     = regexp.MustCompile(`^crashes=([0-9]{1,6}) at=`)
 	markerHeldRe      = regexp.MustCompile(`^([a-z]{1,16}(?:-[a-z]{1,16})?):([A-Za-z0-9]{1,32})$`)
-	markerEveryRe     = regexp.MustCompile(`^([A-Za-z0-9]{1,32}):([0-9]{1,5})$`)
+	// The housekeeping note when files went only because the drive was nearly full (ForSpaceDetail in housekeeping.go).
+	markerForSpaceRe = regexp.MustCompile(`^removed [0-9]{1,9} file\(s\), ([0-9]{1,9}) of them to keep ([0-9]{1,3})% of the drive free, oldest first: [A-Za-z0-9.-]{1,64} to [A-Za-z0-9.-]{1,64}$`)
+	markerEveryRe    = regexp.MustCompile(`^([A-Za-z0-9]{1,32}):([0-9]{1,5})$`)
 )
 
 func markerRounds(s string) string {
@@ -91,6 +95,14 @@ func MarkerWords(kind, detail string) string {
 		if detail == "diag-log-ok" {
 			return markerText.Text["diagResumed"]
 		}
+	case EventSQLWaiting:
+		if detail == bbsql.ReasonConnect || detail == bbsql.ReasonTimeout {
+			return markerText.Text["sqlWaiting"]
+		}
+	case EventSQLRecovered:
+		if detail == sqlRecoveredDetail {
+			return markerText.Text["sqlRecovered"]
+		}
 	case "collect-still-failing", "write-still-failing", "host-still-slow":
 		m := markerFailingRe.FindStringSubmatch(detail)
 		if m == nil {
@@ -123,6 +135,21 @@ func MarkerWords(kind, detail string) string {
 			saved = strconv.Itoa(n) + markerText.Text["crashMany"]
 		}
 		return saved + markerText.Text["crashWhere"]
+	case EventHousekeeping:
+		m := markerForSpaceRe.FindStringSubmatch(detail)
+		if m == nil {
+			return ""
+		}
+		n, _ := strconv.Atoi(m[1])
+		if n == 0 {
+			return ""
+		}
+		files := "1 recording file was"
+		if n != 1 {
+			files = strconv.Itoa(n) + " recording files were"
+		}
+		pct, _ := strconv.Atoi(m[2])
+		return files + " deleted to keep " + strconv.Itoa(pct) + "% of the drive free. Free some space on that drive to keep a longer history."
 	case EventThrottled:
 		m := markerHeldRe.FindStringSubmatch(detail)
 		if m == nil || markerText.Held[m[1]] == "" {
