@@ -2,6 +2,21 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.125",
+      "date": "2026-12-31",
+      "headline": "Settings changes on this PC, with undo",
+      "highlights": [
+        {
+          "label": "Open status",
+          "text": "The Settings changes tab lists changes made to this PC's recorder settings and can undo the newest one. Windows asks first."
+        }
+      ],
+      "changes": [
+        "factory: sync gates for project-thread-sioc6f",
+        "Roll rc.125 scope forward: 154 unfinished item(s) to rc.126"
+      ]
+    },
+    {
       "version": "0.1.0-rc.124",
       "date": "2026-12-31",
       "headline": "Figure details in the Status pop-up",

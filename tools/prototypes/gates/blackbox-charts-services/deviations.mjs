@@ -1,11 +1,12 @@
 // The differences of the built Windows services lane from the approved prototype, numbered as in the pull request (BL-1008 P-11,
 // "Deviations from the approved prototype"). The owner accepted DEV-2, DEV-2-KNOCK-ON, DEV-3, DEV-5, DEV-7 to DEV-12 on 29 Dec 2026
-// (cmsg_01DwkXosespyiK2P96Piv7XHEwMDEwL5P1f3ocbySwc9bR, decision round ws3-decisions R8); DEV-1 is not approved yet. DEV-4
-// ("None installed" only where the recorder wrote a block) is gone: the series route now counts the samples that name the group as
-// not applying here (BL-1008f), so a recorder that found none of the watched services draws the prototype's card. An entry
+// (cmsg_01DwkXosespyiK2P96Piv7XHEwMDEwL5P1f3ocbySwc9bR, decision round ws3-decisions R8); DEV-1 was accepted on 31 Dec 2026
+// (cmsg_01DwkXosespyiK2P96Piv7XHSiCnzopBbaAS867JRbNXUu, "APPROVE chart only": the case lanes follow in BL-1008e). DEV-4 ("None installed"
+// only where the recorder wrote a block) is gone: the series route lists the services type in notHere when the recorder's readings say
+// the group does not apply (BL-1173), so a recorder that found none of the watched services draws the prototype's card (BL-1008f). An entry
 // with a scope covers only the differences it names in the states it names; an entry with no scope is a difference no fixture shows.
 export const deviations = [
-  { id: 'DEV-1', approved: false, note: 'Unavoidable now: Timeline lanes and Choose lanes, the Investigation timeline group "Windows services" (the lane and "A Windows service stopped"), are not built. That timeline draws the series a case imported from a recording, and the services group is not imported into cases yet. Backlog: BL-1008e (case import of the services series and its two timeline lanes). No fixture.' },
+  { id: 'DEV-1', approved: true, note: 'Unavoidable now: Timeline lanes and Choose lanes, the Investigation timeline group "Windows services" (the lane and "A Windows service stopped"), are not built. That timeline draws the series a case imported from a recording, and the services group is not imported into cases yet. Backlog: BL-1008e (case import of the services series and its two timeline lanes). No fixture.' },
   {
     id: 'DEV-2', approved: true,
     note: 'Reuse of a shared part: at 390 px the range control (and the zoom words with "Back to the wider range") stay in the pop-up\'s own tool row, above the lane, instead of moving into the body; the range control is the pop-up\'s own (contract: reuse allowed), and the tool row is the same in every view of the charts. "Only changed services" is in the lane\'s body as drawn. Both tool rows are left out of the picture.',

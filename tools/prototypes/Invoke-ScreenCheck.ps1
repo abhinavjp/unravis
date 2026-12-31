@@ -6,6 +6,7 @@
 .DESCRIPTION
   Works in its own private work tree of the commit, builds the demo program the way the release checks do, and runs the gate under a
   machine-wide heavy-work slot at below-normal priority. Leaves report.json, the pictures and triage.json in OutDir and removes the work tree.
+  Older runs of the same screen beside OutDir then lose their pictures; the run given as Baseline keeps its own.
   Exit 0 means the check finished, with or without differences. It never writes an attestation.
 #>
 [CmdletBinding()]
@@ -59,6 +60,7 @@ try {
         go build -o $hs ./cmd/homestretch
         if ($LASTEXITCODE -ne 0) { throw 'the heavy-work limiter could not be built' }
         $env:PREPUSH_HEAVY_WAIT_SECS = '10800'
+        Set-Content -LiteralPath (Join-Path $OutDir 'screen-check-run.txt') -Value $Slug
         Write-CheckLine "checking $Slug at $($Commit.Substring(0, 8))"
         # This script's own copy: the commit under check may be older than it.
         $check = Join-Path $PSScriptRoot 'screen-check.mjs'
@@ -73,6 +75,9 @@ try {
         if ($gate -notin 0, 1 -or -not (Test-Path -LiteralPath (Join-Path $OutDir 'report.json'))) { throw "the gate did not finish (exit $gate)" }
         node tools/prototypes/gate/triage.mjs $OutDir --out (Join-Path $OutDir 'triage.json')
         if ($LASTEXITCODE -notin 0, 1) { throw "the differences could not be sorted (exit $LASTEXITCODE)" }
+        $old = if ($Baseline) { @('--baseline', $Baseline) } else { @() }
+        node $check drop-superseded --out $OutDir @old
+        if ($LASTEXITCODE -ne 0) { Write-CheckLine 'older pictures could not be removed; the check itself is finished' }
     } finally { Pop-Location }
     $code = 0
 } catch {

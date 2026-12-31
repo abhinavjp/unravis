@@ -70,7 +70,7 @@ func (o Op) NeedsAdmin() bool { return o != OpSnapshot }
 // Update fails closed as well: it copies the program that is about to run into
 // Program Files, so that program must be the pinned build.
 func (o Op) NeedsGuard() bool {
-	return o == OpInstall || o == OpApply || o == OpStart || o == OpUpdate || o == OpSQLSetup || o == OpEnableSQL || o == OpRepairService || o == OpRepairSQLService || o == OpSetRedisPassword || o == OpSetMongoCredentials
+	return o == OpInstall || o == OpApply || o == OpStart || o == OpUpdate || o == OpSQLSetup || o == OpEnableSQL || o == OpRepairService || o == OpRepairSQLService || o == OpConfigRollback || o == OpConfigHistory || o == OpSetRedisPassword || o == OpSetMongoCredentials
 }
 
 // Failure reasons beyond the install and snapshot ones.
@@ -108,6 +108,8 @@ func WithWindowsPermissionObserver(ctx context.Context, observe func(bool)) cont
 
 // HelperRequest is one call of the helper.
 type HelperRequest struct {
+	RollbackSeq      int  // config-rollback: the change to undo
+	ConfirmQueryText bool // config-rollback: the person said yes to keeping query text again
 	Op               Op
 	Config           Config // install, apply and snapshot (snapshot reads the installed copy)
 	KeepSettings     bool   // apply: refuse unless the installed settings still match Config
@@ -153,6 +155,10 @@ type HelperRequest struct {
 
 // HelperAnswer is what the helper printed.
 type HelperAnswer struct {
+	// config history and config rollback (BL-1073).
+	History *ConfigHistory `json:"history"`
+	SQLNote string         `json:"sqlNote"`
+
 	Stage      string         `json:"stage"`
 	Warnings   []SetupWarning `json:"warnings"`
 	WideWarned bool           `json:"wideWarned"`
@@ -252,6 +258,9 @@ func (p *ThisPC) AuditLocalCertSkip(kind, address, mode string) error {
 // them to the installed config path it works out itself, exactly as install
 // does, so the protocol needs no extra flag and stays backward compatible.
 func HelperArgs(req HelperRequest, cfgPath string) []string {
+	if req.Op == OpConfigHistory || req.Op == OpConfigRollback {
+		return configHelperArgs(req)
+	}
 	args := []string{string(req.Op), "--json"}
 	switch req.Op {
 	case OpInstall, OpApply:
