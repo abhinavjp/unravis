@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Loading spinners keep turning",
+  "highlights": [
+    {
+      "label": "Accessibility",
+      "text": "With reduced motion turned on, loading spinners now keep turning instead of looking stuck."
+    }
+  ]
+}
