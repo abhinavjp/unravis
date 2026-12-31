@@ -21,6 +21,13 @@
   let readAt = $state('');
   let refreshing = $state(false);
   let liteVersion = $state('');
+  // Counts the chart refreshes: the charts read when they are drawn, so Refresh draws them again (BL-624).
+  let chartReads = $state(0);
+
+  async function refreshCharts() {
+    await load();
+    if (!problem) chartReads += 1;
+  }
 
   const go = async (next: Page) => { if (next === 'charts' && item) await load(); page = next; try { history.replaceState(null, '', next === 'charts' ? '#charts' : '#status'); } catch { /* a convenience only */ } };
 
@@ -104,8 +111,8 @@
               {#if facts}
                 <dl>
                   <div><dt>Host</dt><dd>{facts.host}</dd></div>
-                  <div><dt>Recorder</dt><dd>{facts.version ?? 'Not reported'}</dd></div>
-                  <div><dt>Samples every</dt><dd>{every(facts.effectiveIntervalSeconds ?? facts.intervalSeconds)}{#if facts.effectiveIntervalSeconds && facts.effectiveIntervalSeconds !== facts.intervalSeconds}{' '}(set to {every(facts.intervalSeconds)}){/if}</dd></div>
+                  <div><dt>Recorder</dt><dd>{facts.version ?? 'Not reported'}<span class="explain">The program that takes the readings. This is its version.</span></dd></div>
+                  <div><dt>Samples every</dt><dd>{every(facts.effectiveIntervalSeconds ?? facts.intervalSeconds)}{#if facts.effectiveIntervalSeconds && facts.effectiveIntervalSeconds !== facts.intervalSeconds}{' '}(set to {every(facts.intervalSeconds)}){/if}<span class="explain">How often the recorder takes a reading.</span></dd></div>
                   {#if facts.freePercent !== undefined}<div><dt>Drive free</dt><dd>{Math.round(facts.freePercent)}%</dd></div>{/if}
                 </dl>
               {:else}<p class="note">The recorder could not be read, so there is nothing to show here yet.</p>{/if}
@@ -117,7 +124,7 @@
                   <div><dt>First reading</dt><dd>{shownTime(facts.firstSample, timeZone.zone)}</dd></div>
                   <div><dt>Last reading</dt><dd>{shownTime(facts.lastSample, timeZone.zone)}{#if ageWords(facts.lastSample)}{' '}({ageWords(facts.lastSample)}){/if}</dd></div>
                   <div><dt>Readings</dt><dd>{facts.samples}</dd></div>
-                  <div><dt>Files</dt><dd>{facts.files}</dd></div>
+                  <div><dt>Files</dt><dd>{facts.files}<span class="explain">Recording files in the recordings folder.</span></dd></div>
                   <div><dt>Gaps</dt><dd>{T.gapsText(facts.gaps, facts.unread ?? 0, facts.longestGapSeconds ?? 0)}</dd></div>
                 </dl>
               {/if}
@@ -128,7 +135,7 @@
                 <div><dt>Unravis Lite</dt><dd>{liteVersion || 'Not reported'}</dd></div>
                 {#if facts?.update}<div><dt>Recorder update</dt><dd>{T.updateLine(facts.update)}</dd></div>{/if}
               </dl>
-              <p class="note">Unravis Lite installs and updates nothing. Replace this program by hand to update it; the recorder updates through the Blackbox service.</p>
+              <p class="note">Unravis Lite installs and updates nothing. Replace this program by hand to update it; the recorder updates through the Blackbox service, the Windows service that runs it.</p>
             </section>
           </div>
           <div class="actions">
@@ -136,10 +143,14 @@
             <button type="button" onclick={load} aria-busy={refreshing}>Refresh</button>
             <span class="read-at" role="status">{refreshing ? 'Reading the Blackbox.' : readAt ? 'Read at ' + readAt + '.' : ''}</span>
           </div>
-          <p class="note">Unravis Lite only reads the recordings. It never changes them and keeps nothing on this computer.</p>
+          <p class="note">Unravis Lite only reads the recordings. It never changes them. Your browser stores your chart and theme choices; unless you start Unravis Lite with a fixed --port, they are not remembered the next time.</p>
         </section>
       {:else}
-        <BlackboxCharts {item} inline />
+        <div class="actions">
+          <button type="button" onclick={refreshCharts} aria-busy={refreshing}>Refresh</button>
+          <span class="read-at" role="status">{refreshing ? 'Reading the Blackbox.' : readAt ? 'Read at ' + readAt + '.' : ''}</span>
+        </div>
+        {#key chartReads}<BlackboxCharts {item} inline />{/key}
       {/if}
     {/if}
   </main>
@@ -171,6 +182,7 @@
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 6px; }
   .read-at { color: var(--text-2); font-size: 13px; }
   .where { color: var(--text-2); }
+  .explain { display: block; color: var(--text-2); font-size: 12px; }
   button { padding: 6px 12px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); cursor: pointer; }
   button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   button.quiet { border-color: transparent; background: transparent; color: var(--text-2); font-size: 12px; }

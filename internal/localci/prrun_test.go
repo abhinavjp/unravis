@@ -110,6 +110,9 @@ func TestRunPROwnerRunsItsOwnWorkflowAndCleansUp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, console.String())
 	}
+	if res.Entry.TextHash != prTextHash(h.pr.Title, h.pr.Body, h.pr.Labels) {
+		t.Errorf("the run does not record the text it read: %+v", res.Entry)
+	}
 	if res.Run.Conclusion != "success" {
 		t.Fatalf("%+v\n%s", res.Run, console.String())
 	}

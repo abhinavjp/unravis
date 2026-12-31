@@ -380,6 +380,9 @@ type Runner struct {
 
 	queryStore queryStoreRun
 	checkState checkStateRun
+
+	// AutoStart is the owner's opt-in (sql.auto, BL-692). False latches a waiting-grant state off.
+	AutoStart bool
 }
 
 // NewRunner loads the persisted back-off state. A corrupt or unreadable state
@@ -1278,6 +1281,11 @@ func lastNewlineBefore(f *os.File, end int64) (off int64, found bool, err error)
 // so the unsynchronized running flag is never touched concurrently.
 func (r *Runner) Run(ctx context.Context) error {
 	defer r.dropConn()
+	// BL-692: waiting for the grant is handled before the first tick, so a refused try never reaches failPhase.
+	if r.state.State == StateWaitingGrant && !r.waitForGrant(ctx) {
+		return nil
+	}
+	r.holdStandard()
 	interval := max(r.state.Interval, BaseInterval)
 	next := time.Now().Add(interval)
 	for {

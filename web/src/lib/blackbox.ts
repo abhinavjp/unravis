@@ -5,6 +5,7 @@ import { utcToWall } from './zoneStamp';
 import { zoneAbbreviation } from './time';
 import { readBinaryBody } from './binaryBody';
 import { readSeriesBinary, SERIES_BINARY_TYPE, type SeriesRequest } from './blackboxSeries';
+import { noteRefused, reportedFetch } from './livenessCore';
 
 /**
  * Client for the Blackbox routes (internal/server/blackbox.go) and the pure rules the Blackbox panel follows.
@@ -583,12 +584,13 @@ async function send(method: string, path: string, body?: unknown, signal?: Abort
   if (accept) headers.Accept = accept;
   let response: Response;
   try {
-    response = await fetch(base + path, { method, credentials: 'same-origin', signal, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    response = await reportedFetch(() => fetch(base + path, { method, credentials: 'same-origin', signal, headers, body: body === undefined ? undefined : JSON.stringify(body) }));
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new BlackboxError({ status: 0, error: 'Unravis could not be reached. Check that it is still running.', reason: 'offline' });
   }
   if (response.status === 401) {
+    noteRefused();
     forgetSession();
     throw new BlackboxError({ status: 401, error: NO_SESSION_MESSAGE, reason: 'no_session' });
   }
@@ -628,7 +630,9 @@ export const blackboxApi = {
   check: (id: string) => call<BlackboxItem>('POST', '/' + encodeURIComponent(id) + '/check', {}),
   setKey: (id: string, key: string) => call<BlackboxItem>('PUT', '/' + encodeURIComponent(id) + '/key', { key }),
   forget: (id: string) => call<{ removed: boolean; note: string }>('DELETE', '/' + encodeURIComponent(id)),
-  validate: (settings: Settings) => call<{ ok: boolean }>('POST', '/validate', settings),
+  validate: (settings: Settings) => call<{ ok: boolean; loadWarning?: string }>('POST', '/validate', settings),
+  /** The server's load warning for these SQL picks (BL-1195), before anything is saved. Only the picks are judged. */
+  sqlLoadWarning: (sql: Settings['sql']) => call<{ ok: boolean; loadWarning?: string }>('POST', '/validate?only=sqlLoad', { sql }),
   install: (settings: Settings) => call<InstallAnswer>('POST', '/this-pc/install', settings),
   start: () => call<{ ok: boolean; started: boolean }>('POST', '/this-pc/start', {}),
   stop: () => call<{ ok: boolean; started: boolean }>('POST', '/this-pc/stop', {}),

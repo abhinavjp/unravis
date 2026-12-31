@@ -63,7 +63,7 @@ type SQLFacts struct {
 
 func validSQLPublicState(s string) bool {
 	switch s {
-	case "on", "backing-off", "auto-off", "denied", "off":
+	case "on", "backing-off", "auto-off", "denied", "off", bbsql.StateWaitingGrant:
 		return true
 	}
 	return false
@@ -74,7 +74,7 @@ func validSQLSignIn(s string) bool {
 }
 
 func sqlFailing(state string) bool {
-	return state == "backing-off" || state == "auto-off" || state == "denied"
+	return state == "backing-off" || state == "auto-off" || state == "denied" || state == bbsql.StateWaitingGrant
 }
 
 // sqlLoginPath is the sealed login file inside the locked folder. It is only ever Lstat'd by this file, never opened.

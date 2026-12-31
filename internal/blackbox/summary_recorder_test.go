@@ -43,6 +43,10 @@ func countSummaries(t *testing.T, dir string) int {
 // light budget and not while it is paused for a full drive.
 func TestBL1009RecorderWritesSummariesOnlyWhenAsked(t *testing.T) {
 	realSummaryRunner(t)
+	// This test is about when summaries are written, not about the load limit (its own tests are in summary_test.go and
+	// summary_review2_test.go): the pass does not rest, so how long it takes does not depend on how busy the machine is.
+	summarySleep = func(time.Duration) {}
+	t.Cleanup(func() { summarySleep = nil })
 	if !Default().MinuteSummaries() || !(Config{Summaries: &SummarySettings{}}).MinuteSummaries() || !(Config{Summaries: SummariesOnOff(true)}).MinuteSummaries() {
 		t.Fatal("summaries are not on by default")
 	}

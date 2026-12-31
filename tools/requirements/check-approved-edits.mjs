@@ -59,7 +59,10 @@ export function checkRelease({ base, head: releaseHead, repo, run = git, bodyOf 
   if (unknown) return approvedIn(run, base, head).map(f => `${f}: could not tell what this release promotes (${unknown}); run the check again`);
   return approvedIn(run, base, head).filter(f => {
     try {
-      const commits = run('log', '--first-parent', '--format=%H', `${base}..${head}`, '--', f).split('\n').filter(Boolean);
+      // Not `git log ... -- f`: git drops a first-parent merge whose first parent is outside the range (the first merge after a release)
+      // when its branch side did not change the file again, so a cited edit read as "no commit found" (rc.123, 31 Dec 2026).
+      const commits = run('log', '--first-parent', '--format=%H', `${base}..${head}`).split('\n').filter(Boolean)
+        .filter(c => run('diff', '--name-only', '--no-renames', `${c}^1`, c, '--', f).trim());
       return !commits.length || !commits.every(c => {
         const added = run('diff', '-U0', '--no-renames', `${c}^1`, c, '--', f).split('\n').some(l => l.startsWith('+') && !l.startsWith('+++') && /\bcmsg_[A-Za-z0-9]{10,}/.test(l));
         return added || /^Owner-Cite:\s*cmsg_[A-Za-z0-9]{10,}/m.test(bodyOf(c) ?? '');

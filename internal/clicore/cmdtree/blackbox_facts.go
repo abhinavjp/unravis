@@ -20,7 +20,7 @@ var blackboxFactsSpec = readSpec{op: "blackbox.facts", use: "facts --start T --e
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC), how many hourly readings it held and the Blackbox state. Then the newest reading as a table of FACT and VALUE (os, iis, time zone, .NET release, pending reboot, boot time, one row per SQL Server instance, and what could not be read), " +
 		"a table of the stack services with SERVICE, STATE (running, stopped, start-pending, stop-pending or other) and START (auto, manual, disabled or other), and a table of certificates with CERTIFICATE (the short fingerprint), ENDS (UTC), DAYS LEFT (negative once it ended) and STATE (ok, ends-soon within 30 days, expired). " +
-		"Then the changes between readings, oldest first: TIME, WHAT (boot-time, pending-reboot, os, iis, time-zone, dotnet, sql-version, service-state, service-start, service-added, service-removed, certificate-added or certificate-removed), NAME (the service, SQL Server instance or certificate), FROM, TO and the RECORD ID to cite it. " +
+		"Then the changes between readings, oldest first: TIME, WHAT (boot-time, pending-reboot, os, iis, time-zone, dotnet, sql-version, service-state, service-start, service-added, service-removed, certificate-added, certificate-removed, hotfix, task, firewall, DNS and IIS changes, deploy, web-config, installed-software, drivers, service-delayed-start, service-recovery, restart-requested, restart-unexpected, clock-step, software-installed, -removed or -updated and service-installed), NAME (the service, SQL Server instance, certificate or changed file with its hidden folder), FROM, TO and the RECORD ID to cite it. " +
 		"A boot-time change is a restart of the server. When no reading is in the window it says so and exits 0. With -o json it prints the same data as the MCP tool blackbox_get_facts." +
 		bbExits + "\n\nExamples:\n  unravis blackbox facts --host UK-WEB-01 --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z\n  unravis blackbox facts --id bb-0123456789abcdef01234567 --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true}},
@@ -79,6 +79,7 @@ func blackboxFactsTable(w io.Writer, data json.RawMessage) error {
 			RecordID string  `json:"recordId"`
 			T        bbStamp `json:"t"`
 			What     string  `json:"what"`
+			App      string  `json:"app"`
 			Name     string  `json:"name"`
 			From     string  `json:"from"`
 			To       string  `json:"to"`
@@ -197,7 +198,11 @@ func blackboxFactsTable(w io.Writer, data json.RawMessage) error {
 	}
 	rows := make([][]string, len(d.Changes))
 	for i, c := range d.Changes {
-		rows[i] = []string{c.T.String(), c.What, c.Name, c.From, c.To, c.RecordID}
+		name := c.Name
+		if c.App != "" {
+			name += " in " + c.App
+		}
+		rows[i] = []string{c.T.String(), c.What, name, c.From, c.To, c.RecordID}
 	}
 	if err := writeLine(w, "\nChanges between readings:"); err != nil {
 		return err

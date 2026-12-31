@@ -9,7 +9,8 @@ import (
 // tools (BL-951) took it to 157, so it was 160. The two Disk space tools (FID-22) took it to 164. The four ops reader tools (OPS-R5, two lines each, the need line) took it to 171, so it was 175. The five logs and diag tools and commands (BL-1022, one line each for the tools) took it to 185, so it is 190 now. The audit_get_ reads are one line each since the Patterns tool (GAP-03, BL-1075), which kept the limit where it was. The two Cases lane tools (GAP-07, GAP-11) are one line each. The next tool group should compact further instead of raising this.
 // The hosts, case resource and Blackbox diagnostics reads (GAP-13, GAP-23, GAP-24) took it to 200, so it is 210 now.
 // The two grant and access tools (BL-1070) were compacted with the other connections_ tools (one line each) instead of raising it.
-const MaxLLMSLines = 210
+// BL-1046: `unravis update history` adds one command line, so 211.
+const MaxLLMSLines = 211
 
 // isCaseTimelineVerb says whether a command usage is one of the four reads of a case's Tracing paper and timeline.
 func isCaseTimelineVerb(usage string) bool {
@@ -65,9 +66,9 @@ func LLMS(m Manifest) string {
 	for _, t := range m.MCP.Tools {
 		heading := fmt.Sprintf("- %s(%s) - %s - needs: %s", t.Name, argList(t.Args), t.Data, needList(t.Needs))
 		extra := limitsAndRefuses(t.Limits, t.Refuses)
-		// Keep the blackbox_ tools (BL-800 and BL-823 made them all one line), the five logs and diag entries (BL-1022), the audit_get_ reads (GAP-03 added the ninth) the two Cases lane tools (GAP-07, GAP-11), the Cases list, show, health and resource tools (GAP-33), hosts_list, the connections_ tools (BL-1070) within
+		// Keep the blackbox_ tools (BL-800 and BL-823 made them all one line), the five logs and diag entries (BL-1022), the audit_get_ reads (GAP-03 added the ninth) the two Cases lane tools (GAP-07, GAP-11), the Cases list, show, health and resource tools (GAP-33), hosts_list, ledger_list, the connections_ tools (BL-1070) within
 		// MaxLLMSLines without dropping their details.
-		if strings.HasPrefix(t.Name, "blackbox_") || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || t.Name == "cases_health" || strings.HasPrefix(t.Name, "servers_") || strings.HasPrefix(t.Name, "connections_") || t.Name == "update_status" || t.Name == "glossary_get" || t.Name == "cases_plan" || t.Name == "cases_list" || t.Name == "cases_show" || t.Name == "cases_resource" || t.Name == "hosts_list" {
+		if strings.HasPrefix(t.Name, "blackbox_") || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || t.Name == "cases_health" || strings.HasPrefix(t.Name, "servers_") || strings.HasPrefix(t.Name, "connections_") || t.Name == "update_status" || t.Name == "glossary_get" || t.Name == "cases_plan" || t.Name == "cases_list" || t.Name == "cases_show" || t.Name == "cases_resource" || t.Name == "hosts_list" || t.Name == "ledger_list" {
 			line("%s. %s example: %s %s", heading, t.Summary, string(t.Example), extra)
 			continue
 		}
@@ -98,6 +99,7 @@ func LLMS(m Manifest) string {
 	caseTimelineDone := false
 	// Replay and verify look at a recorded run (BL-370): they stand in the Run line of the Code mode part below.
 	var recorded []string
+	held := "" // the line of "blackbox disks get", put in front of the "disks plan" line
 	opsDone, aiDone, caseWritesDone := false, false, false
 	for _, c := range m.CLI.Commands {
 		if c.Group {
@@ -106,8 +108,12 @@ func LLMS(m Manifest) string {
 		if strings.HasPrefix(c.Usage, aiReadableUsagePrefix) {
 			if !aiDone {
 				aiDone = true
-				line("- unravis sources ai-readable <verb> - say which saved MongoDB links the AI reader (unravis ops live) may read: a person's command, run as administrator, not an AI tool; mark and unmark change the key keeper's policy [changes: the AI-readable mark of a saved link]. Verbs: %s. Run unravis sources ai-readable <verb> --help", strings.Join(aiVerbs, ", "))
+				line("- unravis sources ai-readable <verb> - say which saved MongoDB links the AI reader (unravis ops live) may read: a person's command, run as administrator, not an AI tool; mark and unmark change the key keeper's policy, turn-on installs the key keeper after a Windows prompt [changes: the AI-readable mark of a saved link]. Verbs: %s. Run unravis sources ai-readable <verb> --help", strings.Join(aiVerbs, ", "))
 			}
+			continue
+		}
+		// Named on the line of blackbox_probe_connections above, to stay within MaxLLMSLines.
+		if strings.HasPrefix(c.Usage, "unravis blackbox probe") {
 			continue
 		}
 		if strings.HasPrefix(c.Usage, "unravis code replay") || strings.HasPrefix(c.Usage, "unravis code verify") {
@@ -144,6 +150,14 @@ func LLMS(m Manifest) string {
 		}
 		if c.Tool != "" {
 			s += " [same as " + c.Tool + "]"
+		}
+		// The two Disk space commands share one line, within MaxLLMSLines and with nothing dropped.
+		if strings.HasPrefix(c.Usage, "unravis blackbox disks get") {
+			held = strings.TrimPrefix(s, "- ") + "; "
+			continue
+		}
+		if held != "" && strings.HasPrefix(c.Usage, "unravis blackbox disks plan") {
+			s, held = "- "+held+strings.TrimPrefix(s, "- "), ""
 		}
 		line("%s", s)
 	}

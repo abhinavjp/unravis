@@ -73,6 +73,13 @@ func DescribeSQL(svc SvcState, svcErr error, run SQLStatus) SQLWords {
 		w.State, w.Say = SQLWordStarting, "The SQL service is changing state. Read this again in a moment."
 	case SvcRunning:
 		switch {
+		case run.State == bbsql.StateWaitingGrant:
+			// The word stays needs-grant: every door already knows it, and the grant is still what is needed.
+			w.State, w.Next, w.ShowGrant = SQLWordNeedsGrant, "enable-sql", true
+			w.Say = "Waiting for the grant. Run it in SSMS: the SQL reader checks once an hour and starts the Standard checks by itself, or run enable-sql to start now."
+			if run.FailedAt != nil {
+				w.Say += " Last try: " + run.FailedAt.UTC().Format(time.RFC3339) + "."
+			}
 		case run.State == "denied":
 			w.State = SQLWordNeedsGrant
 			w.Next = "enable-sql"
@@ -119,7 +126,7 @@ func DescribeSQL(svc SvcState, svcErr error, run SQLStatus) SQLWords {
 // safeWord keeps the runner's state word only when it is one of the fixed ones; anything else prints as "unknown".
 func safeWord(s string) string {
 	switch s {
-	case "off", "on", "backing-off", "auto-off", "denied":
+	case "off", "on", "backing-off", "auto-off", "denied", bbsql.StateWaitingGrant:
 		return s
 	}
 	return "unknown"

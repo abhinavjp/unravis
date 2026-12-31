@@ -88,7 +88,7 @@ func (e OSElevator) run(ctx context.Context, exe string, args []string, elevated
 			return nil, fmt.Errorf("a control character in %q cannot be passed to the helper", a)
 		}
 	}
-	dir, err := os.MkdirTemp("", "unravis-bb-out-")
+	dir, err := os.MkdirTemp("", answerDirPrefix+"*")
 	if err != nil {
 		return nil, err
 	}
@@ -273,7 +273,7 @@ func openAnswerSlot(dir string) (*answerSlot, error) {
 		d.Close()
 		return nil, fmt.Errorf("unravis could not make the answer folder private, so nothing was changed. Try again: %w", err)
 	}
-	path := filepath.Join(dir, "answer.json")
+	path := filepath.Join(dir, answerFileName)
 	f, err := openHeld(path, false, true, windows.GENERIC_READ|windows.GENERIC_WRITE)
 	if err != nil {
 		d.Close()

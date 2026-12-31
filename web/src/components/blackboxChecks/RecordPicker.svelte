@@ -7,13 +7,14 @@
 
   // The one "What to record" picker (BBCK-1, BBCK-2, BBCK-6). The Place a Blackbox pop-up, Change on a card and the Open status panels all draw
   // this, so the same press gives the same ticks everywhere. It owns no selection: it reads `selection` and hands the next one to onChange.
-  let { catalog, area, selection, onChange, held = [], extra }: {
+  let { catalog, area, selection, onChange, held = [], extra, loadWarning = '' }: {
     catalog: Catalog;
     area: Area;
     selection: Selection;
     onChange: (next: Selection) => void;
     held?: readonly string[];
     extra?: Snippet<[CatalogItem]>;
+    loadWarning?: string;
   } = $props();
 
   let tie = $state<Tie | null>(null);
@@ -57,7 +58,7 @@
     onUndo={undoLast}
   />
   <p class="sr" role="status" aria-live="polite" aria-atomic="true" data-picker-announce>{message}</p>
-  <CheckPicker {catalog} {area} {selection} {held} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} onConsent={(given) => onChange(withTextConsent(selection, given))} {extra} />
+  <CheckPicker {catalog} {area} {selection} {held} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} onConsent={(given) => onChange(withTextConsent(selection, given))} {extra} {loadWarning} />
 </div>
 
 <style>

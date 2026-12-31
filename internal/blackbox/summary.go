@@ -31,8 +31,11 @@ const (
 	SummaryGrace = 2 * time.Minute
 	// summaryPassEvery is how often the recorder looks for hours that need a summary, and summaryFirstDelay how long after
 	// its start the first look waits, so a start is never made heavier.
-	summaryPassEvery  = 5 * time.Minute
-	summaryFirstDelay = time.Minute
+	summaryPassEvery = 5 * time.Minute
+	// The first four minutes after a start are the recorder's most expensive (BL-1676), so the first pass comes after them.
+	summaryFirstDelay = 4 * time.Minute
+	// summaryMaxWait is how long a due pass waits for the budget to have room before it runs anyway, so summaries are never starved.
+	summaryMaxWait = 10 * time.Minute
 	// summaryMaxPerPass is how many hours one pass builds at most, newest first; summaryPassWork usually ends it sooner. After
 	// a long stop or a first switch-on the backlog goes in steps of 1 to 4 hours every 5 minutes: 30 days (720 hours) are
 	// caught up in 15 to 60 hours.
@@ -53,6 +56,10 @@ const (
 	// 0.4 seconds, 0.65 % of one core, and stays inside the recorder's own budget (budgetMaxCPUPct, 1 % over a window of 60 s).
 	summaryPassWork       = 150 * time.Millisecond
 	summarySlowRestFactor = 250
+	// summaryMaxWork is the most one call of rest counts as work. Work is measured on the wall clock, which also counts a
+	// wait for the disk or for a processor: one stall of a few seconds on a busy server would otherwise rest 250 times as
+	// long, many minutes with the pass still in flight. Ten slices is far above what one step of a build really computes.
+	summaryMaxWork = 10 * summaryWorkSlice
 	// summaryMaxShare: a summary larger than its recording divided by this (a quarter) is not kept (SummaryOverQuarter).
 	summaryMaxShare = 4
 	// summarySlowInterval: at this sampling interval or a slower one a minute holds one or two samples, so a summary saves

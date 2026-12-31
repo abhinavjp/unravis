@@ -116,3 +116,13 @@ Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L
 Owner decision D3 (17 Dec 2026: allow it, with a load warning); placement decided under the small-change authority (26 Dec 2026).
 
 Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L
+
+## Load warning in the Place a Blackbox pop-up (BL-1195, 29 Dec 2026)
+
+- SQL step (also Change on the card): while Heaviest queries is ticked and the server says the picks on screen are outside the Deep
+  level, its `loadWarning` sentence sits under that row, unchanged. The ticks are not saved yet, so the pop-up asks
+  `POST /api/blackbox/validate` with them. No answer, no line.
+
+Owner decision D3 (17 Dec 2026: allow it, with a load warning); placement decided under the small-change authority (26 Dec 2026).
+
+Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L

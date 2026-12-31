@@ -101,7 +101,7 @@
 
   // True once the kept connection is gone. A failure leaves the row, and its Remove button says so (W-16).
   async function forget(id: string): Promise<boolean> {
-    try { await api.forgetSqlConnection(id); } catch { return false; }
+    await api.forgetSqlConnection(id);
     await loadSaved();
     return true;
   }

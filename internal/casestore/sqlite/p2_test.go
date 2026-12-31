@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -209,7 +210,8 @@ func TestColdOpenRacingCloseCaseDoesNotDeadlock(t *testing.T) {
 }
 
 // An import holds a case's folder lock for its whole run. A Close that waits for it must not hold the store's lock while it waits, or every
-// other call of the store (here Open and List of another case) would wait too.
+// other call of the store (here Open and List of another case) would wait too. No elapsed time is judged: the other calls must finish before
+// the Close is let on to the folder lock, and while the lock is still held.
 func TestCloseWaitingForTheFolderLockDoesNotStallTheStore(t *testing.T) {
 	s, _ := newTestStore(t)
 	busy := mustCreate(t, s, "busy")
@@ -220,6 +222,7 @@ func TestCloseWaitingForTheFolderLockDoesNotStallTheStore(t *testing.T) {
 	}
 	held, letGo := make(chan struct{}), make(chan struct{})
 	freed := make(chan struct{})
+	var letGoSent atomic.Bool
 	go func() {
 		release, lerr := sealedfile.Lock(dir)
 		if lerr != nil {
@@ -234,26 +237,54 @@ func TestCloseWaitingForTheFolderLockDoesNotStallTheStore(t *testing.T) {
 		close(freed)
 	}()
 	<-held
+	// The Close stops right before it asks for the folder lock, holding whatever it will hold while it waits for it.
+	atLock, goOn := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	s.beforeCaseLock = func() {
+		once.Do(func() {
+			close(atLock)
+			<-goOn
+		})
+	}
 	closed := make(chan error, 1)
-	go func() { closed <- s.CloseCase(context.Background(), busy.ID) }()
-	time.Sleep(150 * time.Millisecond) // the Close is now waiting for the folder lock
-	start := time.Now()
-	c := mustOpen(t, s, other.ID)
-	_ = c.Close()
-	if _, err := s.List(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if took := time.Since(start); took > time.Second {
-		t.Fatalf("Open and List of another case took %v while a Close waited for the folder lock", took)
-	}
+	var waited atomic.Bool
+	go func() {
+		cerr := s.CloseCase(context.Background(), busy.ID)
+		waited.Store(letGoSent.Load())
+		closed <- cerr
+	}()
 	select {
+	case <-atLock:
 	case err := <-closed:
-		t.Fatalf("Close finished (%v) while the folder lock was held", err)
-	default:
+		t.Fatalf("Close finished (%v) without asking for the folder lock", err)
 	}
+	others := make(chan error, 1)
+	go func() {
+		c, oerr := s.Open(context.Background(), other.ID)
+		if oerr == nil {
+			oerr = c.Close()
+		}
+		if oerr == nil {
+			_, oerr = s.List(context.Background())
+		}
+		others <- oerr
+	}()
+	select {
+	case err := <-others:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(2 * time.Minute): // only a hang guard
+		t.Error("Open and List of another case did not end while a Close waited for the folder lock")
+	}
+	close(goOn)
+	letGoSent.Store(true)
 	close(letGo)
 	<-freed
 	if err := <-closed; err != nil {
 		t.Fatalf("Close after the lock was let go: %v", err)
+	}
+	if !waited.Load() {
+		t.Fatal("Close finished while the folder lock was held")
 	}
 }

@@ -59,6 +59,41 @@ func mustEnqueue(t *testing.T, q *Queue, r Request) Request {
 	return got
 }
 
+func TestOneFullRunAtATime(t *testing.T) {
+	q, _ := newTestQueue(t)
+	push := func(ref, sha string) Request {
+		return mustEnqueue(t, q, Request{Kind: KindPush, Repo: "o/r", Ref: ref, SHA: sha, Workflow: "ci.yml"})
+	}
+	claim := func() string {
+		t.Helper()
+		r, err := q.Claim("a1", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r == nil {
+			return ""
+		}
+		return r.ID
+	}
+	develop, master := push("develop", "b1"), push("master", "b2")
+	if got := claim(); got != develop.ID {
+		t.Fatalf("first claim %q, want develop", got)
+	}
+	if got := claim(); got != "" {
+		t.Fatalf("a second full run started beside the first: %q", got)
+	}
+	pr := mustEnqueue(t, q, prReq(1, "c1"))
+	if got := claim(); got != pr.ID {
+		t.Fatalf("a pull request must still run beside a full run, got %q", got)
+	}
+	if _, err := q.Complete(develop.ID, "run-1", "success", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := claim(); got != master.ID {
+		t.Fatalf("after the first full run ended got %q, want master", got)
+	}
+}
+
 func TestQueueClaimOrderIsPriorityThenFIFO(t *testing.T) {
 	q, _ := newTestQueue(t)
 	mustEnqueue(t, q, Request{Kind: KindSchedule, Repo: "o/r", Ref: "main", SHA: "a1", Workflow: "nightly.yml", Cron: "0 1 * * *"})
@@ -76,6 +111,9 @@ func TestQueueClaimOrderIsPriorityThenFIFO(t *testing.T) {
 			break
 		}
 		got = append(got, r.Label())
+		if _, err := q.Complete(r.ID, "", "success", ""); err != nil { // the second full run waits for the first
+			t.Fatal(err)
+		}
 	}
 	want := []string{"pr 1 into develop", "pr 2 into develop", "push main", "push develop", "schedule nightly.yml (0 1 * * *)"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
@@ -294,7 +332,7 @@ func TestQueueBusyKeyDoesNotBlockOtherKeys(t *testing.T) {
 func TestQueueRunningPushDoesNotBlockAnotherBranch(t *testing.T) {
 	q, _ := newTestQueue(t)
 	request := func(ref, sha string) Request {
-		return Request{Kind: KindPush, Repo: "o/r", Ref: ref, SHA: sha, Workflow: "ci.yml"}
+		return Request{Kind: KindPush, Repo: "o/r", Ref: ref, SHA: sha, Workflow: "docs.yml"}
 	}
 	mustEnqueue(t, q, request("main", "a"))
 	if _, err := q.Claim("a", nil); err != nil {

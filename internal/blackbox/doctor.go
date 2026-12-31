@@ -1681,7 +1681,7 @@ func evalSQLReader(env DoctorEnv, elevated, cfgOK, cfgAdminSkipped bool, folder 
 	}
 
 	// Consult persisted latch before the stale check so a latched-off reader reports turned-off.
-	if run.State != "auto-off" && run.State != "denied" {
+	if run.State != "auto-off" && run.State != "denied" && run.State != bbsql.StateWaitingGrant {
 		type latchRes struct {
 			autoOff bool
 			err     error

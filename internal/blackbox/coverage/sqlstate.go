@@ -91,7 +91,7 @@ func NormalizeServiceState(s string) string {
 	switch s {
 	case ServiceNotInstalled, "not-installed":
 		return ServiceNotInstalled
-	case ServiceNeedsGrant, "needs-grant", "denied", "too-many-rights":
+	case ServiceNeedsGrant, "needs-grant", "denied", "too-many-rights", "waiting-grant":
 		return ServiceNeedsGrant
 	case ServiceWorking, "ok", "on", "ready":
 		return ServiceWorking

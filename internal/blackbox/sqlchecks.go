@@ -25,10 +25,19 @@ const CapSQLTextAnyBase = "sql.textAnyBase"
 // CapSQLTextPurge is the capability a recorder reports when it deletes the kept query text at start once query text is off.
 const CapSQLTextPurge = "sql.textPurge"
 
+// CapSQLAutoStart is the capability a recorder reports when it understands sql.auto (BL-692). LoadConfig refuses unknown keys, so
+// sql.auto must never be written for a recorder without it.
+const CapSQLAutoStart = "sql.autoStart"
+
+// SupportsSQLAutoStart says whether a recorder that reported these capabilities reads sql.auto.
+func SupportsSQLAutoStart(capabilities []string) bool {
+	return slices.Contains(capabilities, CapSQLAutoStart)
+}
+
 // RecorderCapabilities is what this build can do beyond the base recorder. It is carried in /status as "capabilities", so a caller
 // can tell a recorder that reads the new settings from an older one that would refuse them.
 func RecorderCapabilities() []string {
-	return []string{CapSQLPerItemChecks, CapSQLSignInFacts, CapSQLTextAnyBase, CapSQLTextPurge, CapDiskDrives, CapProcessScope, CapAutoSnapshot, CapMinuteSummaries}
+	return []string{CapSQLPerItemChecks, CapSQLSignInFacts, CapSQLTextAnyBase, CapSQLTextPurge, CapDiskDrives, CapProcessScope, CapAutoSnapshot, CapMinuteSummaries, CapPrivacyShowNames, CapSQLAutoStart}
 }
 
 // KnownCapabilityWords returns the reported capability words that this build knows, in the order they were reported. A word this build

@@ -51,10 +51,16 @@ type handler struct {
 	mongoSaved bbMongoSavedStore
 	sqlConns   savedSQL
 	redisConns savedRedis
-	ledger     ledger.Store
-	tests      connectionTestLimiter
-	adds       connectionTestLimiter
-	proofs     connectionTestLimiter
+	// aiReadable is the "Let the AI agent read this" screen (nil without a key keeper, see WithAIReadable).
+	aiReadable *aiReadableHub
+	// aiTurnOn is "Turn on for this PC" (nil unless this is a just-for-me install, see WithAITurnOn).
+	aiTurnOn *aiTurnOnHub
+	ledger   ledger.Store
+	tests    connectionTestLimiter
+	adds     connectionTestLimiter
+	proofs   connectionTestLimiter
+	// aiPrompts limits the Windows boxes of the AI-readable screen.
+	aiPrompts connectionTestLimiter
 	// launchTries is the one-time /launch link's own limiter, apart from proofs,
 	// so a flood on one route cannot lock out the other.
 	launchTries connectionTestLimiter
@@ -152,6 +158,7 @@ func New(repo audit.Repository, assets fs.FS, token string, demo bool, options .
 	h := &handler{repo: repo, assets: assets, token: token, demo: demo}
 	h.tests.limit = connectionTestsPerWindow
 	h.adds.limit = sourceAddsPerWindow
+	h.aiPrompts.limit = connectionTestsPerWindow
 	h.proofs.limit = sessionProofsPerWindow
 	h.launchTries.limit = launchTriesPerWindow
 	h.clientLogs.limit = clientLogPerMinute
@@ -425,23 +432,7 @@ func (h *handler) listRecent(w http.ResponseWriter) {
 	}
 	items, err := h.history.List()
 	if err != nil {
-		if errors.Is(err, history.ErrCorrupt) {
-			// The file fails closed. The code lets the page offer the one way out (setAsideRecent) instead of a "Try again" that cannot work.
-			folder, shared := h.savedWhere()
-			// reason "shared" tells the page the list is the whole PC's, so its confirm step can say everyone is affected.
-			reason := ""
-			if shared {
-				reason = "shared"
-			}
-			writeJSON(w, http.StatusServiceUnavailable, struct {
-				Error  string `json:"error"`
-				Code   string `json:"code"`
-				Reason string `json:"reason,omitempty"`
-			}{savedFileDamagedText(folder, shared), savedFileDamagedCode, reason}, 4096)
-			return
-		}
-		if errors.Is(err, history.ErrNewer) {
-			h.writeSavedNewer(w)
+		if h.writeSavedFileError(w, err) {
 			return
 		}
 		if writeKeeperError(w, err) {
@@ -590,6 +581,31 @@ func (h *handler) writeSavedNewer(w http.ResponseWriter) {
 	}{savedFileNewerText, savedFileNewerCode}, 4096)
 }
 
+// writeSavedFileError answers a failure that is about the saved file itself (unreadable, or from a newer Unravis) and says whether it
+// did. The list and the removal share it, so a failed removal keeps its reason (BL-744).
+func (h *handler) writeSavedFileError(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, history.ErrCorrupt):
+		// The file fails closed. The code lets the page offer the one way out (setAsideRecent) instead of a "Try again" that cannot work.
+		folder, shared := h.savedWhere()
+		// reason "shared" tells the page the list is the whole PC's, so its confirm step can say everyone is affected.
+		reason := ""
+		if shared {
+			reason = "shared"
+		}
+		writeJSON(w, http.StatusServiceUnavailable, struct {
+			Error  string `json:"error"`
+			Code   string `json:"code"`
+			Reason string `json:"reason,omitempty"`
+		}{savedFileDamagedText(folder, shared), savedFileDamagedCode, reason}, 4096)
+	case errors.Is(err, history.ErrNewer):
+		h.writeSavedNewer(w)
+	default:
+		return false
+	}
+	return true
+}
+
 // savedFolder is the optional part of the saved list that can name the folder holding its file (set-aside copies land there).
 type savedFolder interface {
 	Folder() (dir string, shared bool)
@@ -606,12 +622,15 @@ func (h *handler) savedWhere() (string, bool) {
 // savedFileDamagedText is plain words for an unreadable saved file. "Cannot be read" is all that is known: the same state is a damaged file,
 // a file sealed by another account or PC, or a file written by a newer Unravis, so it does not say "damaged".
 func savedFileDamagedText(folder string, shared bool) string {
-	text := "The saved connections file cannot be read on this account or by this version of Unravis. You can set it aside and start a new list. The old file is kept, not deleted, and Unravis will not read it again."
+	text := "The saved connections file cannot be read on this account or by this version of Unravis. You can set it aside and start a new list. The old file is kept, not deleted, and Unravis does not read it under its new name."
 	if folder != "" {
 		text += " It is kept in " + folder + "."
 	}
+	// BL-744: how to get the old file back.
 	if shared {
-		text += " This list is shared, so a new list replaces it for everyone who uses Unravis on this PC."
+		text += " This list is shared, so a new list replaces it for everyone who uses Unravis on this PC. To try the old file again later, an administrator closes Unravis, stops its key keeper and can then rename it back to connections.dat, which replaces the new list."
+	} else {
+		text += " To try the old file again later (for example after updating Unravis), close Unravis and rename it back to connections.dat, which replaces the new list."
 	}
 	return text
 }
@@ -706,7 +725,7 @@ func (h *handler) deleteRecent(w http.ResponseWriter, r *http.Request, id string
 			writeError(w, http.StatusNotFound, "Saved connection was not found.")
 			return
 		}
-		if writeKeeperError(w, err) {
+		if h.writeSavedFileError(w, err) || writeKeeperError(w, err) {
 			return
 		}
 		writeError(w, http.StatusServiceUnavailable, "Saved connection could not be removed.")

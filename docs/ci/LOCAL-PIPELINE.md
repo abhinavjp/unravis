@@ -128,7 +128,7 @@ The runner runs `ubuntu-*` jobs on the Windows host through Git Bash, so a test 
 
 At execution time the runner fetches the current PR body and labels for `github.event.pull_request`, so edits while queued are visible. If that metadata fetch fails, a log line records the fallback to the queued snapshot. Checkout head/base and trust verification still require the host as before.
 
-`serve --job-slots` defaults to **4** jobs within each request; `--slots` remains **2** requests. On 7 December the owner's 32-core PC was only 34 to 40 percent CPU busy with 31 GB free during local runs, leaving measured headroom for more jobs. A PC under heavy load can set `--job-slots 2` again. Actual wall time depends on caches, locks and workload.
+`serve --job-slots` defaults to **4** jobs within each request; `--slots` remains **2** requests. On 7 December the owner's 32-core PC was only 34 to 40 percent CPU busy with 31 GB free during local runs, leaving measured headroom for more jobs. A PC under heavy load can set `--job-slots 2` again. Only one run of the full workflow (`ci.yml`) goes at a time on a PC; a second one waits in the queue, and smaller runs still go beside it, such as the checks of a pull request into develop. A pull request into master runs the full workflow, so it waits too. On 29 December the develop and master runs overlapped and every Windows test shard took up to three times longer, so shards that pass alone hit their time limit. Actual wall time depends on caches, locks and workload.
 
 ### Advisory jobs (BL-889)
 

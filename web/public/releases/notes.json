@@ -2,6 +2,266 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.124",
+      "date": "2026-12-31",
+      "headline": "Figure details in the Status pop-up",
+      "highlights": [
+        {
+          "label": "Open status",
+          "text": "Every recorded figure has Details: what it is, why it matters, what to look out for and what is saved."
+        },
+        {
+          "label": "Blackbox charts",
+          "text": "Every kind of Redis error and refusal now has a plain name, not a code."
+        }
+      ],
+      "changes": [
+        "factory: sync gates for project-thread-sioc6f",
+        "Roll rc.124 scope forward: 154 unfinished item(s) to rc.125"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.123",
+      "date": "2026-12-31",
+      "headline": "Every recorded figure now explains itself",
+      "highlights": [
+        {
+          "label": "What to record",
+          "text": "Each figure now has Details that say what it means, why it matters, what to watch for and what is saved."
+        },
+        {
+          "label": "Blackbox status",
+          "text": "On a phone, status cards grow to fit their text, and View only explains itself when you point at it."
+        },
+        {
+          "label": "Updates",
+          "text": "People who drive the app from scripts or assistants can now read what each update changed."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Network use can now be read as a share of the connection speed, so a full link is easy to spot."
+        }
+      ],
+      "changes": [
+        "The recorder can be set to wait for SQL access and start by itself. It is off unless you turn it on.",
+        "Blackbox summary pass: cap the work one rest counts; make two load-sensitive tests deterministic",
+        "factory: start load-sensitive-tests",
+        "Attest blackbox-status screen check for the figure details and phone card changes",
+        "factory: sync gates for project-thread-sioc6f",
+        "factory: sync gates for load-sensitive-tests",
+        "Screen check: blackbox-status attested for the figure details and phone cards",
+        "Blackbox state: owners and next steps after the finish round",
+        "factory: sync gates for project-thread-w6m6j7",
+        "factory: sync gates for project-thread-b69ldd",
+        "test(blackbox): TestGCCPUMoves collects until the figure moves",
+        "What's new: update history, link use and the opt-in SQL start",
+        "Roll rc.123 scope forward: 154 unfinished item(s) to rc.124",
+        "Release check: see the first merge after a release when judging approved-prototype edits"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.122",
+      "date": "2026-12-30",
+      "headline": "Clearer words after a guided export",
+      "highlights": [
+        {
+          "label": "Export",
+          "text": "After a guided export the app now says the download has started."
+        }
+      ],
+      "changes": [
+        "Blackbox state: record the 30 Dec wave against current code",
+        "factory: start project-thread-w6m6j7",
+        "What's new: Details on every recorded figure",
+        "factory: start hs-compare-parity",
+        "Lint: note the safe test conversion in the TCP sample test",
+        "gofmt the TCP sample test",
+        "Blackbox state: owners and next steps refreshed after the second 30 Dec round",
+        "What's new: guided export wording; screen-check rows get their owner",
+        "factory: sync gates for hs-compare-parity",
+        "Storage guard: only Go's own entries go, never a fresh copy or a locked failure",
+        "Roll rc.122 scope forward: 154 unfinished item(s) to rc.123",
+        "test(mcpsrv): hang guards wait a minute, not 5 s, so a busy CI machine does not fail them"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.121",
+      "date": "2026-12-30",
+      "headline": "Choose what the AI agent reads",
+      "highlights": [
+        {
+          "label": "AI access",
+          "text": "You can now pick which saved MongoDB connections, databases and questions the AI agent may read. Windows asks an administrator before anything changes."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Coverage now has Redis and MongoDB rows and says why a kind of data was not recorded. Check this PC returns to the top after a change."
+        },
+        {
+          "label": "Connections",
+          "text": "A failed removal now says why, and the message says how to get a set-aside file back."
+        },
+        {
+          "label": "Tray",
+          "text": "The tray icon can now open Unravis Lite when it is on this PC, and uses less while you are away."
+        },
+        {
+          "label": "Lite",
+          "text": "Lite now says what your browser keeps and explains the words beside each number."
+        },
+        {
+          "label": "Everywhere",
+          "text": "You now see that Unravis has stopped or restarted, even while using Blackbox, Servers, AI access or case file screens."
+        }
+      ],
+      "changes": [
+        "factory: sync gates for project-thread-9tz08v",
+        "Security: setup and Blackbox helper carry a manifest; setup runs from a fresh folder",
+        "factory: start bl1007-hold",
+        "Attest blackbox-status screen check",
+        "Attest blackbox-doctor-journey screen check",
+        "factory: sync gates for bl1007-hold",
+        "unravis-setup: discard Fprintln results (lint)",
+        "factory: start bl1677-dll",
+        "factory: sync gates for bl1677-dll",
+        "Attest ai-readable-mark screen check",
+        "What's new: tray opens Lite; clearer words in Lite",
+        "Lint: tray memory file paths and the non-Windows error words",
+        "Lint: same note on the existence check",
+        "Lint: one note for the whole memory file move",
+        "Roll rc.121 scope forward: 154 unfinished item(s) to rc.122",
+        "Blackbox state: eight rows merged or found built, waiting on live checks"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.120",
+      "date": "2026-12-30",
+      "headline": "The doctor now checks IIS route figures",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "With IIS route figures switched on, the doctor says whether they are recorded and how to recover them."
+        },
+        {
+          "label": "Connections",
+          "text": "A failed removal now says why, and the message says how to get a set-aside file back."
+        }
+      ],
+      "changes": [
+        "Blackbox: one owner, next action and acceptance per open row in allocation.json",
+        "factory: start project-thread-6oieff",
+        "Blackbox: owner list updated with what the 30 Dec builds found",
+        "Roll rc.120 scope forward: 154 unfinished item(s) to rc.121"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.119",
+      "date": "2026-12-30",
+      "headline": "Charts show top statements and deadlock marks",
+      "highlights": [
+        {
+          "label": "Charts",
+          "text": "Charts now list the busiest SQL statements by code and figures, and mark when deadlocks happened."
+        }
+      ],
+      "changes": [
+        "Screen check: attest blackbox-status on d4178397d",
+        "Roll rc.119 scope forward: 154 unfinished item(s) to rc.120"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.118",
+      "date": "2026-12-30",
+      "headline": "More of a Blackbox recording in a case",
+      "highlights": [
+        {
+          "label": "Cases",
+          "text": "An imported recording now brings in your extra counters and a few server facts as numbers, and Use in timeline shows each pulled set with its machine and pull time."
+        },
+        {
+          "label": "Blackbox",
+          "text": "On the Investigation timeline, the lanes for queued and turned-away web requests now show the busiest app pool, named by a label such as pool-1a2b3c4d and never by its name. Import an older recording again to get the label."
+        },
+        {
+          "label": "Servers",
+          "text": "Server facts now show what changed, what expires soon and what the server runs on."
+        },
+        {
+          "label": "Servers",
+          "text": "Commands and AI tools can test name lookups and secure connections when you ask."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Coverage and health checks now say when a collection does not apply to a server."
+        }
+      ],
+      "changes": [
+        "factory: sync gates for project-thread-9tz08v",
+        "Blackbox matrix rules: one constant for the events group and the state package's word",
+        "Blackbox matrix rules: keep the events group name out of the facts view's list",
+        "factory: start project-thread-wsdnrv",
+        "Security review fixes: no auto sign-in for proxy scripts, secret-keyed placeholders, facts blocks in the MCP answer",
+        "What's new note: coverage gap rules are not in this change",
+        "Lint: explain the unsafe Windows buffer calls",
+        "factory: sync gates for project-thread-wsdnrv",
+        "Test: wait for the last share read to release its guard before the next round",
+        "Roll rc.118 scope forward: 154 unfinished item(s) to rc.119"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.117",
+      "date": "2026-12-29",
+      "headline": "Support bundles now include SQL Server readings",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "A support bundle now holds the SQL Server numbers and check states, so one file answers more. It holds no query text. The bundle says when it needs administrator rights to read them."
+        },
+        {
+          "label": "Servers",
+          "text": "The recorder settings changes of a saved server can now be read from the command line and AI tools."
+        },
+        {
+          "label": "Cases",
+          "text": "The theories saved for reuse across cases can now be read from the command line and AI tools."
+        },
+        {
+          "label": "Servers",
+          "text": "Commands and AI tools now name every kind of Redis error count in plain words."
+        }
+      ],
+      "changes": [
+        "BL-152: the dev-build test no longer passes on empty output; stale wording removed",
+        "Home Stretch: one full ci.yml run at a time on a PC; stall test on a fake clock",
+        "Roll rc.117 scope forward: 154 unfinished item(s) to rc.118"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.116",
+      "date": "2026-12-29",
+      "headline": "Recorders say why self-update is off",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "When a recorder does not update itself, its status now says why, so you know what to fix."
+        },
+        {
+          "label": "Blackbox",
+          "text": "What happened now shows when SQL recording is waiting for SQL Server and when it works again. A recording switched off by connection trouble in an older version tries again by itself."
+        },
+        {
+          "label": "Blackbox",
+          "text": "What the host card says for an incident and a normal window can now be read from the command line and AI tools."
+        }
+      ],
+      "changes": [
+        "Tests: slow-read and stuck-worker tests no longer depend on how busy the machine is",
+        "Read the Windows integrity level without leaving Go's pointer rules",
+        "Tests: the stalled-source test also waits for the disk and CPU reading",
+        "Roll rc.116 scope forward: 154 unfinished item(s) to rc.117"
+      ]
+    },
+    {
       "version": "0.1.0-rc.115",
       "date": "2026-12-29",
       "headline": "Blackbox records how long MongoDB takes",

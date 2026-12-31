@@ -5,5 +5,7 @@ export const REMOVE_TEXT = {
   yes: 'Remove',
   keep: 'Keep',
   busy: 'Removing…',
-  failed: 'The saved connection could not be removed. It is still on the list. Try again.'
+  failed: 'The saved connection could not be removed. It is still on the list. Try again.',
+  /** Comes before the server's own reason (BL-744). */
+  stillListed: 'The saved connection could not be removed. It is still on the list.'
 } as const;

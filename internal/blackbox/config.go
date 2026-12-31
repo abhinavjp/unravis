@@ -202,7 +202,13 @@ type SQLSettings struct {
 	// QueryStore is the opt-in Query Store reader: the SQL service also opens each user database that has Query Store on, one at a time,
 	// and keeps the numbers of its heaviest plans (bbsql, kind querystore). No profile turns it on. No text and no database name is kept.
 	QueryStore bool `json:"queryStore,omitempty"`
+	// Auto is the opt-in automatic start (BL-692): after install-sql the service waits for the grant and starts the Standard checks by
+	// itself (Windows sign-in only). Absent means off. Write it only for a recorder that reports CapSQLAutoStart.
+	Auto bool `json:"auto,omitempty"`
 }
+
+// SQLAutoStart says whether the owner opted in to the automatic start.
+func (c Config) SQLAutoStart() bool { return c.SQL != nil && c.SQL.Auto }
 
 // SQLQueryStore says whether the Query Store reader is on.
 func (c Config) SQLQueryStore() bool { return c.SQL != nil && c.SQL.QueryStore }
@@ -333,6 +339,9 @@ type Config struct {
 	// on (MinuteSummaries); only "minute": false switches them off, and none is built at an interval of 30 s or more. An older
 	// recorder refuses the key (CapMinuteSummaries says whether this one reads it).
 	Summaries *SummarySettings `json:"summaries,omitempty"`
+	// Privacy says whether names and addresses of configured dependencies are recorded readable (privacy.go). Absent
+	// means scrubbed. An older recorder refuses the key.
+	Privacy *PrivacySettings `json:"privacy,omitempty"`
 }
 
 // ServicesSettings is the "services" block of blackbox.json.
@@ -676,6 +685,9 @@ func (c Config) Marshal() ([]byte, error) {
 	}
 	if c.Services != nil && len(c.Services.Watch) == 0 {
 		c.Services = nil
+	}
+	if c.Privacy != nil && *c.Privacy == (PrivacySettings{}) {
+		c.Privacy = nil
 	}
 	if c.AutoSnapshot != nil && *c.AutoSnapshot == (AutoSnapshotSettings{}) {
 		c.AutoSnapshot = nil

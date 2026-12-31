@@ -27,12 +27,15 @@ const (
 	idWhatsNew  uint32 = 8
 	idBBLine    uint32 = 9  // the Blackbox line; a button while a recorder needs a look
 	idBBOpen    uint32 = 10 // Open Blackbox
+	idLite      uint32 = 11 // Open Unravis Lite, only when unravis-lite.exe is on this PC (BL-617)
 )
 
 // trayDeps is everything the tray menu does, so tests can use fakes. The update fields are nil in a run with no update checker (a demo
 // run); the menu then leaves those lines out.
 type trayDeps struct {
 	reopen           func()
+	litePath         func() string // the unravis-lite.exe found on this PC, or ""
+	openLite         func(path string) error
 	quit             func()
 	openLogs         func()
 	autostartAllowed func() bool
@@ -76,6 +79,9 @@ func trayMenu(d trayDeps) []tray.Item {
 		items = append(items, tray.Item{ID: idBBLine, Text: bb.Line, Disabled: !bb.Act})
 	}
 	items = append(items, tray.Item{Separator: true}, tray.Item{ID: idOpen, Text: "Open Unravis"})
+	if d.litePath != nil && d.litePath() != "" {
+		items = append(items, tray.Item{ID: idLite, Text: "Open Unravis Lite"})
+	}
 	if d.update != nil {
 		items = append(items, tray.Item{ID: idCheck, Text: "Check for updates", Disabled: busy})
 	}
@@ -126,6 +132,16 @@ func trayOnSelect(d trayDeps) func(uint32) {
 		switch id {
 		case idOpen:
 			d.reopen()
+		case idLite:
+			if d.litePath != nil && d.openLite != nil {
+				if path := d.litePath(); path != "" {
+					go func() {
+						if err := d.openLite(path); err != nil {
+							d.warn("Unravis", "Could not open Unravis Lite: "+err.Error())
+						}
+					}()
+				}
+			}
 		case idLogs:
 			d.openLogs()
 		case idAutostart:
@@ -225,6 +241,8 @@ func trayDepsWith(reopen, quit func(), warn func(title, text string), run func(n
 	return trayDeps{
 		shownAct: new(atomic.Pointer[trayAct]),
 		reopen:   reopen,
+		litePath: func() string { return findLite(liteDirs()) },
+		openLite: openLiteProgram,
 		quit:     quit,
 		warn:     warn,
 		openLogs: func() {

@@ -28,7 +28,8 @@ import (
 // It also holds the end of the SQL Server ERRORLOG and of the Redis and MongoDB logs, reduced to times, fixed words and numbers
 // (bundle_logs.go). The recorder can make a small one by itself on a trigger (autosnapshot.go).
 //
-// Not in this slice, stated plainly: the SQL service's own files (BL-697).
+// From the SQL service's folder it takes only the hourly numbers and check states, line by line through the strict reader
+// (bundle_sql.go). Its query text files, status, state and login are never read.
 
 // bundleMaxBytes is the unpacked size of one bundle (a variable so a test can lower it).
 var bundleMaxBytes int64 = 500 << 20
@@ -250,6 +251,13 @@ func MakeBundle(cfg Config, now time.Time, o BundleOptions) (res BundleResult, e
 		total += info.Size()
 	}
 	sort.Strings(names)
+	recordingBytes := total
+	sqlNames, sqlBytes, sqlNote := bundleSQLFiles(cfg.Folder, from, now)
+	if recordingBytes+sqlBytes <= maxBytes {
+		total += sqlBytes
+	} else {
+		sqlNames, sqlNote = nil, "SQL service files left out: with them the bundle would be too big; use a shorter --since"
+	}
 	if len(names) == 0 {
 		return res, bundleErr(SnapNoRecordings, "There are no recordings in that window.", nil)
 	}
@@ -377,6 +385,14 @@ func MakeBundle(cfg Config, now time.Time, o BundleOptions) (res BundleResult, e
 	} else {
 		man.Notes = append(man.Notes, "no server facts in this window (they are written once an hour)")
 	}
+	note, serr := addBundleSQL(cfg.Folder, sqlNames, &o, add)
+	if serr != nil {
+		return fail(serr)
+	}
+	if sqlNote != "" {
+		note = sqlNote
+	}
+	man.Notes = append(man.Notes, note)
 	logs, lerr := bundleLogTails(cfg, now, func(name string, data []byte) error { return add(name, bytes.NewReader(data)) })
 	if lerr != nil {
 		return fail(lerr)
@@ -384,7 +400,6 @@ func MakeBundle(cfg Config, now time.Time, o BundleOptions) (res BundleResult, e
 	man.Logs = logs
 	man.Notes = append(man.Notes, "logs: each line is reduced to its time, a fixed kind and numbers; every other line is only counted, and no log text is in this bundle")
 	man.Notes = append(man.Notes, "recordings are whole hours: they start at 'from', which can be earlier than the requested start; bundle-manifest.json lists every other file but not itself")
-	man.Notes = append(man.Notes, "not included: SQL service files")
 	mb2, _ := json.MarshalIndent(man, "", "  ")
 	if err := add("bundle-manifest.json", strings.NewReader(string(mb2))); err != nil {
 		return fail(err)

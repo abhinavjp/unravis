@@ -96,6 +96,9 @@ type Request struct {
 	Slot string `json:"slot,omitempty"`
 	// Rerun is set when a person asked for the run again: a finished claim of the same commit does not stop it.
 	Rerun bool `json:"rerun,omitempty"`
+	// NewText is set when the pull request text was edited after a run of this commit failed on it. Like Rerun it
+	// passes a finished claim, but nobody is waiting for it, so it makes room for other work as any run does.
+	NewText bool `json:"newText,omitempty"`
 	// DeferUntil keeps a request that another PC holds in the queue until then; DeferNote says why, in plain words.
 	DeferUntil time.Time `json:"deferUntil,omitzero"`
 	DeferNote  string    `json:"deferNote,omitempty"`
@@ -147,6 +150,13 @@ func (r Request) Key() string {
 		return fmt.Sprintf("schedule:%s:%s:%s:%s", r.Repo, r.Ref, r.Workflow, r.Cron)
 	}
 }
+
+// fullRunWorkflow is the workflow that runs every test on every platform. Its Windows test shards need most of a PC.
+const fullRunWorkflow = "ci.yml"
+
+// Full is true for a run of the full workflow. One PC runs one of these at a time: two at once made every shard up to
+// three times slower, until shards that pass alone ran into their time limit (29 Dec, develop and master together).
+func (r Request) Full() bool { return r.Workflow == fullRunWorkflow }
 
 // Active is true while the request is queued or running.
 func (r Request) Active() bool { return r.State == StateQueued || r.State == StateRunning }
@@ -720,9 +730,10 @@ func (q *Queue) Claim(agent string, labels []string) (*Request, error) {
 	if err != nil {
 		return nil, err
 	}
-	busy := map[string]bool{}
+	busy, full := map[string]bool{}, false
 	for _, r := range running {
 		busy[r.Key()] = true
+		full = full || r.Full()
 	}
 	have := map[string]bool{}
 	for _, l := range labels {
@@ -731,6 +742,7 @@ func (q *Queue) Claim(agent string, labels []string) (*Request, error) {
 	now := q.now()
 	mayTake := func(r Request) bool {
 		return !busy[r.Key()] &&
+			(!full || !r.Full()) && // one full run at a time; smaller work may still go beside it
 			!r.DeferUntil.After(now) && // another PC is running it; look again when the time is up
 			!slices.ContainsFunc(r.Labels, func(l string) bool { return !have[l] }) &&
 			pol.Allows(r.Repo, agent) // the project's machine policy

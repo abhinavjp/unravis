@@ -173,8 +173,12 @@ type Recorder struct {
 	// sumShort: the last housekeeping pass found the drive at or near its free-space limit, so no summary is built.
 	sumShort bool
 	sumBusy  atomic.Bool
-	sumStop  atomic.Bool
-	sumWG    sync.WaitGroup
+	// sumNanos and win say what ran in the budget window in hand, for the line an over window writes (BL-1676).
+	sumNanos  atomic.Int64
+	win       windowWork
+	firstSeen time.Time
+	sumStop   atomic.Bool
+	sumWG     sync.WaitGroup
 }
 
 // schedInfo is how the round was scheduled: how late it started and how many
@@ -324,6 +328,9 @@ func (r *Recorder) summarize(now time.Time) {
 	if now.Sub(r.lastSum) < summaryPassEvery {
 		return
 	}
+	if b := r.o.Budget; b != nil && !b.Slowed() && b.NoRoom() && now.Sub(r.lastSum) < summaryPassEvery+summaryMaxWait {
+		return // due, but not now: tried again on the next round
+	}
 	r.lastSum = now
 	if r.o.Budget != nil && r.o.Budget.Slowed() {
 		return
@@ -332,6 +339,7 @@ func (r *Recorder) summarize(now time.Time) {
 		return
 	}
 	opts := SummaryOptions{Stop: r.sumStop.Load, MaxBytes: r.limits().MaxBytes, SpaceShort: r.sumShort}
+	opts.sleep = summarySleep
 	r.sumWG.Add(1)
 	go func() {
 		defer r.sumWG.Done()
@@ -349,12 +357,17 @@ func (r *Recorder) summarize(now time.Time) {
 // can see the pass go through it.
 var summaryRunner = runBelowNormal
 
+// summarySleep is how the recorder's pass rests; nil is time.Sleep. A variable so a test of when summaries are written
+// does not depend on how long the load limit rests on a busy machine.
+var summarySleep func(time.Duration)
+
 // summaryPass runs one pass and writes its diag line. A panic anywhere in the pass ends that pass and is written to the
 // diag file; it never ends the recorder. (A panic in the build of one hour is caught closer, in the store, which marks
 // that hour failed and goes on with the others.)
 func (r *Recorder) summaryPass(pass func() SummaryPass) {
 	started := time.Now()
 	defer func() {
+		r.sumNanos.Add(int64(time.Since(started)))
 		if p := recover(); p != nil && r.o.Diag != nil {
 			r.o.Diag.Line("summaries", "panic", fmt.Sprint(p), "ms", time.Since(started).Milliseconds())
 		}

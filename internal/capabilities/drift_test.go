@@ -332,7 +332,9 @@ func TestToolFlagsMatchTheRegistry(t *testing.T) {
 		}
 		// A live tool, or one that lists the sources, asks the running app.
 		// The logs and diag tools (BL-1022) read the log files themselves and work when the app is down: that is what they are for.
-		if tl.Data == "live" && !hasApp && !strings.HasPrefix(tl.Name, "logs_") && !strings.HasPrefix(tl.Name, "diag_") {
+		if tl.Data == "live" && !hasApp && !strings.HasPrefix(tl.Name, "logs_") && !strings.HasPrefix(tl.Name, "diag_") &&
+			// The connection probes run in the tool's own process on the recorder's server, with no app.
+			tl.Name != "blackbox_probe_connections" {
 			t.Errorf("%s reads live data but does not say it needs the app", tl.Name)
 		}
 		if tl.Summary == "" || strings.ContainsAny(tl.Summary, "\n") {
@@ -405,7 +407,7 @@ func TestCommandExamplesUseRealCommandsAndOptions(t *testing.T) {
 			changing = append(changing, c.Path)
 		}
 	}
-	sameSet(t, "commands that change something", changing, []string{"app start", "app stop", "cases close", "cases create", "cases reopen", "code run", "import run", "servers pull", "servers pull-discard", "sources ai-readable mark", "sources ai-readable unmark", "sources import-list", "sources mongo-versions accept"})
+	sameSet(t, "commands that change something", changing, []string{"app start", "app stop", "cases close", "cases create", "cases reopen", "code run", "import run", "servers pull", "servers pull-discard", "sources ai-readable mark", "sources ai-readable turn-on", "sources ai-readable unmark", "sources import-list", "sources mongo-versions accept"})
 }
 
 func infoOf(path string) cmdtree.CommandInfo {

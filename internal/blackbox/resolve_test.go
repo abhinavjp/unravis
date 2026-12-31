@@ -90,7 +90,7 @@ func TestDotnetChildren(t *testing.T) {
 	}
 }
 
-// TestResolverCacheReuse injects a fake snapshot and a counting module loader:
+// TestResolverCacheReuse (BL-105: runtime re-checked only when the process set changes) injects a fake snapshot and a counting module loader:
 // unchanged keys never re-load modules; a recycled PID (new start) does, and
 // only that key is re-loaded (the other key is reused from cache).
 func TestResolverCacheReuse(t *testing.T) {

@@ -1041,6 +1041,7 @@
    "bl1330-sql-check-cards.spec.ts": ["blackbox-charts"],
    "bb-services-lane.spec.ts": ["blackbox-charts"],
    "factory-board.spec.ts": ["no-e2e"],
+   "bl148-scan-forms.spec.ts": ["case-wizard"],
    "a11y.spec.ts": [
     "blackbox",
     "blackbox-charts",
@@ -1051,6 +1052,10 @@
    ],
    "ai-access.spec.ts": [
     "mcp"
+   ],
+   "ai-readable.spec.ts": [
+    "mcp",
+    "sources"
    ],
    "blackbox-status-fixhelp.spec.ts": [
     "blackbox"
@@ -1181,6 +1186,7 @@
    "bb-coverage.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-coverage-case.spec.ts": ["blackbox"],
    "bl-aud-076-iislog-lanes.spec.ts": ["blackbox-charts", "timeline"],
+   "bl1004-sql-top.spec.ts": ["blackbox-charts"],
    "bl-aud-079-blackbox-coverage.spec.ts": ["blackbox"],
     "bb-server-details.spec.ts": ["blackbox"],
     "bl1178-server-paths.spec.ts": ["blackbox"],
@@ -1207,6 +1213,7 @@
     "blackbox",
     "blackbox-charts"
    ],
+  "blackbox-place-load-warning.spec.ts": ["blackbox"],
   "bb-charts-range.spec.ts": ["blackbox"],
    "blackbox-fast-paths.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-charts.spec.ts": [

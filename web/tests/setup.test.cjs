@@ -307,3 +307,9 @@ test('the setup sticker inks are readable: 4.5:1 on their fill and 3:1 for the e
     }
   }
 });
+
+test('BL-193: the log path keeps a readable width on a phone, the folder button wraps under it', () => {
+  const app = read('setup/App.svelte');
+  assert.match(app, /\.log \{ display: flex; flex-wrap: wrap;/);
+  assert.match(app, /\.log-path \{ flex: 1 1 240px;/);
+});
