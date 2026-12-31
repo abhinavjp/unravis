@@ -332,6 +332,9 @@ test('a finished run by hand removes the pictures of older runs of the same scre
   const baseline = make('b', 30);
   const kept = [baseline, make('other', 50, { slug: 'coverage' }), make('unmarked', 50, { slug: null }), make('broken', 0, { finished: false }), make('newer', -10)];
   const current = make('c', 0);
+  fs.writeFileSync(path.join(current, 'report.json'), JSON.stringify({ summary: { 'tooling-error': 2 } }));
+  assert.deepEqual(dropSuperseded(current, baseline), [], 'some screens were not captured');
+  fs.writeFileSync(path.join(current, 'report.json'), '{}');
   assert.deepEqual(dropSuperseded(current, baseline), [oldest]);
   assert.deepEqual(['shots', 'delta', 'sheets', 'report.json', 'verdicts.json'].map((n) => fs.existsSync(path.join(oldest, n))), [false, false, true, true, true]);
   for (const dir of [current, ...kept]) assert.ok(fs.existsSync(path.join(dir, 'shots')), dir);

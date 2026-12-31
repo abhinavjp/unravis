@@ -139,7 +139,8 @@ export function dropSuperseded(outDir, baseline = null) {
   const current = path.resolve(outDir);
   const slug = readMark(current);
   const at = finishedAt(current);
-  if (!slug || at === null) return [];
+  // A run that could not capture some screens does not replace anything yet.
+  if (!slug || at === null || readJson(path.join(current, 'report.json'))?.summary?.['tooling-error'] > 0) return [];
   const keep = [current, ...(baseline ? [path.resolve(baseline)] : [])].map((d) => d.toLowerCase());
   const dropped = [];
   for (const entry of fs.readdirSync(path.dirname(current), { withFileTypes: true })) {
