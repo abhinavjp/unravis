@@ -400,7 +400,7 @@ test('a red GitHub check that passed on Home Stretch is re-run once, even when t
   await go(dir, g, NOW + 20 * MIN, green);
   assert.equal(g.reruns.length, 1, 'once per commit');
   g.pulls = []; await go(dir, g, NOW + 30 * MIN, green);
-  assert.ok(followLines(dir, NOW + 30 * MIN).some(([, text]) => /Flaky on GitHub.*pull request 7/u.test(text)));
+  assert.ok(followLines(dir, NOW + 30 * MIN).some(([, text]) => /Home Stretch passed the same commit.*pull request 7/u.test(text)));
 });
 test('only a passed Home Stretch run of the same pull request commit counts', () => {
   const index = path.join(tmp, 'index.jsonl');

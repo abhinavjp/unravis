@@ -99,7 +99,7 @@ export function localGreen(sha, index = path.join(process.env.LOCALAPPDATA ?? ''
 }
 
 // The pull request body is text anybody can write: only the address of a project thread is taken from it.
-const threadOf = (p) => /https:\/\/claude\.ai\/code\/project\/chan_[A-Za-z0-9]+\?thread=cmsg_[A-Za-z0-9]+/u.exec(p.body ?? '')?.[0] ?? null;
+const threadOf = (p) => /https:\/\/claude\.ai\/code\/project\/chan_[A-Za-z0-9]{1,64}\?thread=cmsg_[A-Za-z0-9]{1,64}/u.exec(p.body ?? '')?.[0] ?? null;
 
 /** What failed in a run: the causes, whether it was the machine and not the change, and which attempt this was. null = could not be read. */
 export async function diagnose(id, run = exec) {
@@ -227,9 +227,10 @@ export async function followPulls({ state, pulls, claims, registered, act, run =
       }
     }
     // Looked at on every pass: the Home Stretch run of the commit often ends after GitHub's is already red and diagnosed.
-    if (why.kind === 'red' && why.run && !did.rerun && !e.develop && passed(p.headRefOid)) {
-      if (!await costsNothing()) continue;
-      did.rerun = iso; did.flaky = e.causes?.[0] ?? 'cause not read'; save();
+    const flaky = why.kind === 'red' && why.run && !did.rerun && !e.develop && passed(p.headRefOid) ? await costsNothing() : false;
+    if (flaky === null) continue; // Unread: the next pass asks again. A repository that is not public falls through to its owner.
+    if (flaky) {
+      acts++; did.rerun = iso; did.flaky = e.causes?.[0] ?? 'cause not read'; save();
       if ((await run('gh', ['run', 'rerun', why.run, '-R', REPO, '--failed'])).code === 0) { e.rerun = iso; e.flaky = did.flaky; done.push(`re-ran the checks of ${key}, which passed on Home Stretch: ${did.flaky}`); }
       e.run = null; save(); continue;
     }
@@ -366,7 +367,7 @@ export function followLines(dir, now = Date.now()) {
   const day = (x) => now - Date.parse(x.at) < 24 * HOUR;
   const solved = s.solved.filter(day); const closed = s.closed.filter(day);
   if (solved.length) lines.push([label, `Moved again after a follow-up in the last 24 h: ${solved.map((x) => x.pr).join(', ')}.`]);
-  for (const x of solved.filter((s2) => s2.flaky)) lines.push([label, `Flaky on GitHub, passed on Home Stretch (pull request ${x.pr}): ${x.flaky}. It still needs a fix.`]);
+  for (const x of solved.filter((s2) => s2.flaky)) lines.push([label, `Re-run because Home Stretch passed the same commit (pull request ${x.pr}): ${x.flaky}. A flaky check needs a fix.`]);
   if (closed.length) lines.push([label, `${closed.length} stopped jobs that needed nobody were closed in the last 24 h.`]);
   for (const d of s.disk ?? []) if (d.freeGb < LOW_GB) lines.push([label, `Drive ${d.drive} is getting full: ${d.freeGb} GB free.`]);
   if (!lines.length) lines.push([label, 'Nothing stands still.']);
