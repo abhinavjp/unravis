@@ -210,14 +210,15 @@ function Remove-OldShots {
         $covered = $runs | Where-Object { $_.gate -eq $r.gate -and $_.run -ne $r.run -and $_.finished -and $_.finished -gt $newest } | Where-Object {
             $theirs = Get-Verdicts $_.run
             $theirs -and -not @($mine.Keys | Where-Object { -not $theirs.ContainsKey($_) }).Count -and
-            [IO.Directory]::GetFiles($_.shots, '*.png').Count -ge [IO.Directory]::GetFiles($r.shots, '*.png').Count
+            [IO.Directory]::GetFiles($_.shots, '*.png').Count -ge [Math]::Max(1, [IO.Directory]::GetFiles($r.shots, '*.png').Count)
         }
         if (-not $covered) { Write-Keep $r.run 'no newer finished run shows all of its screens'; continue }
-        # delta holds the difference pictures the run made from its shots: as redundant as they are, and often larger.
+        # delta holds difference pictures and copies of the baseline's, for review: finished with when the shots are, often larger.
         $delta = [IO.DirectoryInfo]::new((Join-Path $r.run 'delta'))
         $folders = @($r.shots) + @(if ($delta.Exists -and -not ($delta.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $delta.FullName })
+        # One protected folder keeps the whole run.
+        if ($folders | Where-Object { -not (Test-Disposable $_ $root) }) { Write-Keep $r.run 'git tracks it or it is not plain scratch'; continue }
         foreach ($dir in $folders) {
-            if (-not (Test-Disposable $dir $root)) { Write-Keep $r.run 'git tracks it or it is not plain scratch'; continue }
             foreach ($f in Get-Files $dir $Deadline) {
                 if ($f.Extension -ne '.png') { continue }
                 if ([DateTime]::UtcNow -gt $Deadline) { return }
