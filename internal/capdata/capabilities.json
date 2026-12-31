@@ -3009,6 +3009,24 @@
             "type": "boolean",
             "required": false,
             "description": "true: ask the signed release feed now (one request); false or left out: read the last known answer, no network call"
+          },
+          {
+            "name": "history",
+            "type": "boolean",
+            "required": false,
+            "description": "true: also return the Update history list (the newest releases bundled in this program, newest first); never together with check true"
+          },
+          {
+            "name": "limit",
+            "type": "integer 1-20",
+            "required": false,
+            "description": "with history: how many releases, 1 to 20 (default 5)"
+          },
+          {
+            "name": "release",
+            "type": "string",
+            "required": false,
+            "description": "with history: one release, such as rc.120 or 0.1.0-rc.120, with its full list of changes"
           }
         ],
         "example": {
@@ -8620,6 +8638,38 @@
         "limits": [
           "one request to the signed release feed",
           "at most 6 update calls a minute, one at a time"
+        ],
+        "refuses": [
+          "download, install and a change of the update settings"
+        ]
+      },
+      {
+        "path": "update history",
+        "usage": "unravis update history [--release rc.N | --limit N]",
+        "summary": "What changed in the released versions: the Update history list (no network call)",
+        "readOnly": true,
+        "needs": [
+          "app",
+          "app"
+        ],
+        "args": [
+          {
+            "name": "--limit",
+            "type": "integer",
+            "required": false,
+            "description": "how many releases, 1 to 20 (default 5)"
+          },
+          {
+            "name": "--release",
+            "type": "string",
+            "required": false,
+            "description": "one release, such as rc.120 or 0.1.0-rc.120, with its full list of changes"
+          }
+        ],
+        "example": "unravis update history --release rc.120 -o json",
+        "limits": [
+          "the releases bundled in this program: no network call",
+          "5 releases by default, at most 20; the full change list only for one named release"
         ],
         "refuses": [
           "download, install and a change of the update settings"

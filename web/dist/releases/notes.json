@@ -2,6 +2,45 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.123",
+      "date": "2026-12-31",
+      "headline": "Every recorded figure now explains itself",
+      "highlights": [
+        {
+          "label": "What to record",
+          "text": "Each figure now has Details that say what it means, why it matters, what to watch for and what is saved."
+        },
+        {
+          "label": "Blackbox status",
+          "text": "On a phone, status cards grow to fit their text, and View only explains itself when you point at it."
+        },
+        {
+          "label": "Updates",
+          "text": "People who drive the app from scripts or assistants can now read what each update changed."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Network use can now be read as a share of the connection speed, so a full link is easy to spot."
+        }
+      ],
+      "changes": [
+        "The recorder can be set to wait for SQL access and start by itself. It is off unless you turn it on.",
+        "Blackbox summary pass: cap the work one rest counts; make two load-sensitive tests deterministic",
+        "factory: start load-sensitive-tests",
+        "Attest blackbox-status screen check for the figure details and phone card changes",
+        "factory: sync gates for project-thread-sioc6f",
+        "factory: sync gates for load-sensitive-tests",
+        "Screen check: blackbox-status attested for the figure details and phone cards",
+        "Blackbox state: owners and next steps after the finish round",
+        "factory: sync gates for project-thread-w6m6j7",
+        "factory: sync gates for project-thread-b69ldd",
+        "test(blackbox): TestGCCPUMoves collects until the figure moves",
+        "What's new: update history, link use and the opt-in SQL start",
+        "Roll rc.123 scope forward: 154 unfinished item(s) to rc.124",
+        "Release check: see the first merge after a release when judging approved-prototype edits"
+      ]
+    },
+    {
       "version": "0.1.0-rc.122",
       "date": "2026-12-30",
       "headline": "Clearer words after a guided export",

@@ -423,6 +423,7 @@
     "servers test": {"cli":"servers test"},
     "update status": {"cli":"update status"},
     "update check": {"cli":"update check"},
+    "update history": {"cli":"update history"},
     "servers audit-verify": {"cli":"servers audit-verify","internal":"CLI command servers audit-verify (op servers.audit.verify); listed so the completeness check finds the verb `servers audit verify`."},
     "servers pull": {"cli":"servers pull"},
     "servers pull-discard": {"cli":"servers pull-discard","internal":"CLI command servers pull-discard (op servers.pull.discard); listed so the completeness check finds the verb `servers pull discard`."},

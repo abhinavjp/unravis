@@ -208,6 +208,7 @@ func runSQLServiceLoopWith(ctx context.Context, o sqlRunOptions, hooks sqlLoopHo
 		return err
 	}
 	r.Conn = conn
+	r.AutoStart = o.Config.SQLAutoStart()
 	r.EnabledExtras = sqlEnabledExtras(o.Config)
 	r.QueryTextMaxChars = sqlQueryTextChars(o.Config)
 	r.QueryStore = o.Config.SQLQueryStore()

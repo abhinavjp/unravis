@@ -79,6 +79,12 @@
     "held": {
       "type": "string"
     },
+    "history": {
+      "type": "array"
+    },
+    "historyTotal": {
+      "type": "integer"
+    },
     "inUse": {
       "type": "boolean"
     },

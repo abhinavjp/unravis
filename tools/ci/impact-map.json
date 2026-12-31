@@ -1040,6 +1040,7 @@
   "specs": {
    "bl1330-sql-check-cards.spec.ts": ["blackbox-charts"],
    "factory-board.spec.ts": ["no-e2e"],
+   "bl148-scan-forms.spec.ts": ["case-wizard"],
    "a11y.spec.ts": [
     "blackbox",
     "blackbox-charts",

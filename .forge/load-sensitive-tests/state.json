@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "item": "load-sensitive-tests",
+  "title": "Blackbox summary pass: cap the work one rest counts; make two load-sensitive tests deterministic",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-30T16:23:12.943Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-30T16:23:12.943Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-30T16:23:12.943Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-30T16:23:12.943Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-30T16:23:12.943Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:ad2f15c"
+          ],
+          "rev": "ad2f15c20af60e12c694733bdaa43c99fa6b8c50",
+          "at": "2026-12-30T16:48:59.063Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ad2f15c"
+          ],
+          "rev": "ad2f15c20af60e12c694733bdaa43c99fa6b8c50",
+          "at": "2026-12-30T16:49:00.276Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-30T16:49:00.276Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-30T16:23:12.943Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-30T16:23:12.943Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-30T16:23:12.943Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox summary pass: cap the work one rest counts; make two load-sensitive tests deterministic"
+    },
+    {
+      "at": "2026-12-30T16:23:12.943Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T16:23:12.943Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T16:23:12.943Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T16:23:12.943Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T16:23:12.943Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T16:23:12.943Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/load-sensitive-tests\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-30T16:48:59.063Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-30T16:49:00.276Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/load-sensitive-tests",
+    "thread": null,
+    "backlog": []
+  }
+}
