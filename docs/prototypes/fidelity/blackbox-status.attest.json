@@ -1,8 +1,8 @@
 {
   "slug": "blackbox-status",
-  "prototypeSha256": "edca1b6e13d70fa8a2e3f35d25ac9c5945890ee798f772b487573457c6460970",
-  "builtTreeHash": "7322c9d7c7f78b606ccc4412d5a22c2605f819881be228eb6292cdfe80c4c357",
-  "generatedAt": "2026-12-30T23:41:43.327Z",
+  "prototypeSha256": "e09f664f7c914af766451c80b3257193ad6936a3a903d9b8f3e4cd6b601f5754",
+  "builtTreeHash": "049ff129d3bd1fd0842d39c6d004c1b1e2eac294da2054f422643e314324e312",
+  "generatedAt": "2026-12-31T17:00:22.293Z",
   "gate": {
     "states": 14517,
     "pass": 14517,
@@ -11,8 +11,8 @@
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 0,
-    "verdictsStructural": 14517,
+    "verdictsMatches": 476,
+    "verdictsStructural": 14041,
     "verdictsTotal": 14517,
     "reviewScopeApproved": true
   },
@@ -132,6 +132,18 @@
       "states": 44
     },
     {
+      "id": "DEV-29",
+      "note": "The check command in the note for the server admin (BL-AUD-086). The app adds three lines before \"Thank you.\": \"To find out what is wrong, open PowerShell as administrator on <server> and run:\", \"    unravis-blackbox doctor\" and \"It only reads and changes nothing. Please send me what it prints.\" The prototype note ends after the list of problems. The owner chose this on 25 Dec 2026 07:51 UTC (cmsg_01DwkXosespyiK2P96Piv7XHJiFEh9xUoYPyXztNwcjZCi, \"Add the check command\"), answering which way the note for another server’s admin should go. The same note is copied on this PC’s SQL \"Ask a SQL server admin\" step, so it is covered there too. Only those three lines, only in states that pressed \"Copy a note for the server admin\".",
+      "approved": true,
+      "states": 42
+    },
+    {
+      "id": "DEV-29b",
+      "note": "What DEV-29 does to the picture, only in a state where DEV-29 already covers a difference: the note box shows the new lines where the prototype’s note ends, so the pixels inside the note box differ. Checked by eye on Windows run 51831639491 (the changed box is the note, nothing else). Approved with DEV-29 (cmsg_01DwkXosespyiK2P96Piv7XHJiFEh9xUoYPyXztNwcjZCi).",
+      "approved": true,
+      "states": 0
+    },
+    {
       "id": "LIM-2",
       "note": "NOT EXERCISED: another server whose Blackbox reports a Redis/MongoDB problem, or a made-up data set. A remote Blackbox sends no Redis or MongoDB facts, so the test cannot make the built app show them. Covered instead by fast checks that run in seconds: the Go test TestStatusDocHasNoRedisOrMongo (fails the day a recorder starts sending those facts, which turns this limit into a normal comparison) and the web test in blackbox.status.areas.test.cjs (this PC’s SQL, Redis or MongoDB trouble never paints another server’s card, and Redis and MongoDB stay \"Not known from here\"). Decided by Opus under nachi’s \"Opus decides\" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2).",
       "approved": true,
@@ -150,7 +162,7 @@
       "states": 12
     }
   ],
-  "reportDir": "../out32",
+  "reportDir": "D:/a/_temp/out/blackbox-status",
   "packets": {
     "count": 17,
     "withHubJob": 5,
