@@ -95,7 +95,7 @@ for (const size of SIZES) {
               const picker = panel.locator('[data-record-picker]');
               await expect(picker).toBeVisible();
               await openList(picker);
-              if (area === 'sql') await picker.locator('[data-figures="counters"] summary').click();
+              if (area === 'sql') await picker.locator('[data-figures="counters"] > summary').click();
               const tick = picker.locator(`[data-tick="${DRAFT_TICK[area]}"]`);
               await tick.setChecked(!(await tick.isChecked()));
               await expect(pickerPoint(picker, 'custom')).toBeChecked();
@@ -135,8 +135,8 @@ for (const size of SIZES) {
               const dialogs = page.locator('dialog[open]');
               const count = await dialogs.count();
               if (key === 'retry') world.unreadable = false;
-              // cap-list is "Pick items one by one", cap-grp is a SQL theme group ("<label> N of M on"): both only open or close in place, never navigate.
-              if (key === 'record-fold' || key === 'cap-list' || key === 'cap-grp' || key === 'figures' || key === 'text:Cost and history details') {
+              // cap-list is "Pick items one by one", cap-grp is a SQL theme group ("<label> N of M on"), "Details for <figure>" is one figure's explanation (BL-132): all only open or close in place, never navigate.
+              if (key === 'record-fold' || key === 'cap-list' || key === 'cap-grp' || key === 'figures' || key === 'text:Cost and history details' || key.startsWith('text:Detailsfor ')) {
                 const disclosure = target.locator('..');
                 const wasOpen = await disclosure.evaluate((el: HTMLDetailsElement) => el.open);
                 await target.click();

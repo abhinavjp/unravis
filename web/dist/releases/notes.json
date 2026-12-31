@@ -2,6 +2,25 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.124",
+      "date": "2026-12-31",
+      "headline": "Figure details in the Status pop-up",
+      "highlights": [
+        {
+          "label": "Open status",
+          "text": "Every recorded figure has Details: what it is, why it matters, what to look out for and what is saved."
+        },
+        {
+          "label": "Blackbox charts",
+          "text": "Every kind of Redis error and refusal now has a plain name, not a code."
+        }
+      ],
+      "changes": [
+        "factory: sync gates for project-thread-sioc6f",
+        "Roll rc.124 scope forward: 154 unfinished item(s) to rc.125"
+      ]
+    },
+    {
       "version": "0.1.0-rc.123",
       "date": "2026-12-31",
       "headline": "Every recorded figure now explains itself",
