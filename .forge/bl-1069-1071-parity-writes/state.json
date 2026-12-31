@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "item": "bl-1069-1071-parity-writes",
+  "title": "CLI/MCP parity writes: sampler, environments, ledger",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-31T20:53:32.584Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-31T20:53:32.584Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-31T20:53:32.584Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-31T20:53:32.584Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-31T20:53:32.584Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:8322399"
+          ],
+          "rev": "8322399896238283d9e8dbf9013946899f5614e8",
+          "at": "2026-12-31T21:28:28.059Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:8322399"
+          ],
+          "rev": "8322399896238283d9e8dbf9013946899f5614e8",
+          "at": "2026-12-31T21:28:29.997Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-31T21:28:29.997Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-31T20:53:32.584Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-31T20:53:32.584Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-31T20:53:32.584Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "CLI/MCP parity writes: sampler, environments, ledger"
+    },
+    {
+      "at": "2026-12-31T20:53:32.584Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-31T20:53:32.584Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-31T20:53:32.584Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-31T20:53:32.584Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-31T20:53:32.584Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-31T20:53:32.584Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-w6m6j7\",\"thread\":null,\"backlog\":[\"BL-1069\",\"BL-1071\"]}"
+    },
+    {
+      "at": "2026-12-31T21:28:28.059Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-31T21:28:29.997Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-w6m6j7",
+    "thread": null,
+    "backlog": [
+      "BL-1069",
+      "BL-1071"
+    ]
+  }
+}
