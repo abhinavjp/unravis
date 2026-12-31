@@ -38,6 +38,7 @@ func parityHandler(t *testing.T, log CaseAudit) http.Handler {
 
 // Environments, checklist and both ledgers on the real dashboard handler: a dry run changes nothing and writes no line; a write has two
 // lines that hold ids only; a set keeps what it was not given.
+// TestBL1069BL1071WritesOverTheRealDashboardHandler proves BL-1069 and BL-1071 over the real routes.
 func TestBL1069BL1071WritesOverTheRealDashboardHandler(t *testing.T) {
 	log := &memAudit{}
 	h := parityHandler(t, log)
@@ -117,6 +118,7 @@ func TestBL1069BL1071WritesOverTheRealDashboardHandler(t *testing.T) {
 	}
 }
 
+// TestBL1069SamplerAndRefusals proves BL-1069 over the real routes.
 func TestBL1069SamplerAndRefusals(t *testing.T) {
 	log := &memAudit{}
 	h := parityHandler(t, log)
