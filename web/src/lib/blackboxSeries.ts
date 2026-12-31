@@ -15,7 +15,8 @@ export type SeriesPoint = [number, number, number, number, number?, number?]
 
 export interface SeriesLine { key: string; group: string; label: string; unit: string; points: SeriesPoint[] }
 /** partial: samples whose reading covered only part of what it sums (some network adapters, for example). Absent from an older server. */
-export interface SeriesGroupCover { group: string; read: number; missing: number; slow: number; busy: number; partial?: number; unread?: string[] }
+/** absent: samples in which the recorder said the group does not apply on this server (BL-1008f); left out by an older app. */
+export interface SeriesGroupCover { group: string; read: number; missing: number; slow: number; busy: number; partial?: number; absent?: number; unread?: string[] }
 /** A selected app pool or service with no figures in part of the window: the recorder's fixed word and in how many samples. */
 export interface SeriesTargetState { kind: string; name: string; state: string; samples: number }
 export interface SeriesProc { name: string; peakCpuPct: number; cpu: SeriesPoint[]; workingSet: SeriesPoint[]; privateBytes: SeriesPoint[] }

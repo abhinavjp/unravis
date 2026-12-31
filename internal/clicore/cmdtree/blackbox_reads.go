@@ -86,7 +86,7 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		"the MIN, AVG, MAX and LAST value over the window, MISSING STRETCHES (how many stretches have no reading) and the RECORD ID to cite that line. " +
 		"Then one row per missing stretch: LINE, FROM, TO, SECONDS and its RECORD ID; a missing stretch is a gap, never a zero. " +
 		"With --group services, two lines under them name services by their short names (text written by the monitored host), each only when it has a name: \"Added, not found on this host: ...\" (services you added that are not on this server) and \"Left out (more than 16 matched): ...\" (services not recorded because more than 16 matched), from the newest reading of the window; with --resolution minute, or auto on a window over 2 hours, they are not given. " +
-		"Then the gaps the recorder itself reports: FROM, TO, SECONDS, the CAUSE and the RECORD ID. Then the coverage per group: READ samples read, MISSING with no reading, SLOW and BUSY (the host was slow or busy while reading) PARTIAL (read in part) and UNREAD (parts that could not be read in some samples). " +
+		"Then the gaps the recorder itself reports: FROM, TO, SECONDS, the CAUSE and the RECORD ID. Then the coverage per group: READ samples read, MISSING with no reading, SLOW and BUSY (the host was slow or busy while reading) PARTIAL (read in part), ABSENT (samples in which the recorder said the group does not apply on this server and so did not try it: for services, none of the watched Windows services is installed and none was added; an older recorder never says it) and UNREAD (parts that could not be read in some samples). " +
 		"Then, when a selected app pool or service had no figures in part of the window: KIND, NAME, STATE (not-running, unavailable or ambiguous) and SAMPLES (how many samples). " +
 		"Then one row per PROCESS with its PEAK CPU %. " +
 		"With --group sqlDmv, sqlDmv.health or sqlDmv.qhash, the Top statements table follows: the statements that used the most SQL Server time in this range (at most 20, ranked by the app from what each added in this range, never lifetime totals), one row each: RANK; STATEMENT, SQL Server's short code for this kind of statement (0x and 16 hexadecimal characters; it is not the statement's text, which is never shown, and procedure and function names are not recorded yet); " +
@@ -159,7 +159,7 @@ var (
 	bbCardHeader        = []string{"CARD", "STATE", "NEEDS YOU", "WHAT IT MEANS"}
 	bbLineHeader        = []string{"LINE", "GROUP", "LABEL", "UNIT", "POINTS", "MIN", "AVG", "MAX", "LAST", "MISSING STRETCHES", "RECORD ID"}
 	bbStretchHeader     = []string{"LINE", "FROM", "TO", "SECONDS", "RECORD ID"}
-	bbCoverageHeader    = []string{"GROUP", "READ", "MISSING", "SLOW", "BUSY", "PARTIAL", "UNREAD"}
+	bbCoverageHeader    = []string{"GROUP", "READ", "MISSING", "SLOW", "BUSY", "PARTIAL", "ABSENT", "UNREAD"}
 	bbTargetStateHeader = []string{"KIND", "NAME", "STATE", "SAMPLES"}
 	bbProcessHeader     = []string{"PROCESS", "PEAK CPU %"}
 	bbEventIDHeader     = []string{"CHANNEL", "SOURCE", "EVENT ID", "LEVEL", "COUNT", "FIRST", "LAST", "MEANING", "RECORD ID"}
@@ -491,6 +491,7 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 			Slow    int      `json:"slow"`
 			Busy    int      `json:"busy"`
 			Partial int      `json:"partial"`
+			Absent  int      `json:"absent"`
 			Unread  []string `json:"unread"`
 		} `json:"groups"`
 		TargetStates []struct {
@@ -617,12 +618,12 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 		}
 	}
 	if len(d.Groups) > 0 {
-		if err := writeLine(w, "\nCoverage per group (samples read, missing, slow, busy, partial, and parts not read in some samples):"); err != nil {
+		if err := writeLine(w, "\nCoverage per group (samples read, missing, slow, busy, partial, not applicable on this server, and parts not read in some samples):"); err != nil {
 			return err
 		}
 		rows := make([][]string, len(d.Groups))
 		for i, g := range d.Groups {
-			rows[i] = []string{g.Group, itoa(g.Read), itoa(g.Missing), itoa(g.Slow), itoa(g.Busy), itoa(g.Partial), strings.Join(g.Unread, ", ")}
+			rows[i] = []string{g.Group, itoa(g.Read), itoa(g.Missing), itoa(g.Slow), itoa(g.Busy), itoa(g.Partial), itoa(g.Absent), strings.Join(g.Unread, ", ")}
 		}
 		h, rows := dropEmpty(bbCoverageHeader, rows)
 		if err := clicore.WriteTable(w, h, rows); err != nil {

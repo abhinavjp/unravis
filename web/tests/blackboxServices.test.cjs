@@ -106,6 +106,12 @@ test('BL-1008-14 a gap stays a gap, unreadable is its own row, and the notes nam
 test('BL-1008-15 none installed, not recorded, and a restart between two readings', () => {
   assert.equal(m.servicesModel(answer({}), start, end).kind, 'empty');
   assert.equal(m.servicesModel(answer({ groups: [] }), start, end).kind, 'not-recorded');
+  // BL-1008f: no block, but the recorder said the group does not apply here: none installed, not "not recorded".
+  const absent = answer({ groups: [{ group: 'services', read: 0, missing: 0, slow: 0, busy: 0, partial: 0, absent: 240 }] });
+  assert.equal(m.servicesModel(absent, start, end).kind, 'empty');
+  // An older recorder that never says it stays not recorded, and a count of 0 says nothing.
+  assert.equal(m.servicesModel(answer({ groups: [{ group: 'services', read: 0, missing: 0, slow: 0, busy: 0, partial: 0 }] }), start, end).kind, 'not-recorded');
+  assert.equal(m.servicesModel(answer({ groups: [{ group: 'services', read: 0, missing: 0, slow: 0, busy: 0, partial: 0, absent: 0 }] }), start, end).kind, 'not-recorded');
   const quick = start + 5 * H;
   const a = answer({ lines: [line('Memurai', () => 4)], serviceChanges: [{ t: new Date(quick).toISOString(), service: 'Memurai', state: 4, from: 4, restart: true }] });
   const model = m.servicesModel(a, start, end), c = ctx(a);

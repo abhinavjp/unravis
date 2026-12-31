@@ -79,7 +79,11 @@ async function services(page: Page, key: keyof typeof SCENARIOS) {
     if (!sc.none) {
       const part = servicesPart(sc, startMs, endMs, bucketMs);
       body.lines.push(...part.lines);
-      body.groups.push({ group: 'services', read: body.samples || 1, missing: 0, slow: 0, busy: 0, partial: 0, ...(part.unread.length ? { unread: part.unread } : {}) });
+      // None installed is what a recorder that found none of the watched services sends: no block, and the group named as
+      // not applying here in every sample (BL-1008f).
+      body.groups.push(sc.empty
+        ? { group: 'services', read: 0, missing: 0, slow: 0, busy: 0, partial: 0, absent: body.samples || 1 }
+        : { group: 'services', read: body.samples || 1, missing: 0, slow: 0, busy: 0, partial: 0, ...(part.unread.length ? { unread: part.unread } : {}) });
       if (part.changes.length) body.serviceChanges = part.changes;
       if (sc.cut) body.serviceChangesTruncated = true;
       if (sc.notFound || sc.leftOut) body.serviceNotes = { ...(sc.notFound ? { notFound: sc.notFound } : {}), ...(sc.leftOut ? { leftOut: sc.leftOut } : {}) };

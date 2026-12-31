@@ -1,6 +1,8 @@
 // The differences of the built Windows services lane from the approved prototype, numbered as in the pull request (BL-1008 P-11,
 // "Deviations from the approved prototype"). The owner accepted DEV-2, DEV-2-KNOCK-ON, DEV-3, DEV-5, DEV-7 to DEV-12 on 29 Dec 2026
-// (cmsg_01DwkXosespyiK2P96Piv7XHEwMDEwL5P1f3ocbySwc9bR, decision round ws3-decisions R8); DEV-1 and DEV-4 are not approved yet. An entry
+// (cmsg_01DwkXosespyiK2P96Piv7XHEwMDEwL5P1f3ocbySwc9bR, decision round ws3-decisions R8); DEV-1 is not approved yet. DEV-4
+// ("None installed" only where the recorder wrote a block) is gone: the series route now counts the samples that name the group as
+// not applying here (BL-1008f), so a recorder that found none of the watched services draws the prototype's card. An entry
 // with a scope covers only the differences it names in the states it names; an entry with no scope is a difference no fixture shows.
 export const deviations = [
   { id: 'DEV-1', approved: false, note: 'Unavoidable now: Timeline lanes and Choose lanes, the Investigation timeline group "Windows services" (the lane and "A Windows service stopped"), are not built. That timeline draws the series a case imported from a recording, and the services group is not imported into cases yet. Backlog: BL-1008e (case import of the services series and its two timeline lanes). No fixture.' },
@@ -19,7 +21,6 @@ export const deviations = [
     pattern: /^"button\.btn\[\d+\] /
   },
   { id: 'DEV-3', approved: true, note: 'Reuse of a shared part (a note, no difference is excused by it): the contract allows the pop-up\'s own range control to stand for the prototype\'s three chips, so the pop-up\'s buttons (Last 15 min, Last hour, Last 6 hours, Last 24 hours, Last 7 days, Custom), its zoom and its "Back to the wider range" are used, with "Zoomed to ... to ..." beside them. At 1440 px all of it is outside the compared lane; at 390 px DEV-2 lists what differs.' },
-  { id: 'DEV-4', approved: false, note: 'Unavoidable now: "None installed" is shown when the recorder wrote a services reading with no row (an added name was not found). A recorder that found none of the default services and has no added name writes no services reading at all (the group is "not applicable", said once in its own log), and the series route cannot tell that from an older recorder, so that lane reads "Not recorded on this server". The route has to say why the group is quiet first. Backlog: BL-1008f. No fixture.' },
   { id: 'DEV-5', approved: true, note: 'Our decision: readings the prototype has no state for. A change whose earlier state is unknown (no earlier reading of the same recorder run in the range) reads "changed to <state>"; a change time that moved while the state stayed the same and no restart was counted (the route sends restart false and no "from") reads "left <state> and came back between two readings"; where the charts have no Blackbox status to open (Unravis Lite) there is no "Open Blackbox status" button. No fixture.' },
   { id: 'DEV-7', approved: true, note: 'Our decision: the keyboard note ("Tab reaches each service and each mark ...") is shown once the keyboard reaches a service name or a mark; the prototype shows it in its Keyboard toolbar state. The keyboard fixture reaches it the same way on both sides.' },
   { id: 'DEV-8', approved: true, note: 'Our decision (REQ-021): each piece of a bar has a tooltip with its word and Windows\' number beside it ("stopped (Windows\' state number 1)"); the prototype pieces have none. A title is not drawn, so no fixture shows it.' },

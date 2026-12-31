@@ -259,7 +259,9 @@ export function servicesModel(a: SeriesAnswer & { serviceChanges?: ServiceChange
   const notes = a.serviceNotes ?? {};
   const notFound = notes.notFound ?? [], leftOut = notes.leftOut ?? [];
   const base = { notFound, leftOut, startMs, endMs, truncated: a.serviceChangesTruncated === true };
-  const recorded = (cover?.read ?? 0) > 0 || stateLines.length > 0 || notFound.length > 0 || leftOut.length > 0;
+  // A recorder that found none of the watched services (and has no added name) writes no block, and names the group in its
+  // absent list: that is "none installed", not "not recorded" (BL-1008f). An older recorder never says it.
+  const recorded = (cover?.read ?? 0) > 0 || (cover?.absent ?? 0) > 0 || stateLines.length > 0 || notFound.length > 0 || leftOut.length > 0;
   if (!recorded) return { kind: 'not-recorded', rows: [], gap: null, ...base };
   const bucketMs = Math.max(1, a.bucketSeconds) * 1000, intervalMs = Math.max(1, a.intervalSeconds || 15) * 1000;
   const byName = new Map<string, SvcChange[]>();

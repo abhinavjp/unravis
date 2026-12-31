@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "headline": "Charts say when no watched service is installed",
+  "highlights": [
+    {
+      "label": "Charts",
+      "text": "On a server where none of the watched Windows services is installed, the Windows services card now says so plainly, instead of \"Not recorded on this server\"."
+    }
+  ],
+  "changes": [
+    "Charts > What happened: the Windows services card says \"None of the watched services is installed on this server.\" when the recorder there found none of them and none was added; a recording from an older recorder still says \"Not recorded on this server\".",
+    "Command line: the coverage table of `unravis blackbox series` has an ABSENT column, the readings in which the recorder said a group does not apply on that server.",
+    "AI tools and Code mode: each `groups[]` entry of the series answer can carry `absent`, the same count."
+  ]
+}
