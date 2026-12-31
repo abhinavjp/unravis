@@ -603,6 +603,9 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
   return (await response.json()) as T;
 }
 
+export interface ConfigChange { seq: number; at: string; who: string; detail: string; result: string }
+export interface ConfigChanges { changes: ConfigChange[]; verified: boolean; problem?: string; pending: boolean; undo: number }
+
 export const blackboxApi = {
   list: (signal?: AbortSignal) => call<BlackboxList>('GET', '', undefined, signal),
   thisPc: (signal?: AbortSignal) => call<ThisPc>('GET', '/this-pc', undefined, signal),
@@ -639,6 +642,10 @@ export const blackboxApi = {
   apply: (settings: Settings) => call<{ ok: boolean; restarted: boolean; sqlWarning?: string }>('POST', '/this-pc/apply', settings),
   remove: (deleteRecordings: boolean, confirmName: string) => call<RemoveAnswer>('POST', '/this-pc/remove', { deleteRecordings, confirmName }),
   snapshot: () => call<SnapshotAnswer>('POST', '/this-pc/snapshot', {}),
+  /** The recorder's list of settings changes on this PC (BL-1073). Raises a Windows prompt. */
+  configHistory: () => call<ConfigChanges>('POST', '/this-pc/config-history', {}),
+  /** Undoes change number seq. confirmQueryText is the person's yes to keeping query text again. Raises a Windows prompt. */
+  configRollback: (seq: number, confirmQueryText = false) => call<{ ok: boolean; restarted: boolean; sqlNote?: string }>('POST', '/this-pc/config-rollback', { seq, confirmQueryText }),
   /**
    * Turns SQL collection on, on this PC. Mode "login" uses a saved SQL connection (its password stays with the key keeper); "windows" uses the
    * SQL service's own Windows account and prints a grant script first. A login that is not ready is refused with 409 and its access report.

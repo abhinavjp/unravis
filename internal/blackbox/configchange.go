@@ -1427,6 +1427,8 @@ type ConfigHistory struct {
 	Verified bool        `json:"verified"`
 	Problem  string      `json:"problem,omitempty"`
 	Pending  bool        `json:"pending"`
+	// Undo is the change whose earlier settings can still be put back, 0 when none.
+	Undo int `json:"undo,omitempty"`
 }
 
 // History reads the audit file. It needs no administrator rights.
@@ -1445,7 +1447,9 @@ func (m *Manager) History() (ConfigHistory, error) {
 		// ReadAudit has just verified) fill the list, so the history does not seem to start over.
 		lines = append(auditArchiveTail(dir, lines[0].Seq-1, historyKeep-len(lines)), lines...)
 	}
-	return HistoryFromAudit(lines, problem, pendingErr == nil), nil
+	h := HistoryFromAudit(lines, problem, pendingErr == nil)
+	h.Undo = m.undoable(h, dir)
+	return h, nil
 }
 
 // auditArchiveTail returns the last n lines of the archive that ends on line lastSeq, or nothing if it cannot be read.
