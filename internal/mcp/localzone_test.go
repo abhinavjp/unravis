@@ -153,3 +153,44 @@ func TestZoneEnvelopeOnAllFive(t *testing.T) {
 		}
 	}
 }
+
+// BL-1065: patterns, stall minutes and call trace take the zone too; the answer fits the advertised schema and only gains local times.
+func TestZoneOnPatternsStallMinutesAndCallTrace(t *testing.T) {
+	b := bridgeFor(t, demoDashboard(t), WithIdentifiers(true))
+	ts := func(d time.Duration) string { return demoNow.Add(d).Format(time.RFC3339) }
+	call := func(name string, args map[string]any) map[string]any {
+		t.Helper()
+		raw, _ := json.Marshal(args)
+		body, isError := b.CallEnvelope(context.Background(), name, raw)
+		if isError {
+			t.Fatalf("%s: %s", name, body)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(body, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	compared := call("audit_compare", map[string]any{"query": map[string]any{"sourceIds": []string{"demo-east"}, "start": ts(-15 * time.Minute), "end": ts(0),
+		"baselineStart": ts(-30 * time.Minute), "baselineEnd": ts(-15 * time.Minute), "kind": "all", "outcome": "all", "metric": "total", "bucketSeconds": 60}})
+	rows := call("audit_get_slowest", map[string]any{"resultId": compared["resultId"], "limit": 1})["rows"].([]any)
+	record, _ := rows[0].(map[string]any)["id"].(string)
+	window := map[string]any{"sourceIds": []string{"demo-east"}, "start": ts(-15 * time.Minute), "end": ts(0)}
+	for name, args := range map[string]map[string]any{
+		"audit_get_patterns":      window,
+		"audit_get_stall_minutes": window,
+		"audit_get_call_trace":    {"sourceId": "demo-east", "id": record},
+	} {
+		args["zone"] = "Europe/Paris"
+		got := call(name, args)
+		text, _ := json.Marshal(got)
+		if got["zone"] != "Europe/Paris" || !strings.Contains(string(text), `Local":"`) {
+			t.Errorf("%s: no local times: %.400s", name, text)
+		}
+		args["zone"] = "Mars/Base"
+		raw, _ := json.Marshal(args)
+		if _, err := b.Call(context.Background(), name, raw); err == nil || !strings.Contains(err.Error(), "zone must be") {
+			t.Errorf("%s: bad zone: %v", name, err)
+		}
+	}
+}
