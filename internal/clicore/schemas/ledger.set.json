@@ -1,0 +1,107 @@
+{
+  "operation": "ledger.set",
+  "description": "Change a theory: only the fields given change; evidence and facts stay (apply false is a dry run).",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z2-7]{26}$",
+        "description": "The case id from cases.list"
+      },
+      "item": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{12}$",
+        "description": "The ledger entry id from ledger.list or cases.theories.list"
+      },
+      "text": {
+        "type": "string",
+        "description": "The new text"
+      },
+      "state": {
+        "type": "string",
+        "enum": [
+          "open",
+          "supported_by_correlation",
+          "supported_by_strong_correlation",
+          "contradicted",
+          "not_testable"
+        ],
+        "description": "The new state"
+      },
+      "notes": {
+        "type": "string",
+        "description": "The new notes"
+      },
+      "settles": {
+        "type": "string",
+        "description": "The observation that would settle it"
+      },
+      "apply": {
+        "type": "boolean",
+        "description": "true does it; false or missing is a dry run that changes nothing"
+      }
+    },
+    "required": [
+      "item"
+    ]
+  },
+  "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "action": {
+        "type": "string"
+      },
+      "applied": {
+        "type": "boolean"
+      },
+      "case": {
+        "type": "string"
+      },
+      "itemId": {
+        "type": "string"
+      },
+      "fields": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "environments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "intervalSec": {
+        "type": "integer"
+      },
+      "notice": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "OWNER_BUSY",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "INTERNAL",
+    "CANCELED",
+    "TIMEOUT"
+  ],
+  "examples": [
+    {
+      "command": "unravis ledger set 0123456789ab --state contradicted --yes -o json"
+    }
+  ]
+}

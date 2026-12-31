@@ -75,7 +75,7 @@ func (st *state) casesCmd() *cobra.Command {
 		return run(c, args)
 	}
 	g.AddCommand(list, show, st.casesLanesCmd(), st.casesTracingCmd(), st.casesSuspectsCmd(), st.casesTimelineCmd(), st.casesHealthCmd(), st.casesVerifyCmd(), st.casesResourceCmd(),
-		st.casesCreateCmd(),
+		st.casesCreateCmd(), st.casesSamplerCmd(), st.casesEnvironmentsCmd(), st.casesChecklistCmd(), st.casesTheoriesCmd(),
 		st.casesMoveCmd("close", "Close an open case (dry run unless --yes)", "Closes an open case, as Close does in the app. A closed case takes no more imports, and is erased 30 days after it was closed unless it is reopened or archived in the app."),
 		st.casesMoveCmd("reopen", "Reopen a closed case (dry run unless --yes)", "Reopens a closed case, as Reopen does in the app."))
 	return g

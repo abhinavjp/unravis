@@ -28,7 +28,7 @@ var (
 	casesListPath = regexp.MustCompile(`^/api/cases(\?archived=1&offset=[0-9]{1,9})?$`)
 	casesShowPath = regexp.MustCompile(`^/api/cases/[a-z2-7]{26}$`)
 	// casesSectionPath is one of the four section routes of `cases show` (GAP-32): sources, imports, environments and the sampler state.
-	casesSectionPath = regexp.MustCompile(`^/api/cases/[a-z2-7]{26}/(sources|imports|environments|sampler)$`)
+	casesSectionPath = regexp.MustCompile(`^/api/cases/[a-z2-7]{26}/(sources|imports|environments|sampler|checklist|ledger)$`)
 )
 
 const blackboxRestartView = "/api" + "/blackbox/this-pc?view=restart"

@@ -214,6 +214,7 @@ var stableTypes = map[string]map[string]any{
 	"discover_scan": {"supported": jsonType("boolean"), "state": jsonType("string"), "complete": jsonType("boolean"), "elevated": jsonType("boolean"), "host": jsonType("string"), "findings": jsonType("array"), "gaps": jsonType("array"), "progress": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string")},
 	"glossary_get":  {"count": jsonType("integer"), "terms": jsonType("array")},
 	"hosts_list":    {"count": jsonType("integer"), "hosts": jsonType("array"), "note": jsonType("string")},
+	"ledger_draft":  {"kind": jsonType("string"), "applied": jsonType("boolean"), "command": jsonType("string"), "note": jsonType("string")},
 	"ledger_list": {
 		"entries": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"),
 	},
