@@ -4,7 +4,7 @@
 .DESCRIPTION
     Runs every 5 minutes as the user task Unravis-StorageGuard (registered by Housekeeping.ps1 -Install).
     Writes %LOCALAPPDATA%\Unravis\maint\storage-state.json (schema 1). Heavy work must wait while admitHeavy is false.
-    Deletes only two kinds of regenerable data: screenshots (*.png in a gate run's "shots" folder under D:\Scratch,
+    Deletes only two kinds of regenerable data: screenshots (*.png in a gate run's "shots" and "delta" folders under D:\Scratch,
     of a fully reviewed run, idle 3 days, whose every state a newer finished run of the same gate also covers,
     never one listed in storage-keep.txt or a git-visible file) and old Go build cache entries (never younger than 2 hours), on this PC and in the test system's Docker volume.
     Also deletes old test output (BL-1650): pictures, *.log and the builds of Unravis itself under D:\Scratch and the session
@@ -213,11 +213,16 @@ function Remove-OldShots {
             [IO.Directory]::GetFiles($_.shots, '*.png').Count -ge [IO.Directory]::GetFiles($r.shots, '*.png').Count
         }
         if (-not $covered) { Write-Keep $r.run 'no newer finished run shows all of its screens'; continue }
-        if (-not (Test-Disposable $r.shots $root)) { Write-Keep $r.run 'git tracks it or it is not plain scratch'; continue }
-        foreach ($f in Get-Files $r.shots $Deadline) {
-            if ($f.Extension -ne '.png') { continue }
-            if ([DateTime]::UtcNow -gt $Deadline) { return }
-            Remove-One $f $Tally
+        # delta holds the difference pictures the run made from its shots: as redundant as they are, and often larger.
+        $delta = [IO.DirectoryInfo]::new((Join-Path $r.run 'delta'))
+        $folders = @($r.shots) + @(if ($delta.Exists -and -not ($delta.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $delta.FullName })
+        foreach ($dir in $folders) {
+            if (-not (Test-Disposable $dir $root)) { Write-Keep $r.run 'git tracks it or it is not plain scratch'; continue }
+            foreach ($f in Get-Files $dir $Deadline) {
+                if ($f.Extension -ne '.png') { continue }
+                if ([DateTime]::UtcNow -gt $Deadline) { return }
+                Remove-One $f $Tally
+            }
         }
     }
 }
@@ -556,7 +561,8 @@ try {
         # Its own slice after the others: it can neither be starved by them nor starve them. Deleted files stay deleted, so a cut scan resumes.
         # Each root has its own slice, so a large first root cannot starve the second.
         foreach ($base in $ScratchRoot, $ClaudeScratch) {
-            $seconds = [Math]::Max(30, $BudgetSeconds / 6)
+            # Finding the Go caches alone took 11 s on D: (31 Dec 2026), more than a third of a 30 s slice.
+            $seconds = [Math]::Max(60, $BudgetSeconds / 3)
             $outputSlice = [DateTime]::UtcNow.AddSeconds($seconds)
             # A run's own Go caches first, in at most a third of the slice.
             $goSlice = [DateTime]::UtcNow.AddSeconds($seconds / 3)

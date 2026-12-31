@@ -123,6 +123,9 @@ try {
 
     $s = "$root\clean\scratch"
     New-Run "$s\done" 80
+    New-File "$s\done\delta\d.png" 80
+    New-File "$s\done\delta\d.json" 80
+    New-File "$s\unreviewed\delta\d.png" 100
     New-Run "$s\unreviewed-old" 200 -Verdict ''
     New-Run "$s\unreviewed" 100 -Verdict ''
     New-Run "$s\recent" 30
@@ -152,6 +155,8 @@ try {
     Check 'heavy work is held' ($state.admitHeavy -eq $false)
     Check 'replaced, reviewed, idle run loses its pictures' (-not (Test-Path "$s\done\shots\p.png"))
     Check 'reports kept' (Test-Path "$s\done\report.json")
+    Check 'its difference pictures go too, their data stays' (-not (Test-Path "$s\done\delta\d.png") -and (Test-Path "$s\done\delta\d.json"))
+    Check 'an unreviewed run keeps its difference pictures' (Test-Path "$s\unreviewed\delta\d.png")
     Check 'unreviewed run (empty verdicts) never removed' ((Test-Path "$s\unreviewed-old\shots\p.png") -and (Test-Path "$s\unreviewed\shots\p.png"))
     Check 'a re-run of one screen does not replace a full run' (Test-Path "$s\full\shots\p.png")
     Check 'recent run kept even when critical' (Test-Path "$s\recent\shots\p.png")
