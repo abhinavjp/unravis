@@ -1,0 +1,46 @@
+Fixture {"fixture":{"state":"normal","range":"6h"},"theme":"dark","viewport":"1440","states":16,"signatures":2,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"gaps","range":"6h"},"theme":"dark","viewport":"1440","states":19,"signatures":2,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"flapping","range":"6h"},"theme":"dark","viewport":"1440","states":25,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"not-recorded","range":"6h"},"theme":"dark","viewport":"1440","states":1,"signatures":1,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"stopped-now","range":"6h"},"theme":"dark","viewport":"1440","states":24,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"loading","range":"6h"},"theme":"dark","viewport":"1440","states":1,"signatures":1,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"stopped-back","range":"6h"},"theme":"dark","viewport":"1440","states":26,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"paused","range":"6h"},"theme":"dark","viewport":"1440","states":27,"signatures":4,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"empty","range":"6h"},"theme":"dark","viewport":"1440","states":2,"signatures":1,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"error","range":"6h"},"theme":"dark","viewport":"1440","states":2,"signatures":1,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"long-names","range":"6h"},"theme":"dark","viewport":"1440","states":21,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"many","range":"6h"},"theme":"dark","viewport":"1440","states":33,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"changes","range":"6h"},"theme":"dark","viewport":"1440","states":26,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"not-installed","range":"6h"},"theme":"dark","viewport":"1440","states":21,"signatures":2,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"command-line","range":"6h"},"theme":"dark","viewport":"1440","states":26,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"keyboard","range":"6h"},"theme":"dark","viewport":"1440","states":26,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"stopped-back","range":"24h"},"theme":"dark","viewport":"1440","states":25,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"flapping","range":"1h"},"theme":"dark","viewport":"1440","states":31,"signatures":5,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Screens {"windows-services":["Windows services"],"the-recording-could-not-be-read":["The recording could not be read."]}
+(node:3556) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/launcher.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Captured 250 of 352 in this phase
+Retried 1 time(s): b155e634b85130f09a320740 -> PASS
+Capture plan: 352 baseline + 966 additional comparisons
+Captured 250 of 966 in this phase
+Captured 500 of 966 in this phase
+Captured 750 of 966 in this phase
+Retried 1 time(s): 432a2cbe6bb94ab8f91086dc -> PASS
+Retried 1 time(s): a7d7a0ac0e419fbee7acc1ad -> PASS
+Retried 1 time(s): f4d2a272cf210ab75ad9f0c6 -> PASS
+Retried 1 time(s): 4e5ebd011df08a455af7988e -> PASS
+Retried 1 time(s): 5e929d3372b0ebf306463c31 -> PASS
+Retried 1 time(s): 7bb13e96faa0143dd6522f3b -> PASS
+Retried 1 time(s): 85e1e86049e4f0ffcc179b2a -> PASS
+Retried 1 time(s): 95e5a86db071f5f07fa37bb6 -> PASS
+Retried 1 time(s): 8daf09e0309e9be1b9d02beb -> PASS
+Retried 1 time(s): f9cdef01fae775afa9f30775 -> PASS
+Retried 1 time(s): 80b0100d1be17998c43b90ad -> PASS
+Retried states: 12, recovered: 12
+1318 states | PASS 1289 | FAIL 29 | MISSING 0 | UNREPRODUCIBLE 0 | uncovered 0 | caps 0 | TOOLING-ERROR 0 | picture 680 checked / 10 fail / 638 skipped | pairs 1318 | sheets 2 | not exercised 90 | reused 0 | recaptured 1318 | retried 12 | retried recovered 12
+Timing: enumerate 60.695 s | prototype capture 1196.648 s | built capture 7224.207 s | diff 1174.873 s | report 0.008 s | total 2032.676 s (capture and diff are summed over lanes)
+Not ready: Structural failures, missing paths or unreproducible fixtures
+Not ready: 1318 state verdicts missing, stale or different
+Report: D:\a\_temp\out\blackbox-charts-services\report.html
