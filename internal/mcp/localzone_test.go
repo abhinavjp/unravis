@@ -155,7 +155,7 @@ func TestZoneEnvelopeOnAllFive(t *testing.T) {
 }
 
 // BL-1065: patterns, stall minutes and call trace take the zone too; the answer fits the advertised schema and only gains local times.
-func TestZoneOnPatternsStallMinutesAndCallTrace(t *testing.T) {
+func TestBL1065ZoneOnPatternsStallMinutesAndCallTrace(t *testing.T) {
 	b := bridgeFor(t, demoDashboard(t), WithIdentifiers(true))
 	ts := func(d time.Duration) string { return demoNow.Add(d).Format(time.RFC3339) }
 	call := func(name string, args map[string]any) map[string]any {
