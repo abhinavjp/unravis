@@ -28,6 +28,30 @@ const scope = { proto: '#cpb', built: '[data-testid="bb-services"]' };
 
 // The app's first-visit tour can open late on a slow machine (the hosted Windows runner): before every built step and after it settles it is
 // closed if it is open, so it never covers the lane or takes a click. It is not part of the compared lane on either side.
+// Mark the tour as seen for every Blackbox the app lists, in the app's own memory (unravis.bbCharts.<id>: tourSeen with the first reading's
+// time), so it does not open by itself at all. The closing below stays for a tour that opens anyway.
+async function tourSeenForAll(page) {
+  await page.evaluate(async () => {
+    try {
+      const res = await fetch('/api/blackbox', { credentials: 'same-origin', headers: { 'X-Audit-Token': sessionStorage.getItem('unravis.session') ?? '' } });
+      const seen = [];
+      const walk = (v) => {
+        if (Array.isArray(v)) { v.forEach(walk); return; }
+        if (!v || typeof v !== 'object') return;
+        if (typeof v.id === 'string' && typeof v.facts?.firstSample === 'string') seen.push([v.id, v.facts.firstSample]);
+        Object.values(v).forEach(walk);
+      };
+      walk(await res.json());
+      for (const [id, first] of seen) {
+        const key = 'unravis.bbCharts.' + id;
+        let record = {};
+        try { record = JSON.parse(localStorage.getItem(key) ?? '{}') ?? {}; } catch { record = {}; }
+        localStorage.setItem(key, JSON.stringify({ ...record, tourSeen: { recordingStart: first } }));
+      }
+    } catch { /* the closing below still covers it */ }
+  });
+}
+
 async function skipTour(page) {
   const tour = page.locator('section.tour-pop[role="dialog"]');
   if (await tour.isVisible().catch(() => false)) await tour.getByRole('button', { name: 'Skip tour' }).click().catch(() => {});
@@ -126,6 +150,7 @@ export const hooks = {
       await more.click();
       await page.getByRole('menuitem', { name: 'Blackbox', exact: true }).click();
     }
+    await tourSeenForAll(page);
     await page.getByRole('button', { name: 'Open charts: web-a', exact: true }).click();
     const charts = page.locator('dialog.bbc[open]');
     await charts.locator('[data-bbc-preset]').filter({ hasText: BUILT_RANGE[fixture.range ?? '6h'] }).first().click();
