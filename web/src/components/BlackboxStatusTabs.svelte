@@ -9,11 +9,11 @@
 </script>
 
 {#if enabled}
-  <div class="tabs" role="tablist" aria-label={T.tabs}>
+  <div class="bbt-tabs" role="tablist" aria-label={T.tabs}>
     <button type="button" role="tab" id="bbt-status" aria-selected={tab === 'status'} aria-controls="bbt-panel" data-act="tab-status" onclick={() => (tab = 'status')}>{T.status}</button>
     <button type="button" role="tab" id="bbt-changes" aria-selected={tab === 'changes'} aria-controls="bbt-panel" data-act="tab-changes" onclick={() => (tab = 'changes')}>{T.tab}</button>
   </div>
-  <div role="tabpanel" id="bbt-panel" aria-labelledby={tab === 'status' ? 'bbt-status' : 'bbt-changes'} class="panel">
+  <div role="tabpanel" id="bbt-panel" aria-labelledby={tab === 'status' ? 'bbt-status' : 'bbt-changes'} class="bbt-panel">
     {#if tab === 'status'}{@render children()}{:else}<Changes {when} {onChanged} />{/if}
   </div>
 {:else}
@@ -21,8 +21,8 @@
 {/if}
 
 <style>
-  .tabs { display: flex; flex-wrap: wrap; min-height: 41px; gap: var(--space-2); border-bottom: 1px solid var(--line); }
-  .tabs button { min-height: 40px; padding: 4px 14px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--text-2); }
-  .panel { display: grid; gap: var(--space-5); align-content: start; }
-  .tabs button[aria-selected='true'] { border-bottom-color: var(--control-line); color: inherit; font-weight: 600; }
+  .bbt-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); border-bottom: 1px solid var(--line); }
+  .bbt-tabs button { min-height: 40px; padding: 4px 14px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--text-2); }
+  .bbt-panel { display: grid; gap: var(--space-5); align-content: start; }
+  .bbt-tabs button[aria-selected='true'] { border-bottom-color: var(--control-line); color: inherit; font-weight: 600; }
 </style>

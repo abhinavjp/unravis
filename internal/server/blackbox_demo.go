@@ -670,6 +670,23 @@ type simPC struct {
 
 func newSimPC(w *simWorld, now time.Time) *simPC { return &simPC{world: w, now: now} }
 
+// ConfigHistory and ConfigRollback answer the Settings changes tab (BL-1073) with made-up changes.
+func (p *simPC) ConfigHistory(ctx context.Context) (blackbox.ConfigHistory, error) {
+	if err := p.enter(ctx, "config-history"); err != nil {
+		return blackbox.ConfigHistory{}, err
+	}
+	line := func(seq int, ago time.Duration, detail string) blackbox.AuditLine {
+		return blackbox.AuditLine{Seq: seq, At: p.now.Add(-ago), Who: "local-admin", Detail: detail, Result: "applied"}
+	}
+	return blackbox.ConfigHistory{Verified: true, Lines: []blackbox.AuditLine{
+		line(2, 48*time.Hour, "collector iis off"), line(3, 24*time.Hour, "collector processes every 30 s"),
+	}}, nil
+}
+
+func (p *simPC) ConfigRollback(ctx context.Context, seq int, confirmQueryText bool) (blackbox.RollbackOutcome, error) {
+	return blackbox.RollbackOutcome{}, p.enter(ctx, "config-rollback")
+}
+
 func (p *simPC) enter(ctx context.Context, what string) error {
 	p.mu.Lock()
 	p.calls = append(p.calls, what)

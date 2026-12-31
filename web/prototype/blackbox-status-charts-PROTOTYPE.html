@@ -116,10 +116,10 @@ ul { padding: 0; list-style: none; }
 /* The pop-up. */
 .scrim { position: absolute; inset: 0; z-index: 10; background: var(--scrim); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: var(--space-4); }
 .pop { width: min(980px, 100%); min-height: min(616px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 18px 60px rgb(0 0 0 / 40%); }
-.tabs { display: flex; flex-wrap: wrap; min-height: 41px; gap: var(--space-2); border-bottom: 1px solid var(--line); }
-.tabs button { min-height: 40px; padding: 4px 14px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--text-2); }
-.tabs button[aria-selected='true'] { border-bottom-color: var(--control-line); color: inherit; font-weight: 600; }
-.tabpanel { display: grid; gap: var(--space-5); align-content: start; }
+.bbt-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); border-bottom: 1px solid var(--line); }
+.bbt-tabs button { min-height: 40px; padding: 4px 14px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--text-2); }
+.bbt-tabs button[aria-selected='true'] { border-bottom-color: var(--control-line); color: inherit; font-weight: 600; }
+.bbt-panel { display: grid; gap: var(--space-5); align-content: start; }
 .changes ul { list-style: none; margin: 0; padding: 0; }
 .changes li { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; padding: var(--space-3) 0; border-top: 1px solid var(--line); }
 .changes .what { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
@@ -2116,18 +2116,18 @@ function closeNote() {
   if (b) b.focus({ preventScroll: true });
 }
 /* BL-1073: Status and Settings changes of the Blackbox on this PC. The list is a sample; the built screen reads it after a Windows prompt. */
-const CHG = [[3, 'Keep recordings for 14 days', 'Today, 10:12', 'Applied'], [2, 'Sampling every 5 seconds', 'Yesterday, 16:40', 'Applied']];
+const CHG = [[3, 'collector processes every 30 s', '2 Dec, 16:16', 'Applied'], [2, 'collector iis off', '1 Dec, 16:16', 'Applied']];
 function changesHtml() {
   const s = ui.chg || {};
   const b = (act, label, cls) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-act="' + act + '">' + label + '</button>';
   let h = '<div class="changes"><p>Changes made with the recorder\u2019s config commands, and every undo. Changes saved from these screens are not in this list. Windows asks before the list is read.</p><p>' + b('changes-read', s.list ? 'Read again' : 'Show the changes') + '</p><p role="status" aria-live="polite">' + (s.done ? 'The previous settings are back.' : '') + '</p>';
-  if (s.list) h += '<ul>' + CHG.map((r, i) => '<li data-seq="' + r[0] + '"><span class="what"><strong>' + r[0] + '. ' + r[1] + '</strong><span class="meta">' + r[2] + ' \u00b7 admin \u00b7 ' + r[3] + '</span></span>' + (i ? '' : s.ask ? '<div class="ask"><p>Put back the settings from before change ' + r[0] + '? The recorder restarts.</p>' + b('changes-yes', 'Put them back', 'primary') + ' ' + b('changes-no', 'Keep as they are') + '</div>' : b('changes-undo', 'Undo this change')) + '</li>').join('') + '</ul>';
+  if (s.list) h += '<ul>' + CHG.map((r, i) => '<li data-seq="' + r[0] + '"><span class="what"><strong>' + r[0] + '. ' + r[1] + '</strong><span class="meta">' + r[2] + ' \u00b7 local-admin \u00b7 ' + r[3] + '</span></span>' + (i ? '' : s.ask ? '<div class="ask"><p>Put back the settings from before change ' + r[0] + '? The recorder restarts.</p>' + b('changes-yes', 'Put them back', 'primary') + ' ' + b('changes-no', 'Keep as they are') + '</div>' : b('changes-undo', 'Undo this change')) + '</li>').join('') + '</ul>';
   return h + '</div>';
 }
 function tabsHtml(status) {
   const on = ui.tab === 'changes';
   const t = (id, label, sel) => '<button type="button" role="tab" id="bbt-' + id + '" aria-selected="' + sel + '" aria-controls="bbt-panel" data-act="tab-' + id + '">' + label + '</button>';
-  return '<div class="tabs" role="tablist" aria-label="Blackbox">' + t('status', 'Status', !on) + t('changes', 'Settings changes', on) + '</div><div role="tabpanel" id="bbt-panel" class="tabpanel" aria-labelledby="bbt-' + (on ? 'changes' : 'status') + '">' + (on ? changesHtml() : status) + '</div>';
+  return '<div class="bbt-tabs" role="tablist" aria-label="Blackbox">' + t('status', 'Status', !on) + t('changes', 'Settings changes', on) + '</div><div role="tabpanel" id="bbt-panel" class="bbt-panel" aria-labelledby="bbt-' + (on ? 'changes' : 'status') + '">' + (on ? changesHtml() : status) + '</div>';
 }
 function tabPress(act) {
   if (act === 'tab-status' || act === 'tab-changes') { ui.tab = act.slice(4); ui.chg = null; }
