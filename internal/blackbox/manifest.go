@@ -285,6 +285,9 @@ func readManifest(dir string) (Manifest, error) {
 	}
 	m.normalize()
 	m.resolvePaused()
+	if b, err := os.ReadFile(filepath.Join(dir, ManifestProgressName)); err == nil {
+		m.applyProgress(b)
+	}
 	return m, nil
 }
 

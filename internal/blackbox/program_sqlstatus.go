@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 )
@@ -40,18 +41,22 @@ type statusCache struct {
 	mu    sync.Mutex
 	at    time.Time
 	cache []byte
+	err   error // the last ask failed; reused as an answer is, so a program that cannot answer is not started on every load (BL-1676)
 }
 
 func (c *statusCache) get(ctx context.Context, ask func(context.Context) ([]byte, error)) ([]byte, error) {
 	// One ask at a time: callers that arrive while one runs wait for it and share its answer.
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if fresh, _ := ctx.Value(freshKey{}).(bool); !fresh && c.cache != nil && time.Since(c.at) < statusFreshFor {
-		return append([]byte(nil), c.cache...), nil
+	if fresh, _ := ctx.Value(freshKey{}).(bool); !fresh && (c.cache != nil || c.err != nil) && time.Since(c.at) < statusFreshFor {
+		return append([]byte(nil), c.cache...), c.err
 	}
 	out, err := ask(ctx)
-	if err == nil && len(out) > 0 {
-		c.cache, c.at = append([]byte(nil), out...), time.Now()
+	switch {
+	case err == nil && len(out) > 0:
+		c.cache, c.err, c.at = append([]byte(nil), out...), nil, time.Now()
+	case err != nil && !errors.Is(ctx.Err(), context.Canceled): // a caller that left says nothing about the program
+		c.cache, c.err, c.at = nil, err, time.Now()
 	}
 	return out, err
 }

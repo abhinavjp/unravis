@@ -123,7 +123,7 @@ func Snapshot(cfg Config, now time.Time, o SnapshotOptions) (res SnapshotResult,
 	haveFirst := false
 	for _, e := range ents {
 		n := e.Name()
-		if e.IsDir() || !(ValidFileName(n) || n == ManifestName) {
+		if e.IsDir() || !(ValidFileName(n) || n == ManifestName || n == ManifestProgressName) {
 			continue
 		}
 		info, ierr := e.Info()
