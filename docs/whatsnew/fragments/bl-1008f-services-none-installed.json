@@ -4,7 +4,7 @@
   "highlights": [
     {
       "label": "Charts",
-      "text": "On a server where none of the watched Windows services is installed, the Windows services card now says so plainly, instead of \"Not recorded on this server\"."
+      "text": "On a server where none of the watched Windows services is installed, the Windows services card says so plainly; \"Not recorded on this server\" is kept for a recorder too old to say it."
     }
   ],
   "changes": [

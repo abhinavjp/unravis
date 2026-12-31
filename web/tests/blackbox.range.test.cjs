@@ -96,6 +96,16 @@ test('two parts: target states add up by kind, name and state, and unread parts 
   assert.equal(got.groups[0].read, 4);
 });
 
+test('BL-1008f two parts: the not-applying readings add up, whichever part carries them', () => {
+  const [newest, , oldest] = loaded();
+  const svc = (absent) => [{ group: 'services', read: 0, missing: 0, slow: 0, busy: 0, partial: 0, ...(absent === undefined ? {} : { absent }) }];
+  const part = (p, absent) => ({ ...p, answer: { ...p.answer, groups: svc(absent) } });
+  assert.equal(r.mergeAnswers([part(oldest, 2880), part(newest, 2880)]).groups[0].absent, 5760);
+  assert.equal(r.mergeAnswers([part(oldest, undefined), part(newest, 2880)]).groups[0].absent, 2880, 'an oldest part from an older recorder');
+  assert.equal(r.mergeAnswers([part(oldest, 2880), part(newest, undefined)]).groups[0].absent, 2880);
+  assert.equal(r.mergeAnswers([part(oldest, undefined), part(newest, undefined)]).groups[0].absent, undefined, 'never made up as 0');
+});
+
 test('the coverage strip names what is recorded, what is not and what is not loaded', () => {
   const { coverageSegments } = r;
   const got = coverageSegments(0, 100, 60, 20, [{ from: new Date(70).toISOString(), to: new Date(80).toISOString() }]);
