@@ -116,6 +116,15 @@ ul { padding: 0; list-style: none; }
 /* The pop-up. */
 .scrim { position: absolute; inset: 0; z-index: 10; background: var(--scrim); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: var(--space-4); }
 .pop { width: min(980px, 100%); min-height: min(616px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 18px 60px rgb(0 0 0 / 40%); }
+.tabs { display: flex; flex-wrap: wrap; min-height: 41px; gap: var(--space-2); border-bottom: 1px solid var(--line); }
+.tabs button { min-height: 40px; padding: 4px 14px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--text-2); }
+.tabs button[aria-selected='true'] { border-bottom-color: var(--control-line); color: inherit; font-weight: 600; }
+.tabpanel { display: grid; gap: var(--space-5); align-content: start; }
+.changes ul { list-style: none; margin: 0; padding: 0; }
+.changes li { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; padding: var(--space-3) 0; border-top: 1px solid var(--line); }
+.changes .what { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.changes .meta { color: var(--text-2); }
+.changes .ask { flex: 1 1 100%; }
 .pop-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); }
 .pop-head h2 { font-size: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .pop-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-5); display: grid; gap: var(--space-5); align-content: start; }
@@ -2106,11 +2115,34 @@ function closeNote() {
   const b = [from && '[data-key="' + from + '"]', '[data-act="admin"]', '[data-act="g-note"]', '[data-primary]', '[data-act="close"]'].filter(Boolean).map((q) => document.querySelector('#pop ' + q)).find((x) => x && x.offsetParent !== null && !x.disabled);
   if (b) b.focus({ preventScroll: true });
 }
+/* BL-1073: Status and Settings changes of the Blackbox on this PC. The list is a sample; the built screen reads it after a Windows prompt. */
+const CHG = [[3, 'Keep recordings for 14 days', 'Today, 10:12', 'Applied'], [2, 'Sampling every 5 seconds', 'Yesterday, 16:40', 'Applied']];
+function changesHtml() {
+  const s = ui.chg || {};
+  const b = (act, label, cls) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-act="' + act + '">' + label + '</button>';
+  let h = '<div class="changes"><p>Changes made with the recorder\u2019s config commands, and every undo. Changes saved from these screens are not in this list. Windows asks before the list is read.</p><p>' + b('changes-read', s.list ? 'Read again' : 'Show the changes') + '</p><p role="status" aria-live="polite">' + (s.done ? 'The previous settings are back.' : '') + '</p>';
+  if (s.list) h += '<ul>' + CHG.map((r, i) => '<li data-seq="' + r[0] + '"><span class="what"><strong>' + r[0] + '. ' + r[1] + '</strong><span class="meta">' + r[2] + ' \u00b7 admin \u00b7 ' + r[3] + '</span></span>' + (i ? '' : s.ask ? '<div class="ask"><p>Put back the settings from before change ' + r[0] + '? The recorder restarts.</p>' + b('changes-yes', 'Put them back', 'primary') + ' ' + b('changes-no', 'Keep as they are') + '</div>' : b('changes-undo', 'Undo this change')) + '</li>').join('') + '</ul>';
+  return h + '</div>';
+}
+function tabsHtml(status) {
+  const on = ui.tab === 'changes';
+  const t = (id, label, sel) => '<button type="button" role="tab" id="bbt-' + id + '" aria-selected="' + sel + '" aria-controls="bbt-panel" data-act="tab-' + id + '">' + label + '</button>';
+  return '<div class="tabs" role="tablist" aria-label="Blackbox">' + t('status', 'Status', !on) + t('changes', 'Settings changes', on) + '</div><div role="tabpanel" id="bbt-panel" class="tabpanel" aria-labelledby="bbt-' + (on ? 'changes' : 'status') + '">' + (on ? changesHtml() : status) + '</div>';
+}
+function tabPress(act) {
+  if (act === 'tab-status' || act === 'tab-changes') { ui.tab = act.slice(4); ui.chg = null; }
+  else if (act === 'changes-read') ui.chg = { list: true };
+  else if (act === 'changes-undo') ui.chg = { list: true, ask: true };
+  else if (act === 'changes-no') ui.chg = { list: true };
+  else ui.chg = { done: true };
+  renderPop('[data-act="' + (act.startsWith('tab-') ? act : ui.chg && ui.chg.ask ? 'changes-yes' : 'changes-read') + '"]');
+}
 function renderPop(focusSel, keepScroll) {
   const c = cur(), pc = ui.who === 'pc';
   const old = document.querySelector('.pop-body');
   const keep = keepScroll === false ? 0 : (old ? old.scrollTop : 0);
   const scr = c ? renderDetail(c) : renderOverview(), inl = scr.body.includes('id="res"');
+  if (!c && pc) scr.body = tabsHtml(scr.body); /* BL-1073 */
   const rf = !!scr.rf; /* a form: the Test / Start result sits right under its buttons, in the footer */
   if (rf) scr.body = scr.body.replace(RESBOX, '<div id="warn" aria-live="polite"></div>');
   ui.t = performance.now();
@@ -2227,7 +2259,7 @@ function paintCopied() {
 function focusRes() { const r = document.getElementById('res'); if (r) r.focus({ preventScroll: true }); }
 /* Leaving a screen cancels a running check and clears the one-shot flags. */
 function leave() { ui.warn = null; ui.warnOk = {}; ui.auditWarn = false; khStop(); ui.hs = null; ui.done = null; ui.how = {}; job++; ui.busy = false; ui.anyway = false; ui.sqlUn = false; ui.msg = null; ui.note = ''; ui.stopAsk = false; ui.saveAsk = null; ui.gfix = null; ui.copied = null; ui.next = null; }
-function openPop(opener) { leave(); clearTimeout(ui.cTimer); ui.confirm = null;  ui.opener = opener; ui.nav = []; document.getElementById('scrim').hidden = false; document.getElementById('pstates').hidden = false; renderPop(null, false); document.getElementById('hl').focus(); }
+function openPop(opener) { leave(); clearTimeout(ui.cTimer); ui.confirm = null;  ui.opener = opener; ui.tab = 'status'; ui.chg = null; ui.nav = []; document.getElementById('scrim').hidden = false; document.getElementById('pstates').hidden = false; renderPop(null, false); document.getElementById('hl').focus(); }
 /* K21: a draft of How much to record is dropped when its card is left. K25: server, login and address stay for the session, a typed password does not. */
 function dropDrafts() { ui.capd = {}; ui.capMsg = {}; ui.dkd = null; ui.dkTxt = ''; ui.dkRes = null; ui.dkMsg = ''; }
 function clearPw() { for (const k of Object.keys(ui.fm)) ui.fm[k].pw = ''; }
@@ -2771,6 +2803,8 @@ const cwHolds = () => [...document.querySelectorAll('#casew .cw-card input')].so
 document.addEventListener('click', (e) => {
   /* G12: a second click of a double-click lands on the next screen; ignore clicks right after a screen change. */
   if (popOpen() && e.target.closest('#pop') && performance.now() - ui.t < 400) { e.preventDefault(); return; }
+  const tp = e.target.closest && e.target.closest('#pop [data-act^="tab-"], #pop [data-act^="changes-"]');
+  if (tp) { tabPress(tp.dataset.act); return; }
   if (e.target === scrim) { if (ui.down && !askSave({ k: 'close' }, null)) closePop(); ui.down = false; return; }
   /* Encryption radios: a click counts as a choice even when it is the choice already shown (Off on purpose). Arrow keys send a click too. */
   const rd = e.target.closest && e.target.closest('input[name="m-tls"], input[name="r-tls"]');
