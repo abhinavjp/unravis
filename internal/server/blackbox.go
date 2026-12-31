@@ -571,7 +571,11 @@ func (b *blackboxHub) facts(rd *blackbox.Reading, rep *blackbox.ReadReport) *bbF
 		if q := rd.Status.SQL; q.State != "" {
 			f.SQL = &bbSQL{Enabled: q.Enabled, State: capRunes(q.State, 40), LastOK: q.LastOK, Failures: q.Failures}
 		}
-		f.Update = bbUpdateFrom(rd.Status.Update)
+		up := rd.Status.Update
+		if up == nil {
+			up = blackbox.UpdateTooOldToSay(rd.Status.Version)
+		}
+		f.Update = bbUpdateFrom(up)
 	}
 	return f
 }
