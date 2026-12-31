@@ -88,8 +88,9 @@ async function front(page, side, keyboard) {
 // The prototype's panel scrolls its body inside the window, between its own header, tool row and footer; the pop-up scrolls its own,
 // taller body. In a 900 px window the same card is then cut at different places on the two sides, and the picture compares the cut,
 // not the lane. Both sides are drawn in a window of the same width and TALL px high, so the whole card shows on both and is compared
-// whole. The width, and so every layout rule, is the viewport's own.
-const TALL = 1600;
+// whole. The width, and so every layout rule, is the viewport's own. 1800, not 1600: on Windows, with the timeline lanes open above it,
+// the gaps card's last 8 px reached the pop-up's bottom edge in a 1600 px window (one state, light at 1440).
+const TALL = 1800;
 async function tall(page) {
   const size = page.viewportSize();
   if (size && size.height !== TALL) await page.setViewportSize({ width: size.width, height: TALL });
