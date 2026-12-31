@@ -10,7 +10,8 @@
     },
     {
       "t": "2026-11-23T10:09:00Z",
-      "kind": "deadlock-seen"
+      "kind": "deadlock-seen",
+      "about": 1
     },
     {
       "t": "2026-11-23T10:14:03Z",
@@ -59,7 +60,9 @@
           }
         ],
         "planSeen": true,
-        "planSeenAt": "2026-11-23T10:10:00Z"
+        "planSeenAt": "2026-11-23T10:10:00Z",
+        "newPlan": "0xCCCC000000000003",
+        "planBefore": "0xBBBB000000000002"
       }
     ],
     "topStatementsState": "cut",

@@ -76,7 +76,9 @@ func TestBL1004CLISeriesPrintsServerNumbers(t *testing.T) {
 	for _, want := range []string{
 		"Top statements",
 		"Some readings were cut, so these totals are lower than the real ones.",
-		"Deadlocks: 2 with an exact time, 1 counted by SQL Server in a reading (time approximate).",
+		"Deadlocks: 2 with an exact time, about 1 counted by SQL Server in a reading (time approximate).",
+		// Decision D-6 A: both codes of the new plan.
+		"A new plan was seen for 0x00000000DEADBEEF at 2026-11-23T10:10:00Z: 0xBBBB000000000002 before, 0xCCCC000000000003 after.",
 		"Statement text is never shown",
 		"procedure and function names are not recorded",
 	} {
@@ -146,7 +148,7 @@ func TestBL1004CLIEventsPrintsDeadlockMarkers(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	exact := "A deadlock happened here: SQL Server stopped one of two sessions that were waiting on each other."
-	counted := "SQL Server counted a deadlock in this reading (time is approximate)."
+	counted := "SQL Server counted about 1 deadlock in this reading with no exact time (time is approximate)." // BL-1004 D-2
 	for _, want := range []string{"2026-11-23T10:01:12Z  deadlock ", "2026-11-23T10:14:03Z  deadlock ", "2026-11-23T10:09:00Z  deadlock-seen", exact, counted} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("events lacks %q:\n%s", want, r.out)
@@ -213,5 +215,23 @@ func TestBL1004CLIDeadlocksCutSentence(t *testing.T) {
 	r = o.run("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "sqlDmv.health")
 	if r.code != 0 || strings.Contains(r.out, "Deadlocks:") {
 		t.Errorf("an unknown deadlock state prints a Deadlocks line:\n%s", r.out)
+	}
+}
+
+// BL-1004 D-2: a counter marker says roughly how many deadlocks it stands for.
+func TestBL1004CLIEventsSaysAboutHowMany(t *testing.T) {
+	o := newBBOwner(t, bl1004Dash(map[string]any{"markers": []any{
+		map[string]any{"t": "2026-11-23T10:09:00Z", "kind": "deadlock-seen", "about": 3},
+		map[string]any{"t": "2026-11-23T10:10:00Z", "kind": "deadlock-seen"},
+	}}))
+	r := o.run("blackbox", "events", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd)
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	for _, want := range []string{"SQL Server counted about 3 deadlocks in this reading with no exact time (time is approximate).",
+		"SQL Server counted a deadlock in this reading (time is approximate)."} {
+		if !strings.Contains(r.out, want) {
+			t.Errorf("events lacks %q:\n%s", want, r.out)
+		}
 	}
 }

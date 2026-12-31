@@ -50,3 +50,11 @@ test('deadlock marks have their own words, and the counter kind says its time is
   assert.ok(!exact.title.startsWith('Recorder note'));
   assert.equal(m.deadlockLine({ deadlocksState: 'rows', deadlocksCut: 0, deadlocksTotal: 2 }, golden.markers.slice(0, 3)), T.deadlockRows(1, 1));
 });
+
+test('BL-1004 D-2: a counter mark says about how many deadlocks it stands for, and the line adds them up', () => {
+  const three = H.noteItem({ t: '2026-11-23T10:09:00Z', kind: 'deadlock-seen', about: 3 }, 0);
+  assert.equal(three.detail, T.markSeenDetailAbout(3));
+  for (const bad of [0, -1, 1.5, '2', 2000000]) assert.equal(H.noteItem({ t: '2026-11-23T10:09:00Z', kind: 'deadlock-seen', about: bad }, 0).detail, T.markSeenDetail);
+  const marks = [{ kind: 'deadlock' }, { kind: 'deadlock-seen', about: 3 }, { kind: 'deadlock-seen' }, { kind: 'deadlock', about: 9 }];
+  assert.equal(m.deadlockLine({ deadlocksState: 'rows', deadlocksCut: 0, deadlocksTotal: 4 }, marks), T.deadlockRows(2, 4));
+});

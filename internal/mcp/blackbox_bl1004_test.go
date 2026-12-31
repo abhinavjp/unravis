@@ -253,3 +253,57 @@ func TestBL1004MCPDropsMalformedRows(t *testing.T) {
 		t.Errorf("states: %v, %v", sql["topStatementsState"], sql["deadlocksState"])
 	}
 }
+
+// BL-1004 D-2: blackbox_get_events passes on how many deadlocks a deadlock-seen marker stands for, on that kind only and within
+// bounds.
+func TestBL1004MCPEventsPassesAbout(t *testing.T) {
+	f := newBBFake(t)
+	bl1004Serve(f, map[string]any{"markers": []any{
+		map[string]any{"t": "2026-12-01T09:20:00Z", "kind": "deadlock-seen", "about": 2},
+		map[string]any{"t": "2026-12-01T09:21:00Z", "kind": "deadlock-seen", "about": 2000000},
+		map[string]any{"t": "2026-12-01T09:22:00Z", "kind": "deadlock", "about": 5},
+	}})
+	out := bbCallMap(t, f.bridge(), "blackbox_get_events", bbEventsArgs())
+	ms := out["markers"].([]any)
+	if len(ms) != 3 {
+		t.Fatalf("markers: %v", ms)
+	}
+	about := map[string]any{}
+	for _, m := range ms {
+		mm := m.(map[string]any)
+		about[mm["t"].(string)] = mm["about"]
+	}
+	if about["2026-12-01T09:20:00Z"] != float64(2) || about["2026-12-01T09:21:00Z"] != nil || about["2026-12-01T09:22:00Z"] != nil {
+		t.Fatalf("about = %v, want 2 on the first deadlock-seen marker only", about)
+	}
+}
+
+// Decision D-6 A and D-2 on blackbox_get_series: both plan codes pass when each has SQL Server's shape (a bad one is left out), and
+// deadlocksCountedAbout adds up what the counter markers stand for.
+func TestBL1004MCPSeriesNewPlanCodesAndAbout(t *testing.T) {
+	f := newBBFake(t)
+	bl1004Serve(f, map[string]any{
+		"markers": []any{
+			map[string]any{"t": "2026-12-01T09:20:00Z", "kind": "deadlock-seen", "about": 3},
+			map[string]any{"t": "2026-12-01T09:21:00Z", "kind": "deadlock-seen"},
+		},
+		"sql": map[string]any{"topStatementsState": "rows", "deadlocksState": "rows", "deadlocksTotal": 2, "topStatements": []any{
+			map[string]any{"rank": 1, "qHash": "0x1A2B3C4D5E6F7081", "plans": []any{}, "planSeen": true, "planSeenAt": "2026-12-01T09:10:00Z",
+				"newPlan": "0xCCCC000000000003", "planBefore": "DROP TABLE x"},
+			map[string]any{"rank": 2, "qHash": "0x00000000DEADBEEF", "plans": []any{}, "planSeen": false, "newPlan": "0xCCCC000000000003"},
+		}},
+	})
+	out := bbCallMap(t, f.bridge(), "blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{"sqlDmv.qhash"}}))
+	sql := out["sql"].(map[string]any)
+	rows := sql["topStatements"].([]any)
+	first, second := rows[0].(map[string]any), rows[1].(map[string]any)
+	if first["newPlan"] != "0xCCCC000000000003" || first["planBefore"] != nil {
+		t.Errorf("first row %v, want newPlan kept and the bad planBefore left out", first)
+	}
+	if second["newPlan"] != nil {
+		t.Errorf("second row %v: no new plan was seen, so no newPlan", second)
+	}
+	if sql["deadlocksCountedAbout"] != float64(4) {
+		t.Errorf("deadlocksCountedAbout = %v, want 4 (3 + 1 for the marker that does not say)", sql["deadlocksCountedAbout"])
+	}
+}

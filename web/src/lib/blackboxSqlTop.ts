@@ -4,6 +4,7 @@
  * A statement is its query code and figures: nothing here reads or shows statement text.
  */
 import { SQL_TOP_TEXT as T } from './copy/blackboxSqlTopCopy';
+import { markerAbout } from './blackboxSeries';
 
 export interface TopStatement {
   rank: number; qHash: string; cpuUs: number; elapsedUs: number; reads: number; execs: number;
@@ -85,9 +86,10 @@ export function topNotes(s: SqlTop): string[] {
 }
 
 /** The deadlock line, built from the answer's own numbers; the marks are counted only to split exact from approximate. */
-export function deadlockLine(s: SqlTop, markers: ReadonlyArray<{ kind: string }>): string {
+export function deadlockLine(s: SqlTop, markers: ReadonlyArray<{ kind: string; about?: unknown }>): string {
   const exact = markers.filter((m) => m.kind === 'deadlock').length;
-  const seen = markers.filter((m) => m.kind === 'deadlock-seen').length;
+  // BL-1004 D-2: a counter marker stands for about its own number of deadlocks (1 when the answer does not say).
+  const seen = markers.filter((m) => m.kind === 'deadlock-seen').reduce((n, m) => n + (markerAbout(m) ?? 1), 0);
   const say: Record<string, string> = { none: T.deadlockNone, 'counter-only': T.deadlockCounterOnly, 'not-recorded': T.deadlockNotRecorded, partly: T.deadlockPartly };
   const cut = s.deadlocksCut ?? 0, total = s.deadlocksTotal ?? 0;
   return [

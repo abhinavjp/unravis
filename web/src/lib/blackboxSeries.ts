@@ -20,7 +20,14 @@ export interface SeriesGroupCover { group: string; read: number; missing: number
 export interface SeriesTargetState { kind: string; name: string; state: string; samples: number }
 export interface SeriesProc { name: string; peakCpuPct: number; cpu: SeriesPoint[]; workingSet: SeriesPoint[]; privateBytes: SeriesPoint[] }
 export interface SeriesGap { from: string; to: string; seconds: number; cause: string }
-export interface SeriesMarker { t: string; kind: string; detail?: string }
+/** about: deadlock-seen only, roughly how many deadlocks the reading stands for beyond those with an exact time (BL-1004 D-2). */
+export interface SeriesMarker { t: string; kind: string; detail?: string; about?: number }
+
+/** A marker's about when it is a sound count (a whole number from 1 to a million), else undefined. */
+export function markerAbout(m: { kind: string; about?: unknown }): number | undefined {
+  const n = m.about;
+  return m.kind === 'deadlock-seen' && typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 1_000_000 ? n : undefined;
+}
 export interface SeriesEventId { channel: number; eventId: number; level: number; count: number }
 /**
  * One Windows event row split by its source (BL-1141). provider is the recorder's fixed code: absent on a recording made before

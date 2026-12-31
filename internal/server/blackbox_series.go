@@ -295,6 +295,9 @@ type bbSeriesMarker struct {
 	T      time.Time `json:"t"`
 	Kind   string    `json:"kind"`
 	Detail string    `json:"detail,omitempty"`
+	// About is how many deadlocks a deadlock-seen marker stands for, roughly: the counter's rate times its reading interval,
+	// less the deadlocks with an exact time in that interval (BL-1004 D-2). Absent on every other kind.
+	About int `json:"about,omitempty"`
 }
 
 type bbSeriesAnswer struct {

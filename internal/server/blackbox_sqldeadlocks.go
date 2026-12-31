@@ -1,6 +1,7 @@
 package server
 
 import (
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -11,9 +12,10 @@ import (
 
 // BL-1004 (R1b, decision D-2 as recommended): deadlock markers on the timeline from both sources, never counting one
 // deadlock twice. The hourly file read (bb:deadlocks, Deep) gives the exact time of each deadlock: a "deadlock" marker.
-// Where no file time lies in a reading's interval, the host counter sqlHost.<instance>.deadlocksPerSec above 0 gives a
-// softer "deadlock-seen" marker at the reading's time (exact only to the reading). Both are built from samples already
-// recorded; nothing is collected here.
+// The host counter sqlHost.<instance>.deadlocksPerSec above 0 gives a softer "deadlock-seen" marker at the reading's time (exact
+// only to the reading) that says roughly how many deadlocks it stands for (about: the rate times the reading's interval). File
+// times of the same instance inside that interval are taken off that number, and the marker is left out only when they account
+// for all of them (owner decision D-2 of 23 Dec 2026). Both are built from samples already recorded; nothing is collected here.
 
 const (
 	bbMarkDeadlock     = "deadlock"
@@ -33,7 +35,8 @@ type bbDeadlockCounter struct {
 
 type bbDeadlockReading struct {
 	from, t  time.Time
-	instance string // the counter's instance label (MSSQLSERVER for the default instance)
+	instance string  // the counter's instance label (MSSQLSERVER for the default instance)
+	rate     float64 // deadlocks per second over the reading's interval
 }
 
 // observe takes one host sample's SQL instances. A missing counter is not a reading.
@@ -56,7 +59,7 @@ func (c *bbDeadlockCounter) observe(t time.Time, g *blackbox.SQLHostGroup) {
 			if !ok {
 				from = time.Time{} // the first reading of the window: its interval is set from the cadence by marks
 			}
-			c.hot = append(c.hot, bbDeadlockReading{from: from, t: t, instance: in.Instance})
+			c.hot = append(c.hot, bbDeadlockReading{from: from, t: t, instance: in.Instance, rate: *in.DeadlocksPerSec})
 		}
 	}
 }
@@ -119,24 +122,35 @@ func bbDeadlockMarks(in *bbSQLRead, c *bbDeadlockCounter, win bbWindow, cadence 
 	}
 	if c != nil {
 		r.counterTaken = c.readings > 0
-		counted := map[time.Time]bool{}
+		// One marker per reading time: two instances counted at the same reading add up.
+		about := map[time.Time]int{}
+		var order []time.Time
 		for _, h := range c.hot {
-			if h.t.Before(win.Start) || h.t.After(win.End) || counted[h.t] {
+			if h.t.Before(win.Start) || h.t.After(win.End) {
 				continue
 			}
 			from := h.from
 			if from.IsZero() {
 				from = h.t.Add(-cadence)
 			}
-			// A file time in (from, t] of the same instance is the same deadlock, already marked exactly: no second marker.
-			// Another instance's counter is another deadlock.
-			sameInstance := fileInstance == "" || strings.EqualFold(h.instance, fileInstance)
-			k := sort.Search(len(times), func(i int) bool { return times[i].After(from) })
-			if sameInstance && k < len(times) && !times[k].After(h.t) {
+			n := bbDeadlocksInReading(h.rate, h.t.Sub(from))
+			// A file time in (from, t] of the same instance is one of those deadlocks, already marked exactly: it is taken off.
+			// Another instance's counter is other deadlocks.
+			if fileInstance == "" || strings.EqualFold(h.instance, fileInstance) {
+				lo := sort.Search(len(times), func(i int) bool { return times[i].After(from) })
+				hi := sort.Search(len(times), func(i int) bool { return times[i].After(h.t) })
+				n -= hi - lo
+			}
+			if n <= 0 {
 				continue
 			}
-			counted[h.t] = true
-			marks = append(marks, bbSeriesMarker{T: h.t, Kind: bbMarkDeadlockSeen})
+			if _, ok := about[h.t]; !ok {
+				order = append(order, h.t)
+			}
+			about[h.t] += n
+		}
+		for _, t := range order {
+			marks = append(marks, bbSeriesMarker{T: t, Kind: bbMarkDeadlockSeen, About: about[t]})
 		}
 	}
 	sort.SliceStable(marks, func(i, j int) bool { return marks[i].T.Before(marks[j].T) })
@@ -157,6 +171,19 @@ func bbDeadlockMarks(in *bbSQLRead, c *bbDeadlockCounter, win bbWindow, cadence 
 		r.state = bbSQLStateNotRecord
 	}
 	return r
+}
+
+// bbDeadlocksInReading is roughly how many deadlocks a reading of the counter stands for: its rate (deadlocks per second over the
+// reading's interval) times that interval, rounded, and at least 1 for a reading above 0.
+func bbDeadlocksInReading(rate float64, interval time.Duration) int {
+	if rate <= 0 {
+		return 0
+	}
+	n := int(math.Round(rate * interval.Seconds()))
+	if n < 1 {
+		n = 1
+	}
+	return n
 }
 
 // fill writes the deadlock state and counts into the SQL part of the answer (absent when the SQL service was not read).

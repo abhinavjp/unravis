@@ -5,7 +5,7 @@
  * folders), drops control and direction-changing characters, and cuts it short. The view prints it as plain text, never as HTML.
  */
 import { SQL_TOP_TEXT as DEADLOCK } from './copy/blackboxSqlTopCopy';
-import { own, GROUP_TITLES } from './blackboxSeries';
+import { own, GROUP_TITLES, markerAbout } from './blackboxSeries';
 import type { SeriesAnswer, SeriesDump, SeriesGap, SeriesMarker, SeriesEventId, SeriesEventProvider, SeriesLine } from './blackboxSeries';
 
 /** At most this many marks are drawn on one chart or timeline, and this many rows are listed, however much the answer carries. */
@@ -224,7 +224,10 @@ export function noteItem(m: SeriesMarker, i: number): HappenedItem | null {
   if (m.kind === 'throttled') return heldNote(m, base);
   if (m.kind === 'scheduled') return scheduledNote(m, base);
   if (m.kind === 'deadlock') return { ...base, kind: 'deadlock', tone: 'bad', title: DEADLOCK.markTitle, detail: DEADLOCK.markDetail };
-  if (m.kind === 'deadlock-seen') return { ...base, kind: 'deadlock', tone: 'warn', title: DEADLOCK.markSeenTitle, detail: DEADLOCK.markSeenDetail, approx: true };
+  if (m.kind === 'deadlock-seen') {
+    const about = markerAbout(m);
+    return { ...base, kind: 'deadlock', tone: 'warn', title: DEADLOCK.markSeenTitle, detail: about ? DEADLOCK.markSeenDetailAbout(about) : DEADLOCK.markSeenDetail, approx: true };
+  }
   // A start after a clean stop has the prototype's own title (scheduled-cadence.html, TITLE_RESTART); any other restart keeps the plain one.
   const known = m.kind === 'restart' && m.detail === 'after-stop' ? { title: 'Clean stop and restart', tone: 'info' as Tone } : own(NOTE_TITLES, m.kind);
   const detail = m.kind === 'restart' ? (own(RESTART_DETAIL, m.detail) ?? '') : failureDetail(m.kind, m.detail);
