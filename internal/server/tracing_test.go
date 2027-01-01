@@ -920,6 +920,11 @@ func TestTracingBucketsExactPastRowCap(t *testing.T) {
 	if testing.Short() {
 		t.Skip("imports 50 001 events")
 	}
+	// This is about the row cap, not the time limit: a busy PC took more than the lane's 10 s to list the events, and the lane then
+	// rightly said "timeout" instead of "rowcap". Zero gives the event list no time limit of its own; the time limit has its own tests.
+	old := tracingLaneBudget
+	tracingLaneBudget = 0
+	t.Cleanup(func() { tracingLaneBudget = old })
 	e, id := sqliteTracingEnv(t)
 	const n = casestore.MaxEventQuery + 1
 	imp := seedTracingImport(t, e.store, id, "iis-w3c", "big.log", tracingKindEvents("request", tracingLaneT0.Add(time.Minute), n, time.Millisecond, nil))
