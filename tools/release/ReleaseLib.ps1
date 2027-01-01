@@ -755,6 +755,18 @@ function Assert-KeysOpen($Keys, $OwnerKeys, [string]$Tool) {
     }
 }
 
+# Builds sigtool from the current folder (a worktree of the commit being released) into Out. rc.126 (BL-1304): the build of a commit that
+# had built a minute earlier failed once with Go's 'package ... is not in std' although the files were there, after Publish and before the
+# feed moved, and the whole release stopped for a person. A compile changes nothing outside Out, so it is tried once more; twice is a stop.
+function Build-Sigtool([string]$Out) {
+    foreach ($try in 1, 2) {
+        go build -mod=readonly -o $Out ./tools/release/sigtool
+        if ($LASTEXITCODE -eq 0) { return }
+        Write-Host "building the signing tool: try $try of 2 failed (exit $LASTEXITCODE); $(go version), GOROOT $(go env GOROOT), GOCACHE $(go env GOCACHE)"
+    }
+    throw 'building the signing tool failed.'
+}
+
 # Builds sigtool from a throw-away worktree of Commit (never the working folder: ignored or hidden files there do not count).
 # Returns @{ Dir = worktree; Tool = exe }. The caller removes the worktree with Remove-ToolWorktree.
 function New-ToolWorktree([string]$RepoRoot, [string]$Commit, [string]$Work) {
@@ -765,7 +777,7 @@ function New-ToolWorktree([string]$RepoRoot, [string]$Commit, [string]$Work) {
     # A failed build must not leave the worktree registered in the repository (the caller never gets $dir back to remove it).
     try {
         Push-Location $dir
-        try { go build -mod=readonly -o $tool ./tools/release/sigtool; if ($LASTEXITCODE -ne 0) { throw 'building the signing tool failed.' } } finally { Pop-Location }
+        try { Build-Sigtool $tool } finally { Pop-Location }
     } catch {
         $err = $_
         Remove-ToolWorktree $RepoRoot $dir
