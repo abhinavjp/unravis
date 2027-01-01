@@ -21,9 +21,86 @@
    "slug": "blackbox-doctor-journey",
    "prototype": "docs/prototypes/blackbox-doctor-journey/index.html",
    "artifact": "unravis",
-   "minPct": 84,
-   "currentPct": 86,
-   "mustHave": []
+   "minPct": 91,
+   "currentPct": 91,
+   "mustHave": [],
+   "deviations": [
+    {
+     "text": "It only reads the recorder state. No administrator approval is needed.",
+     "why": "DEV-5 (a): the prototype's read-only \"Read the recorder status\" step is not a step in the built screen, which re-checks itself",
+     "cite": "nachi, 12 Dec 2026 12:35 UTC, cmsg_0154i2a1DFEjyop1DCimMhQM4Y2CCBJGuYF3YcKB4mzvhP (approve DEV-5); docs/prototypes/fidelity/blackbox-doctor-journey.decisions.md"
+    },
+    {
+     "text": "Recorder not installed",
+     "why": "Control of the prototype's own guide panel (the scenario and journey buttons in guideHtml), which the prototype labels \"Prototype guide, not part of the product\"",
+     "cite": "docs/prototypes/blackbox-doctor-journey/index.html: aside#guide-wrap aria-label \"Prototype guide, not part of the product\""
+    },
+    {
+     "text": "Two problems (real payload)",
+     "why": "Control of the prototype's own guide panel (the scenario and journey buttons in guideHtml), which the prototype labels \"Prototype guide, not part of the product\"",
+     "cite": "docs/prototypes/blackbox-doctor-journey/index.html: aside#guide-wrap aria-label \"Prototype guide, not part of the product\""
+    },
+    {
+     "text": "Recorder disabled in Windows",
+     "why": "Control of the prototype's own guide panel (the scenario and journey buttons in guideHtml), which the prototype labels \"Prototype guide, not part of the product\"",
+     "cite": "docs/prototypes/blackbox-doctor-journey/index.html: aside#guide-wrap aria-label \"Prototype guide, not part of the product\""
+    },
+    {
+     "text": "Settings damaged",
+     "why": "Control of the prototype's own guide panel (the scenario and journey buttons in guideHtml), which the prototype labels \"Prototype guide, not part of the product\"",
+     "cite": "docs/prototypes/blackbox-doctor-journey/index.html: aside#guide-wrap aria-label \"Prototype guide, not part of the product\""
+    },
+    {
+     "text": "Wide folder rights (warning)",
+     "why": "Control of the prototype's own guide panel (the scenario and journey buttons in guideHtml), which the prototype labels \"Prototype guide, not part of the product\"",
+     "cite": "docs/prototypes/blackbox-doctor-journey/index.html: aside#guide-wrap aria-label \"Prototype guide, not part of the product\""
+    },
+    {
+     "text": "Every 15 s. Last read",
+     "why": "LIM-1: a stand-in the prototype draws for the pop-up's own screens with made-up figures; the real screen is compared by the blackbox-status gate",
+     "cite": "nachi, 12 Dec 2026, cmsg_0154i2a1DFEjyop1DCimMhQM2iwimP6FAjf9ZgrNtwpP7C (QC layout, approve LIM-1 as built); docs/prototypes/fidelity/blackbox-doctor-journey.decisions.md"
+    },
+    {
+     "text": "Copied. Send the note above to the server admin.",
+     "why": "The design's separate screen for another server is not built: the check command goes into the existing note for the server admin instead, whose copy line is \"Copied. Send the note below to the server admin.\"",
+     "cite": "Abhinav, 25 Dec 2026, cmsg_01DwkXosespyiK2P96Piv7XHJiFEh9xUoYPyXztNwcjZCi (\"Add the check command\")"
+    },
+    {
+     "text": "Address and port: http://127.0.0.1:7788",
+     "why": "LIM-1: a stand-in the prototype draws for the pop-up's own screens with made-up figures; the real screen is compared by the blackbox-status gate",
+     "cite": "nachi, 12 Dec 2026, cmsg_0154i2a1DFEjyop1DCimMhQM2iwimP6FAjf9ZgrNtwpP7C (QC layout, approve LIM-1 as built); docs/prototypes/fidelity/blackbox-doctor-journey.decisions.md"
+    },
+    {
+     "text": "Recorder not placed",
+     "why": "LIM-1: a stand-in the prototype draws for the pop-up's own screens with made-up figures; the real screen is compared by the blackbox-status gate",
+     "cite": "nachi, 12 Dec 2026, cmsg_0154i2a1DFEjyop1DCimMhQM2iwimP6FAjf9ZgrNtwpP7C (QC layout, approve LIM-1 as built); docs/prototypes/fidelity/blackbox-doctor-journey.decisions.md"
+    },
+    {
+     "text": "Reach it on purpose (card, status, footer)",
+     "why": "Control of the prototype's own guide panel (the scenario and journey buttons in guideHtml), which the prototype labels \"Prototype guide, not part of the product\"",
+     "cite": "docs/prototypes/blackbox-doctor-journey/index.html: aside#guide-wrap aria-label \"Prototype guide, not part of the product\""
+    },
+    {
+     "text": "After a failed action: Collect SQL data",
+     "why": "Control of the prototype's own guide panel (the scenario and journey buttons in guideHtml), which the prototype labels \"Prototype guide, not part of the product\"",
+     "cite": "docs/prototypes/blackbox-doctor-journey/index.html: aside#guide-wrap aria-label \"Prototype guide, not part of the product\""
+    },
+    {
+     "text": "First run after install",
+     "why": "Control of the prototype's own guide panel (the scenario and journey buttons in guideHtml), which the prototype labels \"Prototype guide, not part of the product\"",
+     "cite": "docs/prototypes/blackbox-doctor-journey/index.html: aside#guide-wrap aria-label \"Prototype guide, not part of the product\""
+    },
+    {
+     "text": "Remote server unreachable",
+     "why": "Control of the prototype's own guide panel (the scenario and journey buttons in guideHtml), which the prototype labels \"Prototype guide, not part of the product\"",
+     "cite": "docs/prototypes/blackbox-doctor-journey/index.html: aside#guide-wrap aria-label \"Prototype guide, not part of the product\""
+    },
+    {
+     "text": "Msg 102, Level 15, State 1, Line 1\\nIncorrect syntax. Paste the grant script from the step.",
+     "why": "Pretend output of the prototype's simulated server window (execCmd), part of its guide, not part of the product",
+     "cite": "docs/prototypes/blackbox-doctor-journey/index.html: aside#guide-wrap aria-label \"Prototype guide, not part of the product\""
+    }
+   ]
   },
   {
    "slug": "blackbox-record-processes",

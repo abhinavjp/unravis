@@ -292,3 +292,12 @@ test('BL-1125 the opened No report card (Redis, MongoDB): its own note, Check ag
     assert.deepEqual(detailButtons(card, it, p, dbMode(card), 'on', false).map((b) => [b.label, b.style]), [['Set up ' + title + ' recording', undefined]]);
   }
 });
+
+test('BL-AUD-086 the note for another server\'s admin says how to find out what is wrong there: the read-only check, then Thank you (owner, 25 Dec)', () => {
+  const { noteFor } = loadTypeScript('src/lib/blackboxStatusActions.ts');
+  const note = noteFor('web-e', [{ id: 'recorder', title: 'Recorder', note: 'Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.', tone: 'bad', word: 'Not answering' }]);
+  assert.equal(note, ['Hello,', '', 'Unravis Blackbox on the server "web-e" needs help with:', '- Recorder: Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.', '',
+    'To find out what is wrong, open PowerShell as administrator on web-e and run:', '', '    unravis-blackbox doctor', '', 'It only reads and changes nothing. Please send me what it prints.', '', 'Thank you.'].join('\n'));
+  // Something off by choice is a request, not a problem: it does not ask for the check.
+  assert.doesNotMatch(noteFor('web', [{ id: 'sql', title: 'SQL Server', note: 'Optional.', off: 'off' }]), /unravis-blackbox doctor/);
+});

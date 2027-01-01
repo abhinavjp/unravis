@@ -1,0 +1,85 @@
+{
+  "operation": "cases.checklist.remove",
+  "description": "Remove a checklist line (apply false is a dry run).",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z2-7]{26}$",
+        "description": "The case id from cases.list"
+      },
+      "item": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{32}$",
+        "description": "The checklist item id from cases.checklist.list"
+      },
+      "apply": {
+        "type": "boolean",
+        "description": "true does it; false or missing is a dry run that changes nothing"
+      }
+    },
+    "required": [
+      "id",
+      "item"
+    ]
+  },
+  "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "action": {
+        "type": "string"
+      },
+      "applied": {
+        "type": "boolean"
+      },
+      "case": {
+        "type": "string"
+      },
+      "itemId": {
+        "type": "string"
+      },
+      "fields": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "environments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "intervalSec": {
+        "type": "integer"
+      },
+      "notice": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "OWNER_BUSY",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "INTERNAL",
+    "CANCELED",
+    "TIMEOUT"
+  ],
+  "examples": [
+    {
+      "command": "unravis cases checklist remove ge3dgmrtgq4tkmzrha2tomjxgi 0123456789abcdef0123456789abcdef --yes -o json"
+    }
+  ]
+}

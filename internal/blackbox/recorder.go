@@ -166,6 +166,7 @@ type Recorder struct {
 	noteMinute    time.Time
 	noteCount     int
 	lastSelf      SelfReading
+	cpuSeconds    float64 // processor time of this run since its first self reading
 
 	// The per-minute summaries (BL-1009): one pass at a time on its own low-priority goroutine. lastSum is the tick
 	// goroutine's alone.
@@ -683,6 +684,9 @@ func (r *Recorder) feedBudget(now time.Time) (SelfReading, bool) {
 	ok := false
 	if r.o.SelfUsage != nil {
 		rd, ok = r.o.SelfUsage()
+		if ok {
+			r.cpuSeconds += rd.CPUPct / 100 * rd.WallSeconds
+		}
 	}
 	if b := r.o.Budget; b != nil {
 		b.Cycle(now, rd, ok)

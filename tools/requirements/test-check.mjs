@@ -25,6 +25,19 @@ const gone = check({ rc: 7, exe: join(dir, 'missing.exe'), scopePath: 'tools/req
 assert.ok(gone.some(x => x.rule === 'S3' && x.id === 'rc.7' && /does not exist/.test(x.msg)), 'a missing artifact is a problem when one is required');
 const s1Only = check({ rc: 7, exe: join(dir, 'missing.exe'), scopePath: 'tools/requirements/fixtures/rc-scope.json', backlogPath: 'tools/requirements/fixtures/BACKLOG.md', screensPath: '/nonexistent', commits, requireArtifact: true, only: ['S1'] });
 assert.ok(!s1Only.some(x => x.id === 'rc.7' && /artifact/.test(x.msg)), 'a missing artifact is no problem when no selected check reads it');
+// S5 deviations: cited text left out on purpose. It must be text the prototype shows and still be missing from the artifact.
+{
+  const proto = join(dir, 'proto.html');
+  writeFileSync(proto, '<button>Save the report now</button><button>Open the guide panel</button><p>Nothing needs you here</p>');
+  const app = join(dir, 'app2.exe');
+  writeFileSync(app, 'xx Save the report now xx Nothing needs you here xx');
+  const run = (deviations) => { const sp = join(dir, 'screens.json'); writeFileSync(sp, JSON.stringify({ screens: [{ slug: 's', prototype: proto, artifact: 'unravis', minPct: 60, mustHave: [], deviations }] }));
+    return check({ rc: 7, exe: app, scopePath: 'tools/requirements/fixtures/rc-scope.json', backlogPath: 'tools/requirements/fixtures/BACKLOG.md', screensPath: sp, commits, only: ['S5'] }).filter((x) => x.rule === 'S5'); };
+  assert.deepEqual(run([{ text: 'Open the guide panel', why: 'a control of the guide panel', cite: 'not part of the product' }]), [], 'a cited, still-missing deviation passes');
+  assert.match(run([{ text: 'Open the guide panel', why: '', cite: 'x' }])[0].msg, /needs a why and a cite/);
+  assert.match(run([{ text: 'Delete everything', why: 'w', cite: 'c' }])[0].msg, /not text the prototype shows/);
+  assert.match(run([{ text: 'Save the report now', why: 'w', cite: 'c' }])[0].msg, /is in the artifact now/);
+}
 console.log('requirements check: ok');
 import { check as editCheck, checkRelease, promotedSource } from './check-approved-edits.mjs';
 assert.equal(editCheck({ diff: 'docs/prototypes/contracts/blackbox-status.md\nsrc/x.go' , body: '' }).length, 1, 'contract edit with no cite fails');

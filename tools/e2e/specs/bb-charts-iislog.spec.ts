@@ -73,7 +73,11 @@ test('BL-AUD-076 IIS request logs: one card per website, busiest first, with its
   await cards.nth(2).click();
   await expect(cards.nth(2)).toHaveAttribute('aria-expanded', 'true');
   const site12 = iis.locator('article[data-site="W3SVC12"]');
-  await expect(site12).toContainText('The recorder could not read this log');
+  await expect(site12).toContainText('The recorder could not read this log (a missing permission, the file is gone, or its folder is a link).');
+  // SWP-1206-4 (owner, round 5): What to check also says to look for a linked site log folder.
+  await site12.locator('details.fold > summary').click();
+  await expect(site12.locator('details.fold li')).toHaveText(["The recorder account can read the site's log folder.", 'The log file still exists.',
+    "The site's own log folder (such as W3SVC12) is a real folder, not a link or junction.", 'Wait one reading, then look again.']);
   await expect(site12.getByTestId('bb-iislog-usual')).toHaveCount(0);
 
   // The side picker: unticking every line of a readable site leaves its card with "Show the usual lines".

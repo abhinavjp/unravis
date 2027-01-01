@@ -10,6 +10,7 @@ import (
 func TestBlackboxUpdateOffReason(t *testing.T) {
 	for _, c := range []struct{ state, reason, want string }{
 		{"off", blackbox.OffDevBuild, blackbox.OffDevBuild},
+		{"off", blackbox.OffTooOld, blackbox.OffTooOld},
 		{"off", "planted", ""},
 		{"idle", blackbox.OffDevBuild, ""},
 	} {

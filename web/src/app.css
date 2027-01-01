@@ -759,6 +759,9 @@ th.numeric { text-align: right; }
 :root[data-page-hidden] *, :root[data-page-hidden] *::before, :root[data-page-hidden] *::after { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  /* BL-AUD-029: a spinner is the only sign that work goes on, so it keeps turning, slowly. A frozen ring reads
+     as stuck. A component that shows its own still mark instead sets `animation: none`, which this leaves alone. */
+  .loading-pulse, .spinner, .spin { animation-duration: 3s !important; animation-iteration-count: infinite !important; }
 }
 
 /* More filters panel */
