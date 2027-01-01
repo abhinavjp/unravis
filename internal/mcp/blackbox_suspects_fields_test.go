@@ -54,12 +54,12 @@ func TestSuspectsToolDescriptionNamesEveryReasonCode(t *testing.T) {
 			desc, _ = tool["description"].(string)
 		}
 	}
-	for _, w := range append([]string{"The 17 suspects", "web requests", "evidenceTotal", "evidenceCut", "reason (only when cannot_tell"}, correlate.Reasons()...) {
+	for _, w := range append([]string{"The 19 suspects", "web requests", "evidenceTotal", "evidenceCut", "reason (only when cannot_tell"}, correlate.Reasons()...) {
 		if !strings.Contains(desc, w) {
 			t.Errorf("the description does not say %q", w)
 		}
 	}
-	if len(correlate.IDs()) != 17 {
+	if len(correlate.IDs()) != 19 {
 		t.Errorf("the engine has %d suspects: say that number in the description test above", len(correlate.IDs()))
 	}
 }

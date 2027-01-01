@@ -540,7 +540,7 @@ func webLog(x blackbox.Sample) webLogReading {
 // and 503 answers and slow answers in the request logs (the iisLog group). Either group names it; it is ruled out only when both
 // were read through the incident window and both were quiet.
 func (c *ctx) webRequests() Suspect {
-	s := Suspect{ID: "webRequests", Title: "Web requests queued up, were refused or were answered slowly", Collections: []string{"http", "iisLog"}}
+	s := Suspect{ID: "webRequests", Title: "Web requests queued up, were refused or were answered slowly", Collections: []string{"http", "iisLog", "httpErr"}}
 	depth := func(x blackbox.Sample) (float64, bool) {
 		v, _, ok := webQueue(x)
 		return v, ok
@@ -622,6 +622,7 @@ func (c *ctx) webRequests() Suspect {
 	if len(slowed) >= repeatReadings {
 		add(slowed)
 	}
+	add(c.httpSysRefusals())
 	if len(queued) >= repeatReadings {
 		s.Key, s.HostKey = deepPool, true
 	} else if len(s.Evidence) > 0 {

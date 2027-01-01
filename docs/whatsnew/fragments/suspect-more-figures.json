@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Find the cause checks more readings",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "Find the cause now also checks .NET garbage collection, requests waiting for SQL Server memory, and requests that HTTP.sys refused before IIS saw them."
+    }
+  ]
+}

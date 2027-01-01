@@ -278,7 +278,7 @@ func Run(in Input) Result {
 func (c *ctx) suspects() []func() Suspect {
 	return []func() Suspect{
 		c.hostCPU, c.hostMemory, c.hostDisk, c.network, c.webRequests, c.webRoutes, c.appPool, c.crashDump, c.serverChange,
-		c.sqlBlocking, c.sqlPlanChange, c.sqlQueryCost, c.sqlDeadlock, c.sqlLogin, c.sqlErrors, c.redis, c.mongo,
+		c.sqlBlocking, c.sqlPlanChange, c.sqlQueryCost, c.sqlMemory, c.sqlDeadlock, c.sqlLogin, c.sqlErrors, c.dotnetGC, c.redis, c.mongo,
 	}
 }
 

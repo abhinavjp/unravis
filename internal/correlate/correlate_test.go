@@ -66,6 +66,8 @@ func TestQuietReadingsRuleOut(t *testing.T) {
 		s.HTTP = &blackbox.HTTPGroup{Pools: []blackbox.AppPoolWAS{{Pool: "api", Recycles: f(3), WorkerFailures: f(0)}},
 			Queues: []blackbox.HTTPQueue{{Pool: "api", CurrentQueueSize: f(0)}}}
 		s.IISLog = quietLog()
+		s.CLR = &blackbox.CLRGroup{Targets: []blackbox.CLRTarget{{Target: "api", PctTimeInGC: f(1)}}}
+		s.SQLHost = &blackbox.SQLHostGroup{Instances: []blackbox.SQLHostInstance{{Instance: "MSSQLSERVER", MemoryGrantsPending: f(0)}}}
 		s.Dumps = &blackbox.DumpsGroup{}
 		s.SQLLog = &blackbox.SQLLogGroup{Errors: []blackbox.SQLLogEvent{{Kind: "error", Number: 8957, Severity: 10, Count: 1, T: s.T}}}
 		s.Redis = &blackbox.RedisGroup{State: blackbox.RedisOK}
