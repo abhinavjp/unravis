@@ -182,6 +182,8 @@ export const SV_TEXT = {
   foldersSaved: 'Folders saved.',
   reachCheck: 'Check this machine',
   reachChecking: 'Checking',
+  reachProgress: (done: number, total: number) => `${done} of ${total} machines checked`,
+  reachRateWait: 'Waiting: the app allows 60 connections a minute. It carries on by itself.',
   reachWaiting: 'Still checking. The server sets the pace and Unravis keeps waiting. Nothing is wrong.',
   reachSecondsSoFar: 'seconds so far',
   reachNotChecked: 'Not checked yet. Use Check this machine.',
@@ -450,6 +452,7 @@ export function serversCopyEntries(): LintEntry[] {
       else if (key === 'pickCount') add(key, fn(5, 3, 1, 2));
       else if (key === 'pickShown') add(key, fn(4, 27, 2));
       else if (key === 'reachAddAll' || key === 'reachFolderFiles') { add(key + '.1', fn(1)); add(key + '.2', fn(3)); }
+      else if (key === 'reachProgress') add(key, fn(1, 3));
       else if (key === 'hasFiles') { add(key + '.1', fn(1, '2 MB')); add(key + '.2', fn(12, '48 MB')); }
       else if (key === 'hasSkipped' || key === 'landVerified' || key === 'landNotChecked' || key === 'landChanged' || key === 'landHidden' || key === 'landDropped') { add(key + '.1', fn(1)); add(key + '.2', fn(4)); }
       else if (key === 'hasTotals') { add(key + '.1', fn(1, 1, '2 MB')); add(key + '.2', fn(3, 40, '2.1 GB')); }
