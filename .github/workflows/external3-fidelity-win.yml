@@ -36,6 +36,10 @@ on:
         description: 'run id of an interrupted capture (hold empty) whose journal of clean states this capture continues'
         required: false
         default: ''
+      recrawl:
+        description: 'true: crawl the prototype again instead of loading the kept crawl (its prototype pictures are still reused)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -110,6 +114,10 @@ jobs:
           path: .fidelity-cache
           key: fidelity-proto-win3-${{ matrix.gate }}-${{ github.run_id }}
           restore-keys: fidelity-proto-win3-${{ matrix.gate }}-
+      - name: Drop the kept prototype crawl, so the gate crawls again
+        if: ${{ steps.want.outputs.run == 'true' && inputs.recrawl == 'true' }}
+        run: |
+          find .fidelity-cache -name enumeration.json -print -delete || true
       - name: Restore the earlier capture to reuse
         if: ${{ steps.want.outputs.run == 'true' && inputs.baseline != '' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
