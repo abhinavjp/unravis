@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Clearer help for CA files and IIS logs",
+  "highlights": [
+    {
+      "label": "Database encryption",
+      "text": "The CA file hint now says the file must be on a local disk of this PC, not on a network drive."
+    },
+    {
+      "label": "IIS request logs",
+      "text": "When a site's log cannot be read, the card now also names a linked log folder as a possible cause, and What to check says how to look for one."
+    }
+  ]
+}

@@ -793,6 +793,11 @@ func TestBlackboxThisPCActions(t *testing.T) {
 	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"recordings":4`) {
 		t.Fatalf("snapshot = %d %s", res.Code, res.Body)
 	}
+	// BL-AUD-086: the support bundle says where the zip is, how big it is and how many files it holds, nothing from inside it.
+	res = b.post("/api/blackbox/this-pc/doctor/bundle", "")
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"path":"D:\\UnravisBlackbox\\snapshots\\WEB-A-bundle-2026-10-20-0900.zip"`) || !strings.Contains(res.Body.String(), `"files":6`) {
+		t.Fatalf("bundle = %d %s", res.Code, res.Body)
+	}
 	// Deleting the recordings needs the name typed.
 	f := bbFail(t, b.post("/api/blackbox/this-pc/remove", `{"deleteRecordings":true,"confirmName":"nope"}`), http.StatusUnprocessableEntity, blackbox.ReasonConfirm)
 	if f.Next == "" {

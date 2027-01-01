@@ -31,6 +31,7 @@ export const IIS_LOG_TEXT = {
   whatToCheck: 'What to check',
   check1: "The recorder account can read the site's log folder.",
   check2: 'The log file still exists.',
+  checkFolder: "The site's own log folder (such as W3SVC12) is a real folder, not a link or junction.",
   check3: 'Wait one reading, then look again.',
   noneTicked: 'No lines are ticked for this site.',
   showUsual: 'Show the usual lines',

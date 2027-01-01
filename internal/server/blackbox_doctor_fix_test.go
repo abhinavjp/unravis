@@ -85,6 +85,10 @@ func (f *fixFakePC) Snapshot(context.Context) (blackbox.SnapshotOutcome, error) 
 	return blackbox.SnapshotOutcome{}, nil
 }
 
+func (f *fixFakePC) Bundle(context.Context) (blackbox.BundleOutcome, error) {
+	return blackbox.BundleOutcome{}, nil
+}
+
 func (f *fixFakePC) Update(context.Context) (blackbox.UpdateOutcome, error) {
 	f.mu.Lock()
 	f.updateCalls++
