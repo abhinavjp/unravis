@@ -36,3 +36,21 @@ func TestBL1172FigureSuspects(t *testing.T) {
 		}
 	}
 }
+
+// BL-1172: the Redis and MongoDB log counts are named, ruled out only when a log was read through, and cannot tell without one.
+func TestBL1172DatabaseLogSuspect(t *testing.T) {
+	read := func(oom int) Input {
+		return input(func(m int, s *blackbox.Sample) {
+			s.RedisLog = &blackbox.DBLogGroup{Warnings: 5}
+			if m == 45 {
+				s.RedisLog.OutOfMem = oom
+			}
+		})
+	}
+	s := want(t, Run(read(3)), "dbLogs", Named, "Redis")
+	if s.Evidence[0].Say != "The Redis log counted 3 out of memory lines." {
+		t.Errorf("say %q", s.Evidence[0].Say)
+	}
+	want(t, Run(read(0)), "dbLogs", RuledOut, "")
+	want(t, Run(input(nil)), "dbLogs", CannotTell, "")
+}

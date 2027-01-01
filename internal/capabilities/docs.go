@@ -173,7 +173,7 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"a host with a limited source grant", "SQL statement text (the qtext collector is restricted)", "paths, addresses and read keys"},
 	},
 	"blackbox_get_suspects": {
-		Summary: "Line up one Blackbox recording by time and key for an incident window and say for each suspect whether the recording names it (with the process, pool, query fingerprint, error number or command), rules it out or cannot tell (then with a reason code). The 19 suspects cover the machine, web requests and routes, application pools, crashes, server changes, SQL Server, Redis and MongoDB. A named suspect is a place to look, never a proven cause.",
+		Summary: "Line up one Blackbox recording by time and key for an incident window and say for each suspect whether the recording names it (with the process, pool, query fingerprint, error number or command), rules it out or cannot tell (then with a reason code). The 20 suspects cover the machine, web requests and routes, application pools, crashes, server changes, SQL Server, Redis and MongoDB. A named suspect is a place to look, never a proven cause.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T09:30:00Z"}`,
 		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "incident and comparison windows of at most 24 hours each, not overlapping", "at most 8 readings for each suspect: the first and the highest (evidenceCut and evidenceTotal say when there were more)", "at most 6 Blackbox calls a minute, one at a time"},
