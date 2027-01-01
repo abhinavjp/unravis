@@ -57,6 +57,20 @@ func (c *ctx) queryLinks(hash string) []Evidence {
 	return out
 }
 
+// objectOf is the evidence that says which procedure or function the statement with this fingerprint belongs to, from the newest
+// reading that knows it. at is the time of a reading the suspect already stands on, so that a name adds no moment of its own. The
+// name was written by the monitored server.
+func (c *ctx) objectOf(hash string, at time.Time) []Evidence {
+	for i := len(c.in.Objects) - 1; i >= 0; i-- {
+		for _, o := range c.in.Objects[i].Objects {
+			if o.Hash == hash && o.Name != "" {
+				return []Evidence{{T: at, Collection: "qhash", Key: hash, Say: "The same query belongs to " + o.Name + ".", HostSay: true, Pin: true}}
+			}
+		}
+	}
+	return nil
+}
+
 func (c *ctx) sqlBlocking() Suspect {
 	s := Suspect{ID: "sqlBlocking", Title: "SQL Server sessions blocked one another", Collections: []string{"blocking", "qhash"}}
 	var worst uint64
@@ -97,6 +111,12 @@ func (c *ctx) sqlBlocking() Suspect {
 			l.Pin = true
 			s.Evidence = append(s.Evidence, l)
 		}
+		for _, e := range s.Evidence {
+			if e.Collection == "blocking" && e.Key == s.Key {
+				s.Evidence = append(s.Evidence, c.objectOf(s.Key, e.T)...)
+				break
+			}
+		}
 	}
 	return decide(s, c.sqlThrough("blocking"),
 		"Sessions waited behind others for 5 seconds or more. The key, when there is one, is the fingerprint of the head blocker's query.",
@@ -120,6 +140,14 @@ func (c *ctx) sqlPlanChange() Suspect {
 				s.Key = q.Hash
 			}
 			s.Evidence = append(s.Evidence, Evidence{T: x.T, Collection: "qhash", Key: q.Hash, Say: fmt.Sprintf("A new plan appeared for this query, which has %d plans cached.", q.Plans)})
+		}
+	}
+	if s.Key != "" {
+		for _, e := range s.Evidence {
+			if e.Key == s.Key {
+				s.Evidence = append(s.Evidence, c.objectOf(s.Key, e.T)...)
+				break
+			}
 		}
 	}
 	return decide(s, c.sqlThrough("qhash"),
@@ -225,6 +253,9 @@ func (c *ctx) sqlQueryCost() Suspect {
 				s.Evidence = append(s.Evidence, Evidence{T: i.t, Collection: "qhash", Key: best, Weight: i.perMin,
 					Say: fmt.Sprintf("Used %s of processor in %d executions since the reading before.", seconds(i.q.CPUUs), i.q.Execs)})
 			}
+		}
+		if len(s.Evidence) > 0 {
+			s.Evidence = append(s.Evidence, c.objectOf(best, s.Evidence[0].T)...)
 		}
 	}
 	unread, reason := "The query statistics were not read through the whole window. They need the SQL collector."+coverageHint, c.sqlReason("qhash")

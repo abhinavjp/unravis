@@ -144,7 +144,10 @@ type Input struct {
 	// SQLAfter are the SQL samples read after the incident end. Only the deadlock suspect uses them: its reports are read once an
 	// hour, so the reading that holds an incident's deadlocks usually comes after it.
 	SQLAfter []blackbox.SQLSample
-	Rows     []RowEvent
+	// Objects are the recorder's readings of the procedure or function of each heavy statement (bb:qobject, BL-1175), oldest first.
+	// Empty unless the owner turned sql.objectNames on.
+	Objects []blackbox.SQLSample
+	Rows    []RowEvent
 	// Partial and PartialSQL say part of the host recording or of the SQL recording could not be read. Nothing that stands on the
 	// unread part may then be ruled out.
 	Partial, PartialSQL bool

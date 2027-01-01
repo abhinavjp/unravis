@@ -85,6 +85,7 @@ func (h *handler) bbSuspects(w http.ResponseWriter, r *http.Request, id string) 
 		if sql != nil {
 			in.SQLLocked = in.SQLLocked || sql.Report.Locked
 			*part.into = append(*part.into, sql.Samples...)
+			in.Objects = append(in.Objects, sql.Report.Objects...)
 		}
 	}
 	rp := rep
