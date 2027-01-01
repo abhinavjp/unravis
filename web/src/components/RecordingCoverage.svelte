@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { api } from '../lib/api';
   import { app } from '../lib/appState.svelte';
+  import { loadCode } from '../lib/livenessCore';
   import type { BlackboxItem } from '../lib/blackbox';
   import WindowPicker from '../lib/components/WindowPicker.svelte';
   import { COVERAGE_TEXT as T } from '../lib/copy/coverageScreenCopy';
@@ -104,7 +105,7 @@
       let windows = caseWindows(app.savedWindows);
       if (!windows) windows = await api.caseWorkspace(caseId).then((w) => caseWindows((w as { windows?: unknown } | null)?.windows), () => null);
       if (windows) {
-        const title = await import('../lib/cases').then(({ getCaseView }) => getCaseView(caseId)).then((v) => v.title ?? '', () => '');
+        const title = await loadCode(() => import('../lib/cases')).then(({ getCaseView }) => getCaseView(caseId)).then((v) => v.title ?? '', () => '');
         fromCase = { id: caseId, title, ...windows };
       } else caseWithout = true;
     }

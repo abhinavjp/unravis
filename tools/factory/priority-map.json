@@ -2,6 +2,7 @@
   "about": "Which backlog work comes first (owner order, 23 Dec 2026). 1: urgent bugs, security, data integrity, regressions, release blockers. 2: Blackbox collectors, coverage, reliable recording, reading back and charts. 3: everything else, by what it adds to investigation and delivery. An id wins over a tag, a tag over a subsection, a subsection over a section. A section is matched by the start of its title; the longest match wins. A new section must be added here or test-priority.mjs fails.",
   "sections": [
     { "starts": "Planned now", "tier": 3 },
+    { "starts": "Update restart", "tier": 3 },
     { "starts": "Blackbox", "tier": 2 },
     { "starts": "Every button is clicked", "tier": 2 },
     { "starts": "Redis saved connections", "tier": 2 },

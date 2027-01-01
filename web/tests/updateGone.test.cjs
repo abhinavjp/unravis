@@ -16,6 +16,7 @@ function setup(t, api) {
   globalThis.window = { addEventListener() {}, removeEventListener() {} };
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 5_000_000 });
+  loadTypeScript('src/lib/livenessCore.ts').resetLiveness(); // a held session must not carry into the next test
   const mod = loadTypeScript('src/lib/updateState.svelte.ts', { './api': { api }, './updateCheck': { updatePreviewNow: () => '' } });
   const tick = async (ms) => { let left = ms; do { const step = Math.min(left, 250); t.mock.timers.tick(step); await flush(); left -= step; } while (left > 0); };
   return { mod, tick, done() { t.mock.timers.reset(); delete globalThis.document; delete globalThis.window; delete globalThis.localStorage; } };
@@ -69,11 +70,9 @@ test('launched, then the app stops answering: the bar says the app is gone after
 
 test('Check again: the note clears when the app answers', async (t) => {
   let alive = false;
-  const h = setup(t, { updateStatus: async () => { if (!alive) throw netError(); return launched; } });
+  const h = setup(t, { updateInstall: async () => { throw netError(); }, updateStatus: async () => { if (!alive) throw netError(); return { ...launched, install: { state: 'ready', version: '1.3.0' } }; } });
   try {
-    h.mod.updates.reply = launched;
-    await h.mod.refreshUpdateStatus();
-    await h.mod.refreshUpdateStatus();
+    await h.mod.startUpdateInstall();
     assert.equal(h.mod.appLink.gone, true);
     await h.mod.checkAppAgain();
     assert.equal(h.mod.appLink.gone, true, 'still gone while it does not answer');
@@ -104,9 +103,14 @@ test('Apply now refused by a live app keeps its own sentence and does not say th
 
 test('the app answers on the same page after all (the setup was closed): Apply now works the second time', async (t) => {
   let installs = 0;
-  const h = setup(t, { updateInstall: async () => { installs++; return launched; }, updateStatus: async () => launched });
+  const h = setup(t, {
+    updateInstall: async () => { installs++; return launched; },
+    probeReturn: async () => 'back',
+    updateStatus: async () => ({ ...launched, install: { state: 'ready', version: '1.3.0' } }),
+  });
   try {
     await h.mod.startUpdateInstall();
+    await h.tick(2000);
     await h.mod.startUpdateInstall();
     assert.equal(installs, 2);
     assert.equal(h.mod.appLink.gone, false);
@@ -173,14 +177,13 @@ test('Check again with no answer says so; an answer clears it', async (t) => {
   } finally { h.done(); }
 });
 
-test('a successful press clears an earlier lost read, so one later miss is not enough', async (t) => {
-  let fail = true;
-  const h = setup(t, { updateInstall: async () => launched, updateStatus: async () => { if (fail) throw netError(); return launched; } });
+test('a proven answer clears an earlier lost one, so one later miss is not enough', async (t) => {
+  const answers = ['down', 'back', 'down'];
+  const h = setup(t, { updateInstall: async () => launched, updateStatus: async () => launched, probeReturn: async () => answers.shift() ?? 'back' });
   try {
-    h.mod.updates.reply = launched;
-    await h.mod.refreshUpdateStatus(); // one miss
-    await h.mod.startUpdateInstall(); // answers
-    await h.mod.refreshUpdateStatus(); // another miss
+    await h.mod.startUpdateInstall();
+    await h.tick(6000);
+    assert.equal(answers.length, 0);
     assert.equal(h.mod.appLink.gone, false);
   } finally { h.done(); }
 });
