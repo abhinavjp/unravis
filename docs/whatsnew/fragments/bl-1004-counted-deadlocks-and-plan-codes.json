@@ -9,6 +9,6 @@
   ],
   "changes": [
     "Charts > What happened: a counted deadlock says \"SQL Server counted about N deadlocks in this reading with no exact time\", and the Top statements deadlock line adds them up.",
-    "Command line and AI tools: 'unravis blackbox events' and blackbox_get_events give each counted deadlock its rough number (about); 'unravis blackbox series' says \"A new plan was seen\" with the plan before and the new plan, and blackbox_get_series gives both plan codes (newPlan, planBefore)."
+    "Command line, AI tools and Code mode: the Blackbox events answer gives each counted deadlock its rough number (`about`), and the series answer says \"A new plan was seen\" with the plan before and the new plan (`newPlan`, `planBefore`)."
   ]
 }
