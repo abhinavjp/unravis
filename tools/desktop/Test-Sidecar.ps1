@@ -106,7 +106,9 @@ function Start-Sidecar([string[]]$ArgList) {
 function Wait-LiveLocator {
     for ($i = 0; $i -lt 120; $i++) {
         if (Test-Path $locatorFile) {
-            $rec = Get-Content -Raw $locatorFile | ConvertFrom-Json
+            # The app may be replacing the file at this moment ("being used by another process"): look again.
+            $rec = $null
+            try { $rec = Get-Content -Raw -LiteralPath $locatorFile -ErrorAction Stop | ConvertFrom-Json } catch { Start-Sleep -Milliseconds 250; continue }
             $p = Get-Process -Id $rec.pid -ErrorAction SilentlyContinue
             $pipes = [IO.Directory]::GetFiles('\\.\pipe\') | ForEach-Object { Split-Path $_ -Leaf }
             if ($p -and ($pipes -contains (Split-Path $rec.ui -Leaf)) -and ($pipes -contains (Split-Path $rec.ag -Leaf))) { return $rec }
