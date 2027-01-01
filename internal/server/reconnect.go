@@ -539,7 +539,11 @@ func (h *handler) reconnectPass(ctx context.Context, budget time.Duration, only 
 	case h.reconn.gate <- struct{}{}:
 		defer func() { <-h.reconn.gate }()
 	case <-ctx.Done():
-		return h.currentReconnectFailures()
+		return h.unopenedLinks(ctx, only)
+	}
+	// Both cases above can be ready at once, and then the choice is random: no time is no time either way.
+	if ctx.Err() != nil {
+		return h.unopenedLinks(ctx, only)
 	}
 	h.promotePending()
 	links, err := h.links.List()
@@ -734,9 +738,23 @@ func (h *handler) recordFailures(links []sourcelinks.Link, why reconnectFail, co
 	return out
 }
 
-// currentReconnectFailures is what the pass in progress has found so far.
-func (h *handler) currentReconnectFailures() []tracingReconnectFail {
+// unopenedLinks is the answer of a pass that has no time left to open anything: every wanted link that a pass would open and that is
+// not open, with the reason a pass has already recorded for it, or else that there was no time. It opens and records nothing.
+func (h *handler) unopenedLinks(ctx context.Context, only []string) []tracingReconnectFail {
 	links, err := h.links.List()
+	if err != nil {
+		return nil
+	}
+	recents, err := h.history.List()
+	if err != nil {
+		return nil
+	}
+	stored := make(map[string]bool, len(recents))
+	for _, rec := range recents {
+		stored[rec.ID] = rec.HasCredentials
+	}
+	// ctx has ended; listing what is already open must still answer, or an open database would be reported as not open.
+	items, err := h.repo.Sources(context.WithoutCancel(ctx))
 	if err != nil {
 		return nil
 	}
@@ -744,9 +762,14 @@ func (h *handler) currentReconnectFailures() []tracingReconnectFail {
 	h.reconn.mu.Lock()
 	defer h.reconn.mu.Unlock()
 	for _, l := range links {
-		if f, ok := h.reconn.failed[linkKey(l)]; ok && time.Now().Before(f.until) {
-			out = append(out, tracingReconnectFail{Name: l.Database, Reason: f.reason, Action: f.action})
+		if !wantedLink(l, only) || !stored[l.SavedConnectionID] || linkIsOpen(l, items) {
+			continue
 		}
+		fail := outOfTime(l)
+		if f, ok := h.reconn.failed[linkKey(l)]; ok && time.Now().Before(f.until) {
+			fail.Reason, fail.Action = f.reason, f.action
+		}
+		out = append(out, fail)
 	}
 	return out
 }

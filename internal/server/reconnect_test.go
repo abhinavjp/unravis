@@ -399,6 +399,47 @@ func TestReconnectReportsAReasonAndLeavesAFailedSourceAloneForAWhile(t *testing.
 	}
 }
 
+// A pass that has no time left, or that waits behind another pass until its time runs out, still says which saved databases it did
+// not open. It used to answer with nothing, which reads as "everything is connected" (and did so at random when the budget ran out
+// before the pass took its turn).
+func TestReconnectSaysWhatItHadNoTimeFor(t *testing.T) {
+	for name, held := range map[string]bool{"no time left": false, "another pass holds the turn": true} {
+		t.Run(name, func(t *testing.T) {
+			repo := newReconnRepo()
+			repo.sources = []audit.Source{{ID: "open-1", SelectionKey: "key-archive-", Database: "archive"}}
+			saved := &reconnHistory{items: []history.Recent{savedRecent("saved-1", true), savedRecent("saved-2", false)}, passwords: map[string]string{"saved-1": "pw"}}
+			open := linkTo("saved-1", "archive")
+			open.SelectionKey = "key-archive-"
+			links := &reconnLinks{links: []sourcelinks.Link{linkTo("saved-1", "payroll"), linkTo("saved-1", "orders"), open, linkTo("saved-2", "nopassword")}}
+			h := reconnectHandler(t, repo, saved, links)
+			budget := time.Duration(0)
+			if held {
+				h.reconn.gate <- struct{}{}
+				budget = 10 * time.Millisecond
+			}
+			// The other pass has already failed on one of them: its reason is reported, not "no time".
+			h.setFailure(linkKey(links.links[1]), reconnectFail{reason: "authentication failed"}, time.Minute, true)
+			// Repeated because the choice between "my turn" and "out of time" is random when both are possible.
+			for range 50 {
+				failed := h.reconnectSaved(context.Background(), budget, nil)
+				if len(failed) != 2 || failed[0].Name != "payroll" || failed[0].Reason != reconnectOutOfTime || failed[0].Action != actionRetry ||
+					failed[1].Name != "orders" {
+					t.Fatalf("failed = %+v", failed)
+				}
+				if held && failed[1].Reason != "authentication failed" {
+					t.Fatalf("the other pass's reason was dropped: %+v", failed)
+				}
+			}
+			if only := h.reconnectSaved(context.Background(), budget, []string{"Payroll"}); len(only) != 1 || only[0].Name != "payroll" {
+				t.Errorf("only payroll was asked for: %+v", only)
+			}
+			if repo.addCount() != 0 {
+				t.Errorf("%d adds with no time", repo.addCount())
+			}
+		})
+	}
+}
+
 func TestReconnectIsBoundedByItsBudget(t *testing.T) {
 	repo := newReconnRepo()
 	repo.hang = true
