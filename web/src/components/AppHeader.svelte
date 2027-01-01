@@ -17,7 +17,7 @@
   import Eli10Toggle from './Eli10Toggle.svelte';
   import { UPD_TEXT } from '../lib/copy/updatesCopy';
   import { chipState } from '../lib/updatesPage';
-  import { updates, openWhatsNew } from '../lib/updateState.svelte';
+  import { updates, openWhatsNew, restart } from '../lib/updateState.svelte';
   import CodeModeBadge from './CodeModeBadge.svelte';
 
   // The top bar: brand, the mode badge, the Sources popover, the drawer buttons and the theme toggle, on one row while they fit and wrapping to a second row from 721px when they do not.
@@ -54,7 +54,7 @@
   // Updates is a utility too: the version chip opens it, and the More menu lists it with What's new.
   const updatesEntry = drawers.find(item => item.id === 'updates')!;
   const whatsNewEntry = { id: 'whatsnew', label: UPD_TEXT.openWhatsNew, open: () => openWhatsNew(false) };
-  const chip = $derived(chipState(updates.reply));
+  const chip = $derived(chipState(updates.reply, restart.phase === 'newWindow'));
   // The analysis controls belong to the working screen. The start, unlock and set-up screens keep only the brand and the utilities.
   const working = $derived(app.screen === 'running');
   // Home leads to the start screen (the demo has no case list, so no Home there). Lock shows while a master key is set and open.

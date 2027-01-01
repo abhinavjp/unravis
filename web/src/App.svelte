@@ -10,7 +10,8 @@
   import UpdateBanner from './components/UpdateBanner.svelte';
   import LivenessBanner from './components/LivenessBanner.svelte';
   import { liveness, startLivenessWatch } from './lib/liveness.svelte';
-  import { checkWhatsNewOnStart, openWhatsNew, refreshUpdateStatus, startUpdateWatch, updates, whatsNew } from './lib/updateState.svelte';
+  import { loadCode } from './lib/livenessCore';
+  import { checkWhatsNewOnStart, noteAppVersion, openWhatsNew, refreshUpdateStatus, startUpdateWatch, updates, whatsNew } from './lib/updateState.svelte';
   import { loadNotes, normalizeVersion, parseableVersion } from './lib/updateNotes';
   import SubBar from './components/SubBar.svelte';
   import Landing from './components/Landing.svelte';
@@ -59,7 +60,14 @@
 
   const info = $derived(app.info);
   // Read the update status once the app is up, then every ten minutes. It is a local call; the program's own timer does the checking.
-  $effect(() => { if (info) return startUpdateWatch(); });
+  // The Updates page is fetched first: once an update is launched nothing more is fetched (loadCode), and the page shows how it goes.
+  $effect(() => {
+    if (!info) return;
+    let stop: (() => void) | undefined;
+    let ended = false;
+    void UpdatesPanel.preload().catch(() => { /* it says so itself when it is opened */ }).then(() => { if (!ended) stop = startUpdateWatch(); });
+    return () => { ended = true; stop?.(); };
+  });
   // A start link from the tray (or a notice's click) can ask for one screen: the Updates or Blackbox panel, or What's new.
   $effect(() => {
     // Wait for the first screen: moving to the start, case or unlock screen puts a side panel away, so a panel opened sooner would close at once.
@@ -70,7 +78,8 @@
   });
   // Every 20 seconds while the page is visible, one light read of the app (its version), so a stopped or restarted app is noticed even
   // when nobody presses anything. Three lost requests in a row say the same sooner (liveness.svelte.ts).
-  $effect(() => { if (info) return startLivenessWatch(() => api.version()); });
+  // A changed version here means the app was updated under this page (an update applied while nobody watched): the page reloads onto it.
+  $effect(() => { if (info) return startLivenessWatch(async () => { const v = await api.version(); noteAppVersion(v.version, v.commit); return v; }); });
   // When the app answers again after a stop, the update bar's last answer is old: read it afresh instead of waiting up to ten minutes.
   let wasStopped = false;
   $effect(() => {
@@ -113,7 +122,7 @@
   let aiReadableScreen = '';
   $effect(() => { const at = app.screen; if (aiReadableScreen && aiReadableScreen !== at) aiReadableView.close(); aiReadableScreen = at; });
   // Once a run starts (or an analysis is on screen) the analysis views are fetched, so they are ready by the time the figures arrive.
-  $effect(() => { if (loading || analysis) for (const importView of analysisViews) void importView().catch(() => {}); });
+  $effect(() => { if (loading || analysis) for (const importView of analysisViews) void loadCode<unknown>(importView).catch(() => {}); });
   const zone = $derived(scope.zone);
   const sourceLabels = $derived(app.sourceLabels);
   const failingSources = $derived(results.failingSources);

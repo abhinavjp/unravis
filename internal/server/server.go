@@ -61,6 +61,8 @@ type handler struct {
 	proofs   connectionTestLimiter
 	// aiPrompts limits the Windows boxes of the AI-readable screen.
 	aiPrompts connectionTestLimiter
+	// returns limits POST /api/ui/returned (the page that pressed Update asking whether the app is back).
+	returns connectionTestLimiter
 	// launchTries is the one-time /launch link's own limiter, apart from proofs,
 	// so a flood on one route cannot lock out the other.
 	launchTries connectionTestLimiter
@@ -109,6 +111,10 @@ type handler struct {
 	// code is where internal/codeapi hangs the code-mode handler (nil: the code routes answer 503, see code_mount.go).
 	code  *CodeMount
 	power *power.Policy
+	// returnSecret is this copy's own return secret, given to a page in a reply that says an update was launched. returning is the secret the
+	// copy before the update left for this one, and the pages coming back with it (page_returned.go).
+	returnSecret string
+	returning    returningPages
 	// trim limits the forced memory return after a slow request (see power_trim.go).
 	trim memoryTrimmer
 
@@ -160,6 +166,7 @@ func New(repo audit.Repository, assets fs.FS, token string, demo bool, options .
 	h.adds.limit = sourceAddsPerWindow
 	h.aiPrompts.limit = connectionTestsPerWindow
 	h.proofs.limit = sessionProofsPerWindow
+	h.returns.limit = returnProofsPerWindow
 	h.launchTries.limit = launchTriesPerWindow
 	h.clientLogs.limit = clientLogPerMinute
 	for _, option := range options {
@@ -217,6 +224,7 @@ const (
 	connectionTestsPerWindow = 10
 	sourceAddsPerWindow      = 20
 	sessionProofsPerWindow   = 600
+	returnProofsPerWindow    = 120
 	launchTriesPerWindow     = 600
 	connectionTestWindow     = time.Minute
 )

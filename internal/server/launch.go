@@ -122,7 +122,7 @@ func (h *handler) serveLaunch(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !h.launch.take(r.URL.Query().Get("c")) {
+	if c := r.URL.Query().Get("c"); !h.launch.take(c) && !h.returning.take(c) {
 		hd := w.Header()
 		hd.Set("Content-Type", "text/html; charset=utf-8")
 		hd.Set("Cache-Control", "no-store")
