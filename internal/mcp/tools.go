@@ -419,6 +419,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.hostsList(ctx, raw)
 	case "discover_scan":
 		return b.discoverScan(ctx, raw)
+	case "ledger_draft":
+		return b.ledgerDraft(ctx, raw)
 	case "ledger_list":
 		return b.ledgerList(ctx, raw)
 	case "cases_health":

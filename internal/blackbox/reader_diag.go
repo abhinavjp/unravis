@@ -93,9 +93,9 @@ func (s *FolderSource) freshLast(ctx context.Context, m *Manifest) {
 	if !ok || m.State == ManifestStopped || len(m.Files) == 0 {
 		return
 	}
-	newest := m.Files[0]
-	for _, f := range m.Files[1:] {
-		if f.Hour.After(newest.Hour) {
+	newest := &m.Files[0]
+	for i := range m.Files[1:] {
+		if f := &m.Files[i+1]; f.Hour.After(newest.Hour) {
 			newest = f
 		}
 	}
@@ -106,8 +106,13 @@ func (s *FolderSource) freshLast(ctx context.Context, m *Manifest) {
 	if err != nil {
 		return
 	}
-	if t, ok := newestSampleTime(tail); ok && (m.LastSample == nil || t.After(*m.LastSample)) {
-		m.LastSample = &t
+	if t, ok := newestSampleTime(tail); ok {
+		if m.LastSample == nil || t.After(*m.LastSample) {
+			m.LastSample = &t
+		}
+		if t.After(newest.Last) && t.Before(newest.Hour.Add(time.Hour)) {
+			newest.Last = t // a copy of the folder may lack the progress file (BL-1676)
+		}
 	}
 }
 

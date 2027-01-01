@@ -136,6 +136,9 @@
     },
     "windowMinutes": {
       "type": "integer"
+    },
+    "zone": {
+      "type": "string"
     }
   },
   "required": [

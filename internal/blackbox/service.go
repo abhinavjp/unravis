@@ -1035,7 +1035,9 @@ var snapshotDirRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*-\d{4}-\d{2}-\d
 
 // isStoreTemp is the store's own temporary file (the manifest is written through
 // <manifest>.tmp-*). Other .tmp- files in the folder are not ours.
-func isStoreTemp(name string) bool { return strings.HasPrefix(name, ManifestName+".tmp-") }
+func isStoreTemp(name string) bool {
+	return strings.HasPrefix(name, ManifestName+".tmp-") || strings.HasPrefix(name, ManifestProgressName+".tmp-")
+}
 
 // RemoveRecordings deletes what the recorder wrote in dir and nothing else: the
 // recording files, the diagnostics log, the manifest (and its .bad- copies and temp files), and the
@@ -1091,7 +1093,7 @@ func removeRecordings(dir string, keep map[string]bool, removeDir bool) (int, er
 			if cerr != nil {
 				return n, cerr
 			}
-		case !e.IsDir() && (ValidFileName(name) || ValidSummaryName(name) || isSummaryTemp(name) || name == ManifestName || name == DiagFileName || name == diagOldName || strings.HasPrefix(name, ManifestName+".bad-") || isStoreTemp(name)):
+		case !e.IsDir() && (ValidFileName(name) || ValidSummaryName(name) || isSummaryTemp(name) || name == ManifestName || name == ManifestProgressName || name == DiagFileName || name == diagOldName || strings.HasPrefix(name, ManifestName+".bad-") || isStoreTemp(name)):
 			if err := os.Remove(path); err != nil {
 				return n, err
 			}
