@@ -102,3 +102,19 @@ func TestTrimCachesWithoutACacheFolderIsFine(t *testing.T) {
 		t.Fatalf("freed %d, err %v", freed, err)
 	}
 }
+
+func TestUsedSinceSeesAnEntryReadAfterTheWalk(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "aa", "entry-d")
+	now := time.Now()
+	cutoff := now.Add(-cacheMinAge)
+	writeCacheFile(t, p, 1, now.Add(-72*time.Hour))
+	if usedSince(p, cutoff) {
+		t.Fatal("an old entry counts as used")
+	}
+	if err := os.Chtimes(p, now, now); err != nil { // what the Go cache does when a build reads it
+		t.Fatal(err)
+	}
+	if !usedSince(p, cutoff) {
+		t.Fatal("a refreshed entry would still be removed")
+	}
+}
