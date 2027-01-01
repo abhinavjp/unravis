@@ -359,23 +359,6 @@ func TestRemoveKeepsTheRecordingsUnlessTheNameIsTyped(t *testing.T) {
 	}
 }
 
-func TestSnapshotNeedsNoPermissionPrompt(t *testing.T) {
-	f := &fakeElev{answer: `{"ok":true,"dir":"D:\\UnravisBlackbox\\snapshots\\web-b-2026","bytes":1048576,"recordings":3,"logs":0}`}
-	out, err := newThisPC(f, t).Snapshot(t.Context())
-	if err != nil || out.Recordings != 3 || out.Bytes != 1048576 {
-		t.Fatalf("%+v %v", out, err)
-	}
-	if f.calls[0].elevated || f.calls[0].args[0] != "snapshot" {
-		t.Fatalf("%+v", f.calls[0])
-	}
-	f.answer = `{"ok":false,"reason":"drive-full","message":"x"}`
-	_, err = newThisPC(f, t).Snapshot(t.Context())
-	var te *ThisPCError
-	if !errors.As(err, &te) || te.Reason != "drive-full" {
-		t.Fatalf("%v", err)
-	}
-}
-
 func TestWithoutAnElevatorOrProgramNothingRuns(t *testing.T) {
 	var nilPC *ThisPC
 	if err := nilPC.Start(t.Context()); err == nil {
@@ -582,7 +565,7 @@ func TestStartOpNeedsGuard(t *testing.T) {
 	if !OpStart.NeedsGuard() {
 		t.Fatal("start must be guarded")
 	}
-	for _, op := range []Op{OpStop, OpRemove, OpSnapshot} {
+	for _, op := range []Op{OpStop, OpRemove} {
 		if op.NeedsGuard() {
 			t.Errorf("%s must stay unguarded", op)
 		}

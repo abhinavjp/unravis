@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Take a snapshot now works from a normal window",
+  "highlights": [
+    {
+      "label": "Recorder snapshot",
+      "text": "Take a snapshot now asks Windows for approval first, so it no longer fails when Unravis is not run as administrator. If you say no, nothing is changed."
+    }
+  ]
+}
