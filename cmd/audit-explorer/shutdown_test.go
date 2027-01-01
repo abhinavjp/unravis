@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"runtime/pprof"
 	"strconv"
 	"strings"
 	"sync"
@@ -108,18 +109,39 @@ func joinErrs(errs ...error) error {
 	return nil
 }
 
-// runUntilDone runs run() and fails when it does not return.
+// runUntilDone runs run() and waits for it to end with nil. Start-up and stop have their own limits: start-up writes the demo's
+// encrypted cases, which on a busy disk has taken more than a minute, and says nothing about whether the app stops when told to. It is
+// called after swapPipeSeams, whose cleanup puts afterServing back.
 func runUntilDone(t *testing.T, args []string, getenv func(string) string) {
 	t.Helper()
+	serving := make(chan struct{})
+	onServing := afterServing
+	afterServing = func(cancel context.CancelFunc) {
+		close(serving)
+		onServing(cancel)
+	}
 	done := make(chan error, 1)
 	go func() { done <- run(args, getenv) }()
+	stuck := func(what string) {
+		t.Helper()
+		var stacks strings.Builder
+		_ = pprof.Lookup("goroutine").WriteTo(&stacks, 2)
+		t.Fatalf("%s\n%s", what, stacks.String())
+	}
+	select {
+	case <-serving:
+	case err := <-done:
+		t.Fatalf("run ended before it served: %v", err)
+	case <-time.After(3 * time.Minute):
+		stuck("run did not start serving")
+	}
 	select {
 	case err := <-done:
 		if err != nil {
 			t.Fatalf("run: %v", err)
 		}
 	case <-time.After(60 * time.Second):
-		t.Fatal("run did not stop")
+		stuck("run did not stop")
 	}
 }
 
@@ -233,8 +255,10 @@ func TestShutdownCheckpointsWAL(t *testing.T) {
 	var callErr error
 	var mu sync.Mutex
 	var ui *memListener
+	bookkept := make(chan struct{})
 	ui, _, _ = swapPipeSeams(t, func(cancel context.CancelFunc) {
 		go func() {
+			defer close(bookkept)
 			defer cancel() // safety net
 			stop := make(chan struct{})
 			var wg sync.WaitGroup
@@ -290,7 +314,7 @@ func TestShutdownCheckpointsWAL(t *testing.T) {
 		}()
 	})
 	runUntilDone(t, []string{"--pipe-only", "--demo"}, getenv)
-	time.Sleep(200 * time.Millisecond) // the caller goroutine finishes its bookkeeping
+	<-bookkept // the caller goroutine has finished: every writer call has a time limit of its own
 	mu.Lock()
 	defer mu.Unlock()
 	if callErr != nil || shutCode != 202 {
