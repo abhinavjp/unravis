@@ -1,7 +1,7 @@
 # Contract: blackbox-coverage
 
 Prototype file: `web/prototype/blackbox-coverage-PROTOTYPE.html`
-Approved by nachi: 8 Dec 2026 (#814, as the `blackbox-status` entry of `docs/prototypes/registry.json` records it: "the Coverage screen is its own screen"). The owner message id (`cmsg_...`) is not recorded here yet: the author adds it.
+Approved by nachi: 8 Dec 2026 (#814, as the `blackbox-status` entry of `docs/prototypes/registry.json` records it: "the Coverage screen is its own screen"). Owner message: 8 Dec 2026 19:18 UTC, "BL1005-PROTO2: A - approve the Coverage prototype with windows as shown; build it" (cmsg_0154i2a1DFEjyop1DCimMhQM3zku6TN6KfzntgvPcbXBBB, as `docs/BACKLOG.md` BL-AUD-058 quotes it).
 Gate module: `tools/prototypes/gates/blackbox-coverage/` (slug `blackbox-coverage`). Backlog: BL-1186.
 
 Container: panel (`section.panel#coverage`, one panel opened over Blackbox status, Blackbox charts or the Blackbox list; Close goes back to the one that opened it).
