@@ -60,14 +60,14 @@ const (
 	OpClearMongoCredentials Op = "clear-mongo-credentials" //nolint:gosec // an operation name, not a credential
 )
 
-// NeedsAdmin says whether an operation changes the service (a snapshot only
-// copies files and runs as the person).
-func (o Op) NeedsAdmin() bool { return o != OpSnapshot }
+// NeedsAdmin says whether Windows is asked before the operation runs. Every one is: even a snapshot, which changes nothing, reads the
+// settings in the program folder and writes into the recordings folder, and install locks both to administrators (BL-1395).
+func (Op) NeedsAdmin() bool { return true }
 
 // NeedsGuard says whether the program is checked against the pinned build before
 // the permission prompt. Install, apply and start fail closed: install and apply
 // put new settings and a new service in place, and without the guard start would
-// run whatever program sits at the given path elevated. Stop, remove and snapshot
+// run whatever program sits at the given path elevated. Stop and remove
 // stay unguarded, so a Blackbox that was installed by another version can always
 // be stopped and removed (SEC-FIX-15).
 //
@@ -75,9 +75,9 @@ func (o Op) NeedsAdmin() bool { return o != OpSnapshot }
 // Program Files, so that program must be the pinned build.
 //
 // The support bundle (BL-AUD-086) changes no setting but still runs elevated, so it is
-// guarded too: it always runs the program shipped beside Unravis, never an older one.
+// guarded too: it always runs the program shipped beside Unravis, never an older one. The snapshot (BL-1395) is guarded for the same reason.
 func (o Op) NeedsGuard() bool {
-	return o == OpInstall || o == OpApply || o == OpStart || o == OpUpdate || o == OpSQLSetup || o == OpEnableSQL || o == OpRepairService || o == OpRepairSQLService || o == OpConfigRollback || o == OpConfigHistory || o == OpSetRedisPassword || o == OpSetMongoCredentials || o == OpBundle
+	return o == OpInstall || o == OpApply || o == OpStart || o == OpUpdate || o == OpSQLSetup || o == OpEnableSQL || o == OpRepairService || o == OpRepairSQLService || o == OpConfigRollback || o == OpConfigHistory || o == OpSetRedisPassword || o == OpSetMongoCredentials || o == OpBundle || o == OpSnapshot
 }
 
 // Failure reasons beyond the install and snapshot ones.
@@ -467,6 +467,9 @@ func (t *ThisPC) do(ctx context.Context, req HelperRequest) (HelperAnswer, error
 	}
 	if req.Op == OpBundle && !reflect.DeepEqual(req, HelperRequest{Op: OpBundle}) {
 		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "bundle takes no extra settings."}
+	}
+	if req.Op == OpSnapshot && !reflect.DeepEqual(req, HelperRequest{Op: OpSnapshot}) {
+		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "snapshot takes no extra settings."}
 	}
 	if req.Op == OpRepairSQLService && !reflect.DeepEqual(req, HelperRequest{Op: OpRepairSQLService}) {
 		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "repair-sql-service takes no extra settings."}
@@ -966,8 +969,8 @@ type SnapshotOutcome struct {
 	Logs       int
 }
 
-// Snapshot copies the recordings into the snapshots folder. It does not need
-// administrator rights, so there is no permission prompt.
+// Snapshot copies the recordings into the snapshots folder. It needs administrator rights (the settings and the recordings folder are
+// locked to administrators), so Windows asks first (BL-1395).
 func (t *ThisPC) Snapshot(ctx context.Context) (SnapshotOutcome, error) {
 	a, err := t.do(ctx, HelperRequest{Op: OpSnapshot})
 	if err != nil {
