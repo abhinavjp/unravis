@@ -441,6 +441,19 @@ function Remove-GoCacheEntries {
 # Test-GoBuildBusy is true when any process command line looks like a running Go build or one of its tools.
 function Test-GoBuildBusy { param([string[]]$Lines) return [bool]($Lines | Where-Object { $_ -match '(?i)(^|[\\"\s])(go|compile|asm|cgo)(\.exe)?("|\s|$)' }) }
 
+# Test-ReleaseRunning is true while Release.ps1 holds one of its locks. A release builds in bursts: between two builds no go process runs,
+# so the process list alone cannot protect the cache it is using (1 Jan 2027: a clean ran across the feed step of 0.1.0-rc.126 while its
+# signing tool failed to build). A lock file nobody holds, or none at all, is no release.
+function Test-ReleaseRunning {
+    param([string]$Dir = '')
+    if (-not $Dir) { $Dir = if ($env:UNRAVIS_RELEASE_DATA) { $env:UNRAVIS_RELEASE_DATA } else { Join-Path $env:LOCALAPPDATA 'Unravis\release' } }
+    foreach ($n in 'release.lock', 'run.lock') {
+        $p = Join-Path $Dir $n
+        if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { continue }
+        try { [IO.File]::Open($p, 'Open', 'Read', 'None').Dispose() } catch { return $true }
+    }
+    return $false
+}
 # Clear-GoCacheFolder empties one Go cache folder. `go clean -cache` runs with GOCACHE set to that folder for this call only (restored
 # after), then `go clean -testcache`, then leftovers of an earlier killed fallback are swept. When go is absent or fails, only the entries
 # Go itself writes (see Test-GoCacheEntry) are renamed and deleted. Returns how it was done.
@@ -467,7 +480,7 @@ function Clear-GoCacheFolder {
 }
 
 # Invoke-GoCacheClean checks EVERY Go build cache location (see Get-GoCacheLocations), cleans each one that is over the limit while no
-# Go build is running, and reports the GB freed per location. GOMODCACHE is measured and reported, never deleted.
+# Go build or release is running, and reports the GB freed per location. GOMODCACHE is measured and reported, never deleted.
 # Test hooks: -Locations replaces the discovery, -UseGo $false forces the rename-and-delete path, -ModCacheDir replaces `go env`.
 function Invoke-GoCacheClean {
     param([bool]$DoApply, [double]$LimitGB, [string[]]$Running, [object[]]$Locations = $null, [bool]$UseGo = $true, [string]$ModCacheDir = '')
@@ -485,7 +498,7 @@ function Invoke-GoCacheClean {
     }
     $locs = if ($null -ne $Locations) { @($Locations) } else { @(Get-GoCacheLocations -GoEnvDir $goEnvDir -LocalAppData $env:LOCALAPPDATA -UserProfile $env:USERPROFILE) }
     if ($locs.Count -eq 0) { Write-Host 'go cache: no cache folder found, skipped' }
-    $busy = Test-GoBuildBusy $Running
+    $busy = (Test-GoBuildBusy $Running) -or (Test-ReleaseRunning)
     foreach ($l in $locs) {
         $full = [IO.Path]::GetFullPath($l.Path).TrimEnd('\')
         $rec = [pscustomobject]@{ Label = $l.Label; Path = $full; Bytes = 0L; FreedBytes = 0L; WouldBytes = 0L; Status = '' }
@@ -510,15 +523,15 @@ function Invoke-GoCacheClean {
             continue
         }
         if ($busy) {
-            $rec.Status = 'busy'; Write-Host ("go cache: {0} [{1}] is over the limit but a Go build is running, skipped" -f $full, (Format-Size $rec.Bytes))
+            $rec.Status = 'busy'; Write-Host ("go cache: {0} [{1}] is over the limit but a Go build or a release is running, skipped" -f $full, (Format-Size $rec.Bytes))
             if ($rec.Bytes -gt 3 * $LimitGB * 1GB) { $out.Notes += ('go cache over limit but a build is running: {0} {1} (over 3x the {2} GB limit)' -f $rec.Label, (Format-Size $rec.Bytes), $LimitGB) }
             continue
         }
         if (-not $DoApply) { $rec.Status = 'would clean'; $rec.WouldBytes = $rec.Bytes; $out.WouldFreeBytes += $rec.Bytes; Write-Host ("would clean the go cache {0} [{1}]" -f $full, (Format-Size $rec.Bytes)); continue }
         # The list handed in was taken before the worktree fetch and the size scans; take it again right before deleting.
         try { $fresh = @(Get-RunningLines) } catch { $fresh = $null }
-        if ($null -eq $fresh -or (Test-GoBuildBusy $fresh)) {
-            $rec.Status = 'busy'; Write-Host ("go cache: {0} [{1}] a Go build started or the process list is unavailable, skipped" -f $full, (Format-Size $rec.Bytes))
+        if ($null -eq $fresh -or (Test-GoBuildBusy $fresh) -or (Test-ReleaseRunning)) {
+            $rec.Status = 'busy'; Write-Host ("go cache: {0} [{1}] a Go build or a release started, or the process list is unavailable, skipped" -f $full, (Format-Size $rec.Bytes))
             if ($rec.Bytes -gt 3 * $LimitGB * 1GB) { $out.Notes += ('go cache over limit but a build is running: {0} {1} (over 3x the {2} GB limit)' -f $rec.Label, (Format-Size $rec.Bytes), $LimitGB) }
             continue
         }
