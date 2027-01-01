@@ -127,6 +127,7 @@
   function last24() {
     chosen = false;
     setWindows({ incident: lastDay(latest()), reference: null });
+    note = T.last24Set;
   }
 
   async function copyCommand() {
@@ -182,11 +183,13 @@
           <div class="cov-row"><strong>{T.incident}</strong>
             <WindowPicker label={T.incident} bind:start={incStart} bind:end={incEnd} quickRanges={quick} disabled={busy} onchange={pick} />
           </div>
-          <div class="cov-row"><strong>{T.reference}</strong>
+          <div class="cov-row">
             {#if refStart}
+              <strong>{T.reference}</strong>
               <WindowPicker label={T.reference} bind:start={refStart} bind:end={refEnd} quickRanges={quick} disabled={busy} onchange={pick} />
               <button type="button" class="quiet-button" disabled={busy} aria-label={T.removeReference} onclick={removeReference}>{T.remove}</button>
             {:else}
+              <span><strong>{T.reference}</strong> <span class="cov-hint">{T.noReference}</span></span>
               <button type="button" class="secondary-button" disabled={busy} onclick={addReference}>{T.addReference}</button>
             {/if}
           </div>
@@ -242,7 +245,7 @@
         </table>
       </div>
       {#if row.copy && columns.some((c) => c.result?.clampedToPull)}<p class="cov-hint">{T.copyWindow(stamp(row.copy.pulledThrough, now))}</p>{/if}
-      <p class="cov-hint">{T.notRecordedHint}{#if comparison?.kinds.some((k) => k.state === 'not-recorded')}{' '}{T.referenceHint}{/if}</p>
+      {#if [investigation, comparison].some((w) => w?.kinds.some((k) => k.state === 'not-recorded'))}<p class="cov-hint">{T.notRecordedHint}{#if comparison?.kinds.some((k) => k.state === 'not-recorded')}{' '}{T.referenceHint}{/if}</p>{/if}
       {#if comparison}<p class="cov-hint" id="cov-ref-help" hidden={!referenceHelp}>{T.referenceHint}</p>{/if}
       {#if gaps}
         <div class="cov-box cov-gaps">
