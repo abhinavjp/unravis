@@ -70,6 +70,9 @@ func allowedCaseCall(method, path string) bool {
 	if err != nil || u.Host != "" || u.Fragment != "" || u.EscapedPath() != u.Path {
 		return false
 	}
+	if u.RawQuery == "" && !u.ForceQuery && allowedParityCall(method, u.Path) {
+		return true
+	}
 	switch {
 	case method == http.MethodGet:
 		return u.RawQuery == "" && !u.ForceQuery && (caseJobPath.MatchString(u.Path) || u.Path == hostsPath)

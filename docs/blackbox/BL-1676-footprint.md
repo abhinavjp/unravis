@@ -23,3 +23,46 @@ Run: `go test ./internal/blackbox -run xxx -bench BL1676 -benchmem`.
 - Disk and processor counters: the cost is inside Windows PDH. Reading the per-processor counters as arrays could be tried, on Windows only.
 - Sample format: the process list is recorded data.
 - The over-budget windows just after a restart, and the 55 MB process baseline: both need a Windows profile.
+
+## Second pass, 2026-12-31
+
+### What starts unravis-blackbox
+
+| Starter | Command | How often | Limit |
+|---|---|---|---|
+| Windows service | the recorder, the SQL service | at boot, after an update, after a settings change, after a failure | runs until stopped |
+| App, Blackbox list and This PC | `sql-status`, `redis-status`, `mongo-status` | on a page load, reused for 15 s; every 2 s load only while a restart is shown, when none is started before the grace time ends | 5 s, then ended |
+| App, once per program file | `version` | once | 10 s |
+| App, doctor | `doctor` | when a person runs or re-checks it | 10 s |
+| App, elevated | install, update, apply, SQL, Redis, Mongo set-up | when a person approves | 5 minutes |
+| Recorder's own updater | the downloaded new program with `update` | once per new release | up to 10 minutes of waiting for the new recorder to answer |
+| `capture` | its own `capture watchdog` | with a capture a person starts | the capture |
+| Remote (Salt) reads, a person | any read command | on request | the caller's |
+
+No scheduled task, CLI, MCP or ops command starts it: those read files or ask the app.
+
+### What each command costs (Linux, 7 days of synthetic recordings, 277 MB, CPU seconds)
+
+| Command | CPU |
+|---|---|
+| `version` | 0.04 |
+| `status`, `doctor`, `sql-status`, `redis-status`, `mongo-status`, `config show` | 0.03 to 0.04 |
+| `snapshot` | 0.14 |
+| `bundle --since 2h` / `1d` / `7d` | 0.28 / 2.9 / 19.9 |
+
+None of the status commands reads the recordings, rebuilds the manifest or runs a removal pass. They read the manifest and the last 64 KB of the newest file.
+
+So processes of 6 to 24 s cannot be status commands. The recorder service at 0.2 % of one core uses 6 s in 50 minutes and 24 s in 3.3 hours, and the release commits of rc.116 to rc.125 are 2 to 10 hours apart; an installed one replaces the service. That is an inference, not a measurement. The update helper (the new program run once with `update`) runs without a 10 s limit and needs Windows, so its cost is not measured and it is not ruled out.
+
+### Changed
+
+- Manifest: between two events only the newest file's figures, the newest sample time, the run's own figures and the budget move. The 10 minute write now puts those in `manifest.json.progress` (under 1 KB). The whole manifest is still written on every event, gap, hour roll, start and stop, and whenever anything else in it changed. A start and a folder reader read both, so a crash loses no more than before. In a folder with 720 hours, 200 runs and 500 gaps a quiet day is 25 whole and 120 small writes: 5.0 MB instead of 29.2 MB.
+- Cost: an older Unravis, or a copy pulled without the small file, can see the newest hour's sample count and size up to an hour old (10 minutes before). The newest sample time is still read from the recording file.
+- A status ask that failed is reused for 15 s, as an answer is, so a program that cannot answer is not started on every page load. Check again still asks.
+- The `beat` line of the diag log (every 5 minutes and at the stop) carries `cpuSec`, `manifestWrites` and `manifestKB`, totals of the run. `cpuSec` counts from the first self reading, so the start itself is not in it.
+
+### Only the installed recorder can show
+
+- Whether the 6 to 24 s processes were service runs: compare `cpuSec` of the last `beat` before each `stop`.
+- The real MB a day: `manifestKB` over a day. A folder with many throttle or gap events still writes the whole file for each.
+- The cost of the Windows counters and the process read, and whether the over-budget windows are gone.

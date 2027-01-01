@@ -536,6 +536,12 @@ func (s *FolderSource) Manifest(ctx context.Context) (ManifestRead, error) {
 	if rerr != nil {
 		return ManifestRead{}, rerr
 	}
+	if m.State == ManifestRunning {
+		// Absent in a recording an older recorder made: the manifest then stands as it is.
+		if p, perr := readFileCtx(ctx, s.Access, ManifestProgressName, s.sourceSlots()); perr == nil {
+			m.applyProgress(p)
+		}
+	}
 	s.freshLast(ctx, &m)
 	return ManifestRead{Manifest: m}, nil
 }

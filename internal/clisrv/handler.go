@@ -430,6 +430,8 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		data, cerr = s.casesMove(ctx, "close", args)
 	case req.Op == "cases.reopen":
 		data, cerr = s.casesMove(ctx, "reopen", args)
+	case parityFields[req.Op] != "":
+		data, cerr = s.parity(ctx, req.Op, args)
 	case req.Op == "import.check" || req.Op == "import.run":
 		data, cerr = s.importCase(ctx, req.Op, args)
 	case req.Op == "sources.import":

@@ -4,8 +4,8 @@
 .DESCRIPTION
     Runs every 5 minutes as the user task Unravis-StorageGuard (registered by Housekeeping.ps1 -Install).
     Writes %LOCALAPPDATA%\Unravis\maint\storage-state.json (schema 1). Heavy work must wait while admitHeavy is false.
-    Deletes only two kinds of regenerable data: screenshots (*.png in a gate run's "shots" folder under D:\Scratch,
-    of a fully reviewed run, idle 3 days, whose every state a newer finished run of the same gate also covers,
+    Deletes only two kinds of regenerable data: pictures (*.png in a gate run's "shots" and "delta" folders under D:\Scratch,
+    3 quiet days after a newer finished run of the same gate covers all its states, otherwise after 7 quiet days,
     never one listed in storage-keep.txt or a git-visible file) and old Go build cache entries (never younger than 2 hours), on this PC and in the test system's Docker volume.
     Also deletes old test output (BL-1650): pictures, *.log and the builds of Unravis itself under D:\Scratch and the session
     scratchpads, once nothing in that folder (two levels down) has changed for -OutputAgeDays days. Gate runs, folders
@@ -117,7 +117,9 @@ function Get-Gate {
             $reader = [IO.StreamReader]::new([IO.File]::Open($file, 'Open', 'Read', 'ReadWrite, Delete'))
             try { $head = [char[]]::new(2000); $n = $reader.Read($head, 0, 2000) } finally { $reader.Dispose() }
         } catch { return }
-        if ([string]::new($head, 0, $n) -match '"gate"\s*:\s*"([^"]+)"') { return $Matches[1] }
+        # protoSha256 is the screen check's own mark: other tools also write a "gate" field.
+        $text = [string]::new($head, 0, $n)
+        if ($text -match '"protoSha256"\s*:' -and $text -match '"gate"\s*:\s*"([^"]+)"') { return $Matches[1] }
     }
 }
 
@@ -125,6 +127,25 @@ function Get-Gate {
 function Get-Verdicts {
     param([string]$Run)
     try { Get-Content -LiteralPath (Join-Path $Run 'verdicts.json') -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { }
+}
+
+# Whether a run captured its screens: a report is written before the browser opens and again after failures, so its
+# presence proves nothing. Parsed as a stream of JSON, because real reports reach 190 MB.
+function Test-Complete {
+    param([string]$Run)
+    try {
+        $stream = [IO.File]::Open((Join-Path $Run 'report.json'), 'Open', 'Read', 'ReadWrite, Delete')
+        try {
+            $doc = [Text.Json.JsonDocument]::Parse($stream)
+            try {
+                $top = $doc.RootElement
+                $summary = $top.GetProperty('summary')
+                $none = [Text.Json.JsonElement]::new()
+                $summary.GetProperty('states').GetInt32() -gt 0 -and $summary.GetProperty('tooling-error').GetInt32() -eq 0 -and
+                -not $top.GetProperty('incomplete').GetBoolean() -and -not $top.TryGetProperty('environment', [ref]$none)
+            } finally { $doc.Dispose() }
+        } finally { $stream.Dispose() }
+    } catch { $false }   # unreadable or another shape: it replaces nothing
 }
 
 # A keep line that is not a full path stops all screenshot removal: better full than a protected run lost.
@@ -179,9 +200,13 @@ function Write-Keep { param([string]$Run, [string]$Why) Write-Host "keep  ${Run}
 function Remove-OldShots {
     param([hashtable]$Tally, [DateTime]$Deadline)
     if (-not (Test-Path -LiteralPath $ScratchRoot)) { return }
+    # Without the keep list nothing is known to be protected, so a real run removes nothing.
+    if (-not $DryRun -and -not (Test-Path -LiteralPath (Join-Path $StateDir 'storage-keep.txt'))) { return }
     $root = [IO.Path]::GetFullPath($ScratchRoot).TrimEnd('\')
     $keep = @(Get-KeepList)
     $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint'; MaxRecursionDepth = 6 }
+    $deep = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $false; AttributesToSkip = 'ReparsePoint' }
+    $complete = @{}
     $runs = foreach ($shots in [IO.DirectoryInfo]::new($root).EnumerateDirectories('shots', $options)) {
         if ([DateTime]::UtcNow -gt $Deadline) { return }
         $run = $shots.Parent.FullName
@@ -193,31 +218,56 @@ function Remove-OldShots {
             finished = $(if (Test-Path -LiteralPath $report) { (Get-Item -LiteralPath $report).LastWriteTimeUtc })
         }
     }
+    $running = @(Get-RunningPaths)
+    if (-not $running) { return }   # no process list: cannot tell what is in use
     foreach ($r in $runs) {
         if ([DateTime]::UtcNow -gt $Deadline) { return }
         if ($keep | Where-Object { "$($r.run)\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) -or $_.StartsWith("$($r.run)\", [StringComparison]::OrdinalIgnoreCase) }) { Write-Keep $r.run 'storage-keep.txt protects it'; continue }
+        # The run itself, or a folder above it below the root: a process given a parent may read anything inside.
+        $used = $false
+        for ($at = $r.run; $at.Length -gt $root.Length -and -not $used; $at = Split-Path $at) {
+            $tail = if ($at -eq $r.run) { '(?![\w.-])' } else { '/?(?=["''\s]|$)' }
+            $pattern = [regex]::Escape($at.Replace('\', '/')) + $tail
+            $used = [bool]($running | Where-Object { $_ -match $pattern })
+        }
+        if ($used) { Write-Keep $r.run 'a running process names it or a folder above it'; continue }
         $newest = $null
-        foreach ($f in Get-Files $r.run $Deadline) { if (-not $newest -or $f.LastWriteTimeUtc -gt $newest) { $newest = $f.LastWriteTimeUtc } }
+        # A copy keeps the old write time, so a file is as new as the later of the two.
+        try {
+            foreach ($f in [IO.DirectoryInfo]::new($r.run).EnumerateFiles('*', $deep)) {
+                if ([DateTime]::UtcNow -gt $Deadline) { return }
+                $at = if ($f.CreationTimeUtc -gt $f.LastWriteTimeUtc) { $f.CreationTimeUtc } else { $f.LastWriteTimeUtc }
+                if (-not $newest -or $at -gt $newest) { $newest = $at }
+            }
+        } catch { Write-Keep $r.run 'part of it cannot be read'; continue }
         if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the run is idle
         if (-not $newest) { Write-Keep $r.run 'it has no files'; continue }
-        # Only finished-with pictures: every state reviewed, and all of them covered again by a newer finished run.
-        # The gate writes verdicts.json itself with empty verdicts, so the file alone proves nothing.
-        if (($Now - $newest).TotalHours -lt 72) { Write-Keep $r.run 'it changed within the last 72 hours'; continue }
-        $mine = Get-Verdicts $r.run
-        if (-not $mine -or -not $mine.Count) { Write-Keep $r.run 'it has no readable verdicts'; continue }
-        $open = @($mine.Values | Where-Object { -not $_.verdict }).Count
-        if ($open) { Write-Keep $r.run "$open of $($mine.Count) screens have no verdict"; continue }
-        $covered = $runs | Where-Object { $_.gate -eq $r.gate -and $_.run -ne $r.run -and $_.finished -and $_.finished -gt $newest } | Where-Object {
-            $theirs = Get-Verdicts $_.run
-            $theirs -and -not @($mine.Keys | Where-Object { -not $theirs.ContainsKey($_) }).Count -and
-            [IO.Directory]::GetFiles($_.shots, '*.png').Count -ge [IO.Directory]::GetFiles($r.shots, '*.png').Count
+        # The owner's decision of 1 Jan 2027 (round 2027-01-01-picture-retention): a replaced run's pictures go after
+        # 3 quiet days, any run's after 7, reviewed or not. Reports, verdicts and logs always stay.
+        $idle = ($Now - $newest).TotalHours
+        if ($idle -lt 72) { Write-Keep $r.run 'it changed within the last 72 hours'; continue }
+        if ($idle -lt 168) {
+            $mine = Get-Verdicts $r.run
+            if (-not $mine -or -not $mine.Count) { Write-Keep $r.run 'it has no readable verdicts, so it goes after 7 days'; continue }
+            $covered = $runs | Where-Object { $_.gate -eq $r.gate -and $_.run -ne $r.run -and $_.finished -and $_.finished -gt $newest } | Where-Object {
+                $theirs = Get-Verdicts $_.run
+                $theirs -and -not @($mine.Keys | Where-Object { -not $theirs.ContainsKey($_) }).Count -and
+                [IO.Directory]::GetFiles($_.shots, '*.png').Count -ge [Math]::Max(1, [IO.Directory]::GetFiles($r.shots, '*.png').Count) -and
+                $(if (-not $complete.ContainsKey($_.run)) { $complete[$_.run] = Test-Complete $_.run }; $complete[$_.run])
+            }
+            if (-not $covered) { Write-Keep $r.run 'no newer finished run shows all of its screens, so it goes after 7 days'; continue }
         }
-        if (-not $covered) { Write-Keep $r.run 'no newer finished run shows all of its screens'; continue }
-        if (-not (Test-Disposable $r.shots $root)) { Write-Keep $r.run 'git tracks it or it is not plain scratch'; continue }
-        foreach ($f in Get-Files $r.shots $Deadline) {
-            if ($f.Extension -ne '.png') { continue }
-            if ([DateTime]::UtcNow -gt $Deadline) { return }
-            Remove-One $f $Tally
+        # delta holds difference pictures and copies of the baseline's, for review: finished with when the shots are, often larger.
+        $delta = [IO.DirectoryInfo]::new((Join-Path $r.run 'delta'))
+        $folders = @($r.shots) + @(if ($delta.Exists -and -not ($delta.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $delta.FullName })
+        # One protected folder keeps the whole run.
+        if ($folders | Where-Object { -not (Test-Disposable $_ $root) }) { Write-Keep $r.run 'git tracks it or it is not plain scratch'; continue }
+        foreach ($dir in $folders) {
+            foreach ($f in Get-Files $dir $Deadline) {
+                if ($f.Extension -ne '.png') { continue }
+                if ([DateTime]::UtcNow -gt $Deadline) { return }
+                Remove-One $f $Tally
+            }
         }
     }
 }
@@ -556,7 +606,8 @@ try {
         # Its own slice after the others: it can neither be starved by them nor starve them. Deleted files stay deleted, so a cut scan resumes.
         # Each root has its own slice, so a large first root cannot starve the second.
         foreach ($base in $ScratchRoot, $ClaudeScratch) {
-            $seconds = [Math]::Max(30, $BudgetSeconds / 6)
+            # Finding the Go caches alone took 11 s on D: (31 Dec 2026), more than a third of a 30 s slice.
+            $seconds = [Math]::Max(60, $BudgetSeconds / 3)
             $outputSlice = [DateTime]::UtcNow.AddSeconds($seconds)
             # A run's own Go caches first, in at most a third of the slice.
             $goSlice = [DateTime]::UtcNow.AddSeconds($seconds / 3)

@@ -101,11 +101,14 @@ func (r *Recorder) diagBeat(now time.Time) {
 	if known {
 		freeText = diagValue(round1(free))
 	}
+	// Totals of this run, so a recorder that lived only a short while still says what it cost (BL-1676).
+	writes, bytes := r.o.Store.ManifestWritten()
 	d.Line("beat", "rounds", a.rounds, "avg", avg, "max", a.maxTotal, "lagmax", a.maxLag,
 		"missed", a.missed, "errs", a.errs, "hkmax", a.maxHK, "appendmax", a.maxAppend,
 		"suppressed", a.suppressed, "slow", a.slowText(), "interval", base, "effective", base, "optionalInterval", eff,
 		"cpu", round1(r.lastSelf.CPUPct), "heapMB", toMB(r.lastSelf.HeapInUse), "privateMB", toMB(r.lastSelf.Private),
-		"handles", r.lastSelf.Handles, "free", freeText, "cores", runtime.NumCPU())
+		"handles", r.lastSelf.Handles, "free", freeText, "cores", runtime.NumCPU(),
+		"cpuSec", round1(r.cpuSeconds), "manifestWrites", writes, "manifestKB", bytes>>10)
 	*a = diagAgg{since: now}
 	r.lastBeat = now
 }

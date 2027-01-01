@@ -25,6 +25,37 @@ export const fixtures = () => [...states.map((state) => ({ state, range: '6h' })
 const regions = { note: 'p.kbd', card: 'section.card', cmd: 'details.cmd' };
 const container = (selector, covers) => [{ key: 'services', title: 'Windows services', selector, covers, regions }];
 const scope = { proto: '#cpb', built: '[data-testid="bb-services"]' };
+
+// The app's first-visit tour can open late on a slow machine (the hosted Windows runner): before every built step and after it settles it is
+// closed if it is open, so it never covers the lane or takes a click. It is not part of the compared lane on either side.
+// Mark the tour as seen for every Blackbox the app lists, in the app's own memory (unravis.bbCharts.<id>: tourSeen with the first reading's
+// time), so it does not open by itself at all. The closing below stays for a tour that opens anyway.
+async function tourSeenForAll(page) {
+  await page.evaluate(async () => {
+    try {
+      const res = await fetch('/api/blackbox', { credentials: 'same-origin', headers: { 'X-Audit-Token': sessionStorage.getItem('unravis.session') ?? '' } });
+      const seen = [];
+      const walk = (v) => {
+        if (Array.isArray(v)) { v.forEach(walk); return; }
+        if (!v || typeof v !== 'object') return;
+        if (typeof v.id === 'string' && typeof v.facts?.firstSample === 'string') seen.push([v.id, v.facts.firstSample]);
+        Object.values(v).forEach(walk);
+      };
+      walk(await res.json());
+      for (const [id, first] of seen) {
+        const key = 'unravis.bbCharts.' + id;
+        let record = {};
+        try { record = JSON.parse(localStorage.getItem(key) ?? '{}') ?? {}; } catch { record = {}; }
+        localStorage.setItem(key, JSON.stringify({ ...record, tourSeen: { recordingStart: first } }));
+      }
+    } catch { /* the closing below still covers it */ }
+  });
+}
+
+async function skipTour(page) {
+  const tour = page.locator('section.tour-pop[role="dialog"]');
+  if (await tour.isVisible().catch(() => false)) await tour.getByRole('button', { name: 'Skip tour' }).click().catch(() => {});
+}
 const covers = { proto: '#cpb > .tools', built: '[data-testid="bb-services"] > .tools' };
 
 const OPENS_ELSEWHERE = 'It opens another part of the app (the Windows events of What happened, or the Blackbox status pop-up); the prototype only writes a note. tools/e2e/specs/bb-services-lane.spec.ts presses it (BL-1008-01, BL-1008-06).';
@@ -57,8 +88,9 @@ async function front(page, side, keyboard) {
 // The prototype's panel scrolls its body inside the window, between its own header, tool row and footer; the pop-up scrolls its own,
 // taller body. In a 900 px window the same card is then cut at different places on the two sides, and the picture compares the cut,
 // not the lane. Both sides are drawn in a window of the same width and TALL px high, so the whole card shows on both and is compared
-// whole. The width, and so every layout rule, is the viewport's own.
-const TALL = 1600;
+// whole. The width, and so every layout rule, is the viewport's own. 1800, not 1600: on Windows, with the timeline lanes open above it,
+// the gaps card's last 8 px reached the pop-up's bottom edge in a 1600 px window (one state, light at 1440).
+const TALL = 1800;
 async function tall(page) {
   const size = page.viewportSize();
   if (size && size.height !== TALL) await page.setViewportSize({ width: size.width, height: TALL });
@@ -119,6 +151,7 @@ export const hooks = {
       await more.click();
       await page.getByRole('menuitem', { name: 'Blackbox', exact: true }).click();
     }
+    await tourSeenForAll(page);
     await page.getByRole('button', { name: 'Open charts: web-a', exact: true }).click();
     const charts = page.locator('dialog.bbc[open]');
     await charts.locator('[data-bbc-preset]').filter({ hasText: BUILT_RANGE[fixture.range ?? '6h'] }).first().click();
@@ -127,6 +160,9 @@ export const hooks = {
     if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
     await charts.locator(scope.built).waitFor({ timeout: 10000 });
     if (fixture.state !== 'loading') await waitQuiet(page);
+    // On a slow machine (the hosted Windows runner) the app's first-visit tour can open after the wait above: close it once the
+    // page is quiet too, so it never covers the lane or takes a click.
+    await skipTour(page);
     if (fixture.state === 'changes') await charts.locator('[data-testid="bb-services-changes"]').click();
     if (fixture.state === 'command-line') await charts.locator('[data-testid="bb-services-cmd"]').click();
     if (fixture.state === 'keyboard') {
@@ -142,6 +178,7 @@ export const hooks = {
   // change is pressed (the latest mark of that service starting at or before it), "Zoom to ..." is the one in the open details, and a cut
   // name is the row whose whole name has the same start and end. The same rule runs on both sides.
   async resolveStep(page, side, fixture, step, scopeLocator) {
+    if (side === 'built') await skipTour(page);
     if (step.role !== 'button' || await scopeLocator.getByRole('button', { name: step.name, exact: true }).count()) return undefined;
     const mark = 'data-gate-resolved';
     const found = await page.evaluate(({ sel, name, mark }) => {
@@ -176,7 +213,7 @@ export const hooks = {
     return true;
   },
   async settle(page, side) {
-    if (side === 'built') { await page.waitForTimeout(250); await waitQuiet(page); }
+    if (side === 'built') { await page.waitForTimeout(250); await waitQuiet(page); await skipTour(page); }
     // After "Try again" both sides read again (the prototype for 700 ms) before they say what happened.
     const loading = side === 'built' ? '[data-testid="bb-services-loading"]' : '#cpb section[aria-label="Loading"]';
     await page.locator(loading).waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});

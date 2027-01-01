@@ -40,15 +40,25 @@ operation blackbox.status | Status and recorder facts of every saved Blackbox, o
 operation blackbox.suspects | Lines up the recording of one Blackbox by time and key for one incident window and says for each of 16 susp...
 operation call.trace | Live query.
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
+operation cases.checklist.add | Add a checklist line to an open case (apply false is a dry run).
+operation cases.checklist.list | The checklist lines of a case with their ids.
+operation cases.checklist.remove | Remove a checklist line (apply false is a dry run).
+operation cases.checklist.set | Change a checklist line: only the fields given change (apply false is a dry run).
 operation cases.close | Close an open case (apply false is a dry run).
 operation cases.create | Make a new case with a title, without a key of its own (apply false is a dry run).
+operation cases.environments.get | List the environment names of a case.
+operation cases.environments.set | Replace the environment names of an open case (apply false is a dry run).
 operation cases.health | Live query.
 operation cases.lanes | Live query.
 operation cases.list | List the cases of the running app, as its window lists them: id, title, dates, size and flags, plus erase n...
 operation cases.reopen | Reopen a closed case (apply false is a dry run).
 operation cases.resource | Live query.
+operation cases.sampler.clear | Stop the recording of a case (apply false is a dry run).
+operation cases.sampler.get | Show whether the sampler of a case is recording.
+operation cases.sampler.set | Start recording this PC into an open case (apply false is a dry run that prints the notice apply confirms).
 operation cases.show | Show one case: the fields of the list plus the counts of environments and sources, the history (kind and ti...
 operation cases.suspects | Live query.
+operation cases.theories.list | The theories of one case with their entry ids.
 operation cases.timeline | Live query.
 operation cases.tracing | Live query.
 operation cases.verify | Live query.
@@ -67,7 +77,10 @@ operation glossary |
 operation hosts.list | Live query.
 operation import.check | Check which files can be imported into a case, with the same check as Add files.
 operation import.run | Import files into an open case, with the same checks and import job as Add files (apply false only checks).
+operation ledger.add | Add an open theory to the shared ledger, or to one case when id is given (apply false is a dry run).
 operation ledger.list | Live query.
+operation ledger.remove | Remove a theory from the shared ledger, or from one case when id is given (apply false is a dry run).
+operation ledger.set | Change a theory: only the fields given change; evidence and facts stay (apply false is a dry run).
 operation logs.list | Say which of Unravis's logs exist on this PC and can be read by this account (app, crash, setup, blackbox),...
 operation logs.search | Find the newest lines of one log on this PC that contain a literal text, scrubbed of secrets and marked unt...
 operation logs.tail | Show the newest lines of one log on this PC, oldest first, scrubbed of secrets and marked untrusted.
@@ -140,11 +153,21 @@ native blackbox.series | 8d958f9c9f788b7bd75fc78c44e6d53f690ae078ab48b39650ee7ec
 native blackbox.status | 539ce4b1b74bdf1012a4312bf323f82c6ff7d8f1a6ed73769e2b2e0893994775
 native blackbox.suspects | 6878011e05be1d0bab4a3094c4e2a97f277fd10a073d243e6b80c47c20e8d0bd
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
+native cases.checklist.add | f444924dae1ed8636ca222afc48b5c42cd233e322588250400be20070982b7f6
+native cases.checklist.list | 5563d48eb918c6c3f631e25eddc74640e965f5b0a7c1c70d31b960eb1f67d0b0
+native cases.checklist.remove | b42a45d7419dd033016ffa4f90d91be5684a012283e6554e6683fb9118253432
+native cases.checklist.set | 9e7d074245a4db7bde49b577d4cdda94cee128f4ae5cd42e5c198dde0cec1a4e
 native cases.close | b8c54f1ecac87f7167157f8f184bceb0a96a1153a676a9f0312b70d08f7026ce
 native cases.create | 3731b2887faebcad17468bf20e71ed6df93b5d9c5635a9c69ba6a22d43363649
+native cases.environments.get | ca5f0108aa5b576fdd50477eaf7fc10928c34bb6d33cbe8c7282d28111df2ae0
+native cases.environments.set | 925a8d339b3292fcd4c6c31ee72a9a21b05f2fcb427ead6c667935a735553ddc
 native cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 native cases.reopen | 287016b718e632851a1d04d07ff046392eb5a724afae373ea5aaff43c2e482e0
+native cases.sampler.clear | 76fb5ec7910c64bc9364a50f9f6f8cd493e91e59fbe8d436a8107b69137216b9
+native cases.sampler.get | 3b9dec6abdf30896039e71906b0b0afd933a5b2c73bddb69c52b9925cfeea03d
+native cases.sampler.set | 0297fdc83efc57a120d2298b55f0c567df4e4f7b1c57d02fcad278b6b8604320
 native cases.show | 8924c2104ed95acf0a13d8bbce8cd424de402d5f7c56509a987cd563d3848142
+native cases.theories.list | f28363c8be7528c3ecbfef54fbd7dc0117901ab19749082fc5035e3826a61aaa
 native code.replay | 5520f16529f72c4c90eddadebc81f47abf337e1d2bd9e1a1e447381e2be548ec
 native code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
 native code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
@@ -159,6 +182,9 @@ native doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
 native glossary | 8783585976ed0972fe7ec7d98ff21075be6ed6691fbf2aaf701caf42c2f325d3
 native import.check | 58e6fd7d15bf8b19bfc74a106404e5230ead8f6745e8f191cf4b660c7d418d9c
 native import.run | 3b696456f91eda2fa928fd95341cea507656d317f38383cb95ad79cd304f8c70
+native ledger.add | e66377953270a8f11b4a159280e8ff48045ef067e62fc989dfdd0cb98a4324b6
+native ledger.remove | 37909518ebfe4ed9354ae5f89348a7854750b87f40f515161d5093fdaa42ac2c
+native ledger.set | c2603df90fb81e723c1ad61f96291ddafd8e1243ebebf1aeffc56808d8e60b9b
 native logs.list | 04572cff66e6ab00a2416846e0a78bb76e72aee685a0fd4cdb045744d1241aa9
 native logs.search | 6fad35ea208c3532dd3ed9ee4a6053bcd476bd83504afaf0543e8c9502bf3774
 native logs.tail | 2c39f742dcacc24fe345f77fff448fb0b3b9e7bb4a6e16c6d15f09032725a212
@@ -214,10 +240,10 @@ schema audit.groups | 4362c2b0eb99ec228133aadc5ee1eba9d14f61109cc0d62cef1f145f57
 schema audit.guide | 55efa9942d65a17fa93231bb641fdd7c570a6aec682015ded604305c17a9ba52
 schema audit.hourgrid | f1528522ecbd716b09ca78d78729154fc5f2f506478c5f9e574c0fd42eee3798
 schema audit.operations | ed52a48c72751263662b36cc8d093ccb5e6a7fb655f919bea3a6322e36197562
-schema audit.patterns | fb032b8c9fd5e25656eaa44c803efe9a2e9c385db80963127479e7c61d27d607
+schema audit.patterns | 88494efbc83390307dcf69dd58e6b270b0679968884569e50ed1750b6a0e2238
 schema audit.requests | 5843b1ea5efce7921b8fc08473c8c6682d7fe1872402441c218c6269ad0205f6
 schema audit.slowest | 2c8967f226fecb9e2c92da1145ba2789cb7a7f65471e975be259e0c3ac8bedb0
-schema audit.stallminutes | b8de1669ec39fa139b63682e3973b9998e5cd50ac54ee6bcd5eaaf35e4a67fb3
+schema audit.stallminutes | 4b24250504cf0c47944dfc83a472243cab1d79a384235a692810de8ab8d5c0e7
 schema audit.timeline | f8ddad30f983e059d370d609e5918cdbcc42d2856b7e507a8c5183203d2bfdef
 schema audit.timelines.compare | 950dd07592525adc28faea3029b3d65b5d237e2a43f010d0d9a0b6c9b9ad2fb7
 schema blackbox.captures | e0c4cd35ff010adb268e7192e6c799730c53c698148692368c580025dba0a194
@@ -242,17 +268,27 @@ schema blackbox.record.plan | c1f08d3126c6fb4bdd0f54ac592f7f6745cbaf5f4ae32eebfe
 schema blackbox.series | 8d958f9c9f788b7bd75fc78c44e6d53f690ae078ab48b39650ee7ec96ff35485
 schema blackbox.status | 539ce4b1b74bdf1012a4312bf323f82c6ff7d8f1a6ed73769e2b2e0893994775
 schema blackbox.suspects | 6878011e05be1d0bab4a3094c4e2a97f277fd10a073d243e6b80c47c20e8d0bd
-schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
+schema call.trace | b6d1005eb73b803d465395f48ffbc1ed9c4680922b101956e7e68222181f5ead
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
+schema cases.checklist.add | f444924dae1ed8636ca222afc48b5c42cd233e322588250400be20070982b7f6
+schema cases.checklist.list | 5563d48eb918c6c3f631e25eddc74640e965f5b0a7c1c70d31b960eb1f67d0b0
+schema cases.checklist.remove | b42a45d7419dd033016ffa4f90d91be5684a012283e6554e6683fb9118253432
+schema cases.checklist.set | 9e7d074245a4db7bde49b577d4cdda94cee128f4ae5cd42e5c198dde0cec1a4e
 schema cases.close | b8c54f1ecac87f7167157f8f184bceb0a96a1153a676a9f0312b70d08f7026ce
 schema cases.create | 3731b2887faebcad17468bf20e71ed6df93b5d9c5635a9c69ba6a22d43363649
+schema cases.environments.get | ca5f0108aa5b576fdd50477eaf7fc10928c34bb6d33cbe8c7282d28111df2ae0
+schema cases.environments.set | 925a8d339b3292fcd4c6c31ee72a9a21b05f2fcb427ead6c667935a735553ddc
 schema cases.health | b4188c5a4682427d062758ae89da3821b12b6060a39973aa6ec4c564da7233ca
 schema cases.lanes | d4ba24ed45426da2f6801106fbe626fed5ea2eb1d5096343834babea0269e620
 schema cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 schema cases.reopen | 287016b718e632851a1d04d07ff046392eb5a724afae373ea5aaff43c2e482e0
 schema cases.resource | c4539aeb234b6ada25b3dce17c5ab67c0736c092571ff3d210267adf50dcd3df
+schema cases.sampler.clear | 76fb5ec7910c64bc9364a50f9f6f8cd493e91e59fbe8d436a8107b69137216b9
+schema cases.sampler.get | 3b9dec6abdf30896039e71906b0b0afd933a5b2c73bddb69c52b9925cfeea03d
+schema cases.sampler.set | 0297fdc83efc57a120d2298b55f0c567df4e4f7b1c57d02fcad278b6b8604320
 schema cases.show | 8924c2104ed95acf0a13d8bbce8cd424de402d5f7c56509a987cd563d3848142
 schema cases.suspects | 238135bd6f8691b2361da9b1ab734b8614eeb74ed8d87896df3eb76912cf4a8e
+schema cases.theories.list | f28363c8be7528c3ecbfef54fbd7dc0117901ab19749082fc5035e3826a61aaa
 schema cases.timeline | f45b46800cfdf7cbfca377c61cecd8e34bc952353c048c4c58462679f24b0bcb
 schema cases.tracing | b6d821115877cfcc4b94a8158030bc5b6871b3a385069b1d4c0756c984f8649c
 schema cases.verify | 33ccf5f4f33fcca4384fa288624a7290e7e2d2872202512544c4efef24c03a9c
@@ -271,7 +307,10 @@ schema glossary | 8783585976ed0972fe7ec7d98ff21075be6ed6691fbf2aaf701caf42c2f325
 schema hosts.list | 95f50a6b4dba09bd2c197b0e7a7ed4def9ae22f96ad08b5feb49f319fcccd5c2
 schema import.check | 58e6fd7d15bf8b19bfc74a106404e5230ead8f6745e8f191cf4b660c7d418d9c
 schema import.run | 3b696456f91eda2fa928fd95341cea507656d317f38383cb95ad79cd304f8c70
+schema ledger.add | e66377953270a8f11b4a159280e8ff48045ef067e62fc989dfdd0cb98a4324b6
 schema ledger.list | 2453e2babfb11bf95329ba627895785c55b8fc3b250b0fb59acedfe963017265
+schema ledger.remove | 37909518ebfe4ed9354ae5f89348a7854750b87f40f515161d5093fdaa42ac2c
+schema ledger.set | c2603df90fb81e723c1ad61f96291ddafd8e1243ebebf1aeffc56808d8e60b9b
 schema logs.list | 04572cff66e6ab00a2416846e0a78bb76e72aee685a0fd4cdb045744d1241aa9
 schema logs.search | 6fad35ea208c3532dd3ed9ee4a6053bcd476bd83504afaf0543e8c9502bf3774
 schema logs.tail | 2c39f742dcacc24fe345f77fff448fb0b3b9e7bb4a6e16c6d15f09032725a212
@@ -361,6 +400,19 @@ matrix cases.show | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.create | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.close | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.reopen | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.sampler.get | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.sampler.set | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.sampler.clear | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.environments.get | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.environments.set | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.checklist.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.checklist.add | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.checklist.set | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.checklist.remove | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.theories.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix ledger.add | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix ledger.set | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix ledger.remove | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix import.check | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix import.run | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.lanes | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -513,15 +565,25 @@ command blackbox.status | unravis blackbox status
 command blackbox.suspects | unravis blackbox suspects
 command call.trace | unravis call trace
 command capabilities | unravis capabilities
+command cases.checklist.add | unravis cases checklist add
+command cases.checklist.list | unravis cases checklist list
+command cases.checklist.remove | unravis cases checklist remove
+command cases.checklist.set | unravis cases checklist set
 command cases.close | unravis cases close
 command cases.create | unravis cases create
+command cases.environments.get | unravis cases environments get
+command cases.environments.set | unravis cases environments set
 command cases.health | unravis cases health
 command cases.lanes | unravis cases lanes
 command cases.list | unravis cases list
 command cases.reopen | unravis cases reopen
 command cases.resource | unravis cases resource
+command cases.sampler.clear | unravis cases sampler clear
+command cases.sampler.get | unravis cases sampler get
+command cases.sampler.set | unravis cases sampler set
 command cases.show | unravis cases show
 command cases.suspects | unravis cases suspects
+command cases.theories.list | unravis cases theories
 command cases.timeline | unravis cases timeline
 command cases.tracing | unravis cases tracing
 command cases.verify | unravis cases verify
@@ -540,7 +602,10 @@ command glossary | unravis glossary
 command hosts.list | unravis hosts list
 command import.check | unravis import check
 command import.run | unravis import run
+command ledger.add | unravis ledger add
 command ledger.list | unravis ledger list
+command ledger.remove | unravis ledger remove
+command ledger.set | unravis ledger set
 command logs.list | unravis logs list
 command logs.search | unravis logs search
 command logs.tail | unravis logs tail
