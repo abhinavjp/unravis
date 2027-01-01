@@ -697,7 +697,7 @@ try {
             $tool = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-keycheck-' + [guid]::NewGuid().ToString('N') + '.exe')
             try {
                 Push-Location $wt
-                try { Run 'building the key check tool' { go build -mod=readonly -o $tool ./tools/release/sigtool } | Out-Null } catch { Fail $_.Exception.Message } finally { Pop-Location }
+                try { Build-Sigtool $tool } catch { Fail $_.Exception.Message } finally { Pop-Location }
                 if ($feed) {
                     # The feed's JSON names the baseline of every check above; it must carry a real signature for the release it names.
                     $fd = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-feedsig-' + [guid]::NewGuid().ToString('N'))

@@ -459,6 +459,20 @@ Assert-That 'whatsnew watch: waiting notes, nothing else preparing them, no rele
 $wdText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Invoke-WhatsNewWatch.ps1')
 Assert-That 'whatsnew watch: it merges nothing and asks the lock before it runs' ($wdText -notmatch 'pr merge' -and $wdText -match 'Release\.ps1' -and $wdText -match 'Get-WhatsNewWatchDecision')
 
+# Build-Sigtool (ReleaseLib.ps1): one more try after a failed compile, then a stop. go is a stand-in that fails the first $goFails builds.
+foreach ($case in @(@{ Fails = 1; Builds = 2; Stops = $false }, @{ Fails = 2; Builds = 2; Stops = $true })) {
+    $r = & {
+        $script:goFails = $case.Fails; $script:goBuilds = 0
+        function go { $global:LASTEXITCODE = 0; if ($args[0] -eq 'build') { $script:goBuilds++; if ($script:goBuilds -le $script:goFails) { $global:LASTEXITCODE = 1 } } }
+        $stopped = $false
+        try { Build-Sigtool 'unused.exe' *> $null } catch { $stopped = $_.Exception.Message -eq 'building the signing tool failed.' }
+        @{ Builds = $script:goBuilds; Stopped = $stopped }
+    }
+    Assert-That "signing tool build: $($case.Fails) failure(s) give $($case.Builds) builds, stop=$($case.Stops)" ($r.Builds -eq $case.Builds -and $r.Stopped -eq $case.Stops) "(builds $($r.Builds), stopped $($r.Stopped))"
+}
+$global:LASTEXITCODE = 0
+foreach ($f in 'Release.ps1', 'Sign-Release.ps1') { Assert-That "signing tool build: $f builds it through Build-Sigtool" ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $f)) -notmatch 'go build[^\n]*tools/release/sigtool') }
+
 # Completeness cache (ReleaseLib.ps1 Get-CompletenessVerdict): a PASS is remembered for the exact tree and reused by the next step that asks.
 # A real git repo with a fake checker that counts its runs in a file outside the tree.
 $ccRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-completeness-cache-selftest-' + [guid]::NewGuid().ToString('N'))

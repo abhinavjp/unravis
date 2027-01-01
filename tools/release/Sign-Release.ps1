@@ -142,7 +142,7 @@ try {
     Invoke-Checked 'git worktree add' { git -C $repoRoot worktree add --detach $src $sha | Out-Null }
     $tool = Join-Path $work 'sigtool.exe'
     Push-Location $src
-    try { Invoke-Checked 'building the signing tool' { go build -mod=readonly -o $tool ./tools/release/sigtool } } finally { Pop-Location }
+    try { Build-Sigtool $tool } finally { Pop-Location }
 
     $manifest = Join-Path $files 'update-manifest.json'
     # Keys the installed copies trust today (from the last signed release), so a new release is never signed with a key they would refuse.
