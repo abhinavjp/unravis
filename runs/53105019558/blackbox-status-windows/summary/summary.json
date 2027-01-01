@@ -1,0 +1,113 @@
+{
+ "summary": {
+  "states": 15448,
+  "pass": 15447,
+  "fail": 1,
+  "missing": 0
+ },
+ "protoSha256": "63cf4348a81d48ff89de699c0c126ca050cfdec38879d20c506045420363199b",
+ "builtCommit": "351e365b47eb6de7d0d7244974e853993e1cb4ab",
+ "generatedAt": "2027-01-01T07:14:00.763Z",
+ "groups": [
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "controls in order + picture + visible text lines",
+   "step": "",
+   "count": 1,
+   "screens": [
+    [
+     "overview",
+     1
+    ]
+   ],
+   "samples": [
+    {
+     "id": "eca90cd2d7825757658f1d2f",
+     "screenId": "overview",
+     "theme": "light",
+     "viewport": "390",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "sqlperm",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "tab Settings changes",
+      "button Show the changes",
+      "button Undo this change",
+      "button Put them back"
+     ],
+     "shot": "shots/eca90cd2d7825757658f1d2f-light-390-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "= controls in order: same items, other order or attributes",
+     1
+    ],
+    [
+     "- visible text lines: The previous settings are back.",
+     1
+    ],
+    [
+     "+ visible text lines: Putting the settings back…",
+     1
+    ],
+    [
+     "~ picture: null -> null",
+     1
+    ]
+   ]
+  }
+ ],
+ "onlyInPrototype": [
+  [
+   "visible text lines: The previous settings are back.",
+   1
+  ]
+ ],
+ "onlyInBuilt": [
+  [
+   "visible text lines: Putting the settings back…",
+   1
+  ]
+ ],
+ "missingSteps": [],
+ "byScreen": [
+  [
+   "FAIL overview",
+   1
+  ]
+ ],
+ "byFixture": [
+  [
+   "FAIL who=pc",
+   1
+  ],
+  [
+   "FAIL data=real",
+   1
+  ],
+  [
+   "FAIL prob=sqlperm",
+   1
+  ],
+  [
+   "FAIL outcome=pass",
+   1
+  ],
+  [
+   "FAIL drives=real",
+   1
+  ],
+  [
+   "FAIL screen=status",
+   1
+  ]
+ ]
+}
