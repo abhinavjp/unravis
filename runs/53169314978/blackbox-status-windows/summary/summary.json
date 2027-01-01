@@ -1,0 +1,185 @@
+{
+ "summary": {
+  "states": 15448,
+  "pass": 15445,
+  "fail": 3,
+  "missing": 0
+ },
+ "protoSha256": "63cf4348a81d48ff89de699c0c126ca050cfdec38879d20c506045420363199b",
+ "builtCommit": "0bcd2229edd7d0e16cc8c9190dc44ed074214975",
+ "generatedAt": "2027-01-01T17:00:15.414Z",
+ "groups": [
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "controls in order + picture + visible text lines",
+   "step": "",
+   "count": 3,
+   "screens": [
+    [
+     "overview",
+     3
+    ]
+   ],
+   "samples": [
+    {
+     "id": "493d2e8dc01f0f5aa777f844",
+     "screenId": "overview",
+     "theme": "light",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "three",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "tab Settings changes",
+      "button Show the changes",
+      "button Undo this change",
+      "button Put them back"
+     ],
+     "shot": "shots/493d2e8dc01f0f5aa777f844-light-1440-pair.png"
+    },
+    {
+     "id": "4a5463dd6792e216df7cd036",
+     "screenId": "overview",
+     "theme": "light",
+     "viewport": "390",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "tab Settings changes",
+      "button Show the changes",
+      "button Undo this change",
+      "button Put them back"
+     ],
+     "shot": "shots/4a5463dd6792e216df7cd036-light-390-pair.png"
+    },
+    {
+     "id": "0d819a6c44b437b338421956",
+     "screenId": "overview",
+     "theme": "light",
+     "viewport": "390",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "tab Settings changes",
+      "button Show the changes",
+      "button Undo this change",
+      "button Put them back"
+     ],
+     "shot": "shots/0d819a6c44b437b338421956-light-390-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- visible text lines: The previous settings are back.",
+     3
+    ],
+    [
+     "+ visible text lines: Putting the settings back…",
+     3
+    ],
+    [
+     "~ picture: null -> null",
+     3
+    ],
+    [
+     "= controls in order: same items, other order or attributes",
+     2
+    ],
+    [
+     "+ controls in order: button Check this PC",
+     1
+    ],
+    [
+     "+ visible text lines: Check this PC",
+     1
+    ]
+   ]
+  }
+ ],
+ "onlyInPrototype": [
+  [
+   "visible text lines: The previous settings are back.",
+   3
+  ]
+ ],
+ "onlyInBuilt": [
+  [
+   "visible text lines: Putting the settings back…",
+   3
+  ],
+  [
+   "controls in order: button Check this PC",
+   1
+  ],
+  [
+   "visible text lines: Check this PC",
+   1
+  ]
+ ],
+ "missingSteps": [],
+ "byScreen": [
+  [
+   "FAIL overview",
+   3
+  ]
+ ],
+ "byFixture": [
+  [
+   "FAIL who=pc",
+   3
+  ],
+  [
+   "FAIL data=real",
+   3
+  ],
+  [
+   "FAIL screen=status",
+   3
+  ],
+  [
+   "FAIL outcome=pass",
+   2
+  ],
+  [
+   "FAIL prob=redis",
+   2
+  ],
+  [
+   "FAIL drives=real",
+   2
+  ],
+  [
+   "FAIL prob=none",
+   1
+  ],
+  [
+   "FAIL drives=three",
+   1
+  ],
+  [
+   "FAIL outcome=other",
+   1
+  ]
+ ]
+}
