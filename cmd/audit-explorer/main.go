@@ -252,13 +252,19 @@ func run(args []string, getenv func(string) string) error {
 		defer gate.release()
 		instanceNames = gate.names
 	}
-	// After an update restart the new copy may take the old copy's port and session, so the page that pressed Update now can reload onto it
-	// (restarthandoff.go). The listener is opened here with the session so the two always agree; any failure falls back to a fresh session.
+	// After an update restart the new copy may take the old copy's port, so the page that saw the update launched can come back to it
+	// (restarthandoff.go). The session is always new; the secret the old copy left only lets that page in. Any failure falls back to a new port.
 	handoffEligible := restartHandoffEligible(f, interactive, getenv)
-	token, handoffListener, err := restartSession(restartHandoffPath(getenv), handoffEligible, time.Now(), listenTCP, func() (string, error) { return sessionToken(getenv) }, time.Sleep)
+	token, err := sessionToken(getenv)
 	if err != nil {
 		return err
 	}
+	returnSecret, err := newReturnSecret()
+	if err != nil {
+		return err
+	}
+	applog.RegisterSecret(returnSecret)
+	handedSecret, handoffListener := restartAddress(restartHandoffPath(getenv), handoffEligible, time.Now(), listenUnshared, time.Sleep)
 	if handoffListener != nil {
 		defer func() { _ = handoffListener.Close() }() // a no-op once the server has stopped; frees the port on an early return
 	}
@@ -326,11 +332,14 @@ func run(args []string, getenv func(string) string) error {
 	if code != "" {
 		serverOptions = append(serverOptions, server.WithLaunchCode(code, time.Now().Add(codeLife)))
 	}
+	// A page that sees an update launched from this copy gets this copy's return secret (never the one it was handed).
+	serverOptions = append(serverOptions, server.WithReturnSecret(returnSecret))
 	// This copy took the port of the one before the update: a page opened before it may come back to it. When one does, no page is opened.
 	pageReturned := make(chan struct{})
-	if handoffListener != nil && openBrowser {
+	if handoffListener != nil {
+		applog.RegisterSecret(handedSecret)
 		var returnedOnce sync.Once
-		serverOptions = append(serverOptions, server.WithPageReturned(func() { returnedOnce.Do(func() { close(pageReturned) }) }))
+		serverOptions = append(serverOptions, server.WithReturningPages(handedSecret, time.Now().Add(restartReturnLife), func() { returnedOnce.Do(func() { close(pageReturned) }) }))
 	}
 	if logFile != nil {
 		serverOptions = append(serverOptions, server.WithLogger(logFile.Logger), server.WithLogDir(logFile.Dir), server.WithStatementAudit(logFile.AuditHandler()))
@@ -349,11 +358,11 @@ func run(args []string, getenv func(string) string) error {
 				updater = server.NewUpdater(filepath.Join(dir, "update"), keys)
 				launchSetup, launchSilent, launchReopen := server.Launcher(update.LaunchSetup), server.Launcher(update.LaunchSilent), server.Launcher(update.LaunchSilentReopen)
 				if listener != nil && handoffEligible {
-					// The setup program restarts this app: leave the new copy this address and session (restarthandoff.go). Only an
-					// interactive start with a session the app made itself: a token the person chose is never copied to disk.
+					// The setup program restarts this app: leave the new copy this address and the return secret (restarthandoff.go).
+					// Only an interactive start whose session and port the person did not choose.
 					deps := handoffDeps{now: time.Now, secure: casestore.SecureFile, logf: log.Printf, after: func(d time.Duration, fn func()) { time.AfterFunc(d, fn) }}
 					keep := func(l server.Launcher) server.Launcher {
-						return withRestartHandoff(l, restartHandoffPath(getenv), listenerPort(listener), token, deps)
+						return withRestartHandoff(l, restartHandoffPath(getenv), listenerPort(listener), returnSecret, deps)
 					}
 					launchSetup, launchSilent, launchReopen = keep(launchSetup), keep(launchSilent), keep(launchReopen)
 				}

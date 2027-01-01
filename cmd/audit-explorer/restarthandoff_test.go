@@ -16,8 +16,8 @@ import (
 )
 
 var (
-	handoffNow   = time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
-	handoffToken = strings.Repeat("Zy9_", 12)
+	handoffNow    = time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	handoffSecret = strings.Repeat("Zy9_", 12)
 )
 
 func loopbackListen(port int) (net.Listener, error) {
@@ -37,100 +37,83 @@ func freePort(t *testing.T) int {
 func writeHandoff(t *testing.T, port int) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), restarthandoff.FileName)
-	if err := restarthandoff.Write(path, port, handoffToken, handoffNow, nil); err != nil {
+	if err := restarthandoff.Write(path, port, handoffSecret, handoffNow, nil); err != nil {
 		t.Fatal(err)
 	}
 	return path
 }
 
-func mintOther() (string, error) { return strings.Repeat("Qw3-", 12), nil }
-
 // noWait is the sleep between listen tries in tests: it does not sleep.
 func noWait(time.Duration) {}
 
-func TestRestartSessionKeepsThePortAndSessionOfTheCopyBeforeTheUpdate(t *testing.T) {
+func TestRestartAddressKeepsThePortAndSecretOfTheCopyBeforeTheUpdate(t *testing.T) {
 	port := freePort(t)
 	path := writeHandoff(t, port)
-	token, l, err := restartSession(path, true, handoffNow.Add(time.Minute), loopbackListen, mintOther, noWait)
-	if err != nil {
-		t.Fatal(err)
-	}
+	secret, l := restartAddress(path, true, handoffNow.Add(time.Minute), loopbackListen, noWait)
 	defer func() { _ = l.Close() }()
-	if token != handoffToken || l.Addr().(*net.TCPAddr).Port != port {
-		t.Fatalf("token kept=%v port=%v want the old copy's", token == handoffToken, l.Addr())
+	if secret != handoffSecret || l.Addr().(*net.TCPAddr).Port != port {
+		t.Fatalf("secret given=%v port=%v want the old copy's", secret != "", l.Addr())
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("the record must be consumed")
 	}
 }
 
-func TestRestartSessionFallsBackToANewSessionWhenTheOldPortIsTaken(t *testing.T) {
+func TestRestartAddressGivesNothingWhenTheOldPortIsTaken(t *testing.T) {
 	taken, err := loopbackListen(0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = taken.Close() }()
 	path := writeHandoff(t, taken.Addr().(*net.TCPAddr).Port)
-	token, l, err := restartSession(path, true, handoffNow.Add(time.Minute), loopbackListen, mintOther, noWait)
-	if err != nil {
-		t.Fatal(err)
-	}
+	secret, l := restartAddress(path, true, handoffNow.Add(time.Minute), loopbackListen, noWait)
 	if l != nil {
 		_ = l.Close()
 		t.Fatal("no listener may be returned when the port is taken: the caller listens on a new address")
 	}
-	if token == handoffToken {
-		t.Fatal("a copy on a new address must not keep the old session")
+	if secret != "" {
+		t.Fatal("a copy on a new address must not let old pages in: the program on the old port could relay them")
 	}
 }
 
-func TestRestartSessionIgnoresAnExpiredRecordAndDeletesIt(t *testing.T) {
+func TestRestartAddressIgnoresAnExpiredRecordAndDeletesIt(t *testing.T) {
 	path := writeHandoff(t, freePort(t))
-	token, l, err := restartSession(path, true, handoffNow.Add(restarthandoff.Life+time.Second), loopbackListen, mintOther, noWait)
-	if err != nil || l != nil || token == handoffToken {
-		t.Fatalf("an expired record must give a fresh start: token kept=%v listener=%v err=%v", token == handoffToken, l, err)
+	secret, l := restartAddress(path, true, handoffNow.Add(restarthandoff.Life+time.Second), loopbackListen, noWait)
+	if l != nil || secret != "" {
+		t.Fatalf("an expired record must give a fresh start: secret given=%v listener=%v", secret != "", l)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("an expired record must be deleted")
 	}
 }
 
-func TestRestartSessionLeavesTheRecordAloneForAStartThePersonConfigured(t *testing.T) {
+func TestRestartAddressLeavesTheRecordAloneForAStartThePersonConfigured(t *testing.T) {
 	path := writeHandoff(t, freePort(t))
-	token, l, err := restartSession(path, false, handoffNow, loopbackListen, mintOther, noWait)
-	if err != nil || l != nil || token == handoffToken {
-		t.Fatalf("got token kept=%v listener=%v err=%v", token == handoffToken, l, err)
+	secret, l := restartAddress(path, false, handoffNow, loopbackListen, noWait)
+	if l != nil || secret != "" {
+		t.Fatalf("got secret given=%v listener=%v", secret != "", l)
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal("a start that is not eligible must not consume the record")
 	}
 }
 
-func TestRestartSessionDeletesAnExpiredRecordEvenWhenTheStartIsNotEligible(t *testing.T) {
+func TestRestartAddressDeletesAnExpiredRecordEvenWhenTheStartIsNotEligible(t *testing.T) {
 	path := writeHandoff(t, freePort(t))
-	token, l, err := restartSession(path, false, handoffNow.Add(restarthandoff.Life+time.Second), loopbackListen, mintOther, noWait)
-	if err != nil || l != nil || token == handoffToken {
-		t.Fatalf("got token kept=%v listener=%v err=%v", token == handoffToken, l, err)
+	secret, l := restartAddress(path, false, handoffNow.Add(restarthandoff.Life+time.Second), loopbackListen, noWait)
+	if l != nil || secret != "" {
+		t.Fatalf("got secret given=%v listener=%v", secret != "", l)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("an expired record must be deleted even when this start is not eligible")
 	}
 }
 
-func TestRestartSessionKeepsAStillValidRecordWhenTheStartIsNotEligible(t *testing.T) {
+func TestRestartAddressKeepsAStillValidRecordWhenTheStartIsNotEligible(t *testing.T) {
 	path := writeHandoff(t, freePort(t))
-	if _, _, err := restartSession(path, false, handoffNow.Add(time.Minute), loopbackListen, mintOther, noWait); err != nil {
-		t.Fatal(err)
-	}
+	restartAddress(path, false, handoffNow.Add(time.Minute), loopbackListen, noWait)
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal("a still-valid record must stay for the copy that can use it")
-	}
-}
-
-func TestRestartSessionReportsAMintFailure(t *testing.T) {
-	_, _, err := restartSession("", true, handoffNow, loopbackListen, func() (string, error) { return "", errors.New("no entropy") }, noWait)
-	if err == nil {
-		t.Fatal("a failed mint must be an error")
 	}
 }
 
@@ -138,7 +121,7 @@ func TestRestartHandoffEligibleOnlyForAnInteractiveStartNobodyConfigured(t *test
 	none := func(string) string { return "" }
 	withToken := func(k string) string {
 		if k == "AUDIT_SESSION_TOKEN" {
-			return handoffToken
+			return handoffSecret
 		}
 		return ""
 	}
@@ -176,7 +159,7 @@ func TestWithRestartHandoffWritesTheRecordBeforeTheSetupStartsAndRemovesItWhenTh
 		return nil
 	}
 	logf := func(string, ...any) {}
-	wrapped := withRestartHandoff(launch, path, 51234, handoffToken, testDeps(logf, nil))
+	wrapped := withRestartHandoff(launch, path, 51234, handoffSecret, testDeps(logf, nil))
 	if err := wrapped("setup.exe", "abc", "1.3.0"); err != nil {
 		t.Fatal(err)
 	}
@@ -184,11 +167,11 @@ func TestWithRestartHandoffWritesTheRecordBeforeTheSetupStartsAndRemovesItWhenTh
 		t.Fatal("the record must exist when the setup program starts: it can restart the app at once")
 	}
 	rec, ok := restarthandoff.Take(path, handoffNow.Add(time.Second))
-	if !ok || rec.Port != 51234 || rec.Token != handoffToken {
+	if !ok || rec.Port != 51234 || rec.Secret != handoffSecret {
 		t.Fatalf("record = %+v, %v", rec, ok)
 	}
 
-	failing := withRestartHandoff(func(string, string, string) error { return errors.New("blocked") }, path, 51234, handoffToken, testDeps(logf, nil))
+	failing := withRestartHandoff(func(string, string, string) error { return errors.New("blocked") }, path, 51234, handoffSecret, testDeps(logf, nil))
 	if err := failing("setup.exe", "abc", "1.3.0"); err == nil {
 		t.Fatal("the launch error must come through")
 	}
@@ -200,7 +183,7 @@ func TestWithRestartHandoffWritesTheRecordBeforeTheSetupStartsAndRemovesItWhenTh
 func TestWithRestartHandoffStillLaunchesWhenTheRecordCannotBeWritten(t *testing.T) {
 	var logged int
 	launched := false
-	wrapped := withRestartHandoff(func(string, string, string) error { launched = true; return nil }, filepath.Join(t.TempDir(), restarthandoff.FileName), 0, handoffToken, testDeps(func(string, ...any) { logged++ }, nil))
+	wrapped := withRestartHandoff(func(string, string, string) error { launched = true; return nil }, filepath.Join(t.TempDir(), restarthandoff.FileName), 0, handoffSecret, testDeps(func(string, ...any) { logged++ }, nil))
 	if err := wrapped("setup.exe", "abc", "1.3.0"); err != nil || !launched {
 		t.Fatalf("launched=%v err=%v: an update must not fail because the address could not be kept", launched, err)
 	}
@@ -269,7 +252,7 @@ func TestOpenUnlessReturnedOpensNothingWhenTheAppIsShuttingDown(t *testing.T) {
 func TestWithRestartHandoffRemovesAStaleRecordWhenTheNewOneCannotBeWritten(t *testing.T) {
 	path := writeHandoff(t, 40000)
 	launched := false
-	wrapped := withRestartHandoff(func(string, string, string) error { launched = true; return nil }, path, 0, handoffToken, testDeps(func(string, ...any) {}, nil))
+	wrapped := withRestartHandoff(func(string, string, string) error { launched = true; return nil }, path, 0, handoffSecret, testDeps(func(string, ...any) {}, nil))
 	if err := wrapped("setup.exe", "abc", "1.3.0"); err != nil || !launched {
 		t.Fatalf("launched=%v err=%v", launched, err)
 	}
@@ -285,7 +268,7 @@ func TestWithRestartHandoffClearsTheRecordOnceItsLifeIsOverAndTheAppIsStillRunni
 	var cleanup func()
 	deps := testDeps(func(string, ...any) {}, func(d time.Duration, fn func()) { delay, cleanup = d, fn })
 	deps.now = func() time.Time { return clock }
-	wrapped := withRestartHandoff(func(string, string, string) error { return nil }, path, 51234, handoffToken, deps)
+	wrapped := withRestartHandoff(func(string, string, string) error { return nil }, path, 51234, handoffSecret, deps)
 	if err := wrapped("setup.exe", "abc", "1.3.0"); err != nil {
 		t.Fatal(err)
 	}
@@ -303,15 +286,15 @@ func TestWithRestartHandoffClearsTheRecordOnceItsLifeIsOverAndTheAppIsStillRunni
 	}
 }
 
-func TestRestartSessionWaitsAFewSecondsForTheOldPortBeforeStartingOnANewOne(t *testing.T) {
+func TestRestartAddressWaitsAFewSecondsForTheOldPortBeforeStartingOnANewOne(t *testing.T) {
 	path := writeHandoff(t, 51999)
 	var tries int
 	var waited time.Duration
-	token, l, err := restartSession(path, true, handoffNow.Add(time.Second),
+	secret, l := restartAddress(path, true, handoffNow.Add(time.Second),
 		func(int) (net.Listener, error) { tries++; return nil, errors.New("address already in use") },
-		mintOther, func(d time.Duration) { waited += d })
-	if err != nil || l != nil || token == handoffToken {
-		t.Fatalf("token kept=%v listener=%v err=%v", token == handoffToken, l, err)
+		func(d time.Duration) { waited += d })
+	if l != nil || secret != "" {
+		t.Fatalf("secret given=%v listener=%v", secret != "", l)
 	}
 	if waited < 3*time.Second || waited > 5*time.Second {
 		t.Fatalf("waited %v, want about 3 to 5 seconds", waited)
@@ -321,7 +304,7 @@ func TestRestartSessionWaitsAFewSecondsForTheOldPortBeforeStartingOnANewOne(t *t
 	}
 }
 
-func TestRestartSessionKeepsTheSessionWhenTheOldPortFreesUpAfterAFewTries(t *testing.T) {
+func TestRestartAddressKeepsTheAddressWhenTheOldPortFreesUpAfterAFewTries(t *testing.T) {
 	port := freePort(t)
 	path := writeHandoff(t, port)
 	var tries int
@@ -332,13 +315,13 @@ func TestRestartSessionKeepsTheSessionWhenTheOldPortFreesUpAfterAFewTries(t *tes
 		}
 		return loopbackListen(p)
 	}
-	token, l, err := restartSession(path, true, handoffNow.Add(time.Second), listen, mintOther, noWait)
-	if err != nil || l == nil {
-		t.Fatalf("listener=%v err=%v", l, err)
+	secret, l := restartAddress(path, true, handoffNow.Add(time.Second), listen, noWait)
+	if l == nil {
+		t.Fatalf("no listener")
 	}
 	defer func() { _ = l.Close() }()
-	if token != handoffToken || tries != 4 {
-		t.Fatalf("token kept=%v tries=%d", token == handoffToken, tries)
+	if secret != handoffSecret || tries != 4 {
+		t.Fatalf("secret given=%v tries=%d", secret != "", tries)
 	}
 }
 
@@ -406,4 +389,36 @@ func TestARestartPageThatCannotBeOpenedStillPrintsTheLinkToTheConsoleButNeverToT
 	if console.Len() != 0 || log.Len() != 0 {
 		t.Fatalf("a page that opened prints nothing: console=%q log=%q", console.String(), log.String())
 	}
+}
+
+// The High finding of the security review: a program that had the freed port may know the old session token. The new copy must not know it.
+func TestEveryCopyMakesItsOwnSessionWhateverTheRecordHolds(t *testing.T) {
+	main, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(main)
+	if strings.Count(src, "token, err := sessionToken(getenv)") != 1 || strings.Contains(src, "token = ") {
+		t.Error("the session token of a start must come from sessionToken and nowhere else")
+	}
+	if !strings.Contains(src, "restartHandoffPath(getenv), listenerPort(listener), returnSecret, deps)") {
+		t.Error("the record must carry the return secret, never the session token")
+	}
+	a, err1 := newReturnSecret()
+	b, err2 := newReturnSecret()
+	if err1 != nil || err2 != nil || a == b || len(a) < 32 {
+		t.Fatal("each copy has a return secret of its own")
+	}
+}
+
+func TestListenAloneRefusesAPortWhereAnotherProgramKeptAConnection(t *testing.T) {
+	port := freePort(t)
+	if l, err := listenAlone(port, loopbackListen, func(int) bool { return true }); err == nil || l != nil {
+		t.Fatal("a browser could reuse that connection, so the port must not be taken")
+	}
+	l, err := listenAlone(port, loopbackListen, func(int) bool { return false })
+	if err != nil {
+		t.Fatalf("the refused try must have freed the port: %v", err)
+	}
+	_ = l.Close()
 }

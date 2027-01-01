@@ -11,17 +11,17 @@ import (
 )
 
 var (
-	base  = time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
-	token = strings.Repeat("a1B2", 12) // 48 visible characters
+	base   = time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	secret = strings.Repeat("a1B2", 12) // 48 visible characters
 )
 
-func TestWriteThenTakeGivesTheSameAddressAndSessionOnce(t *testing.T) {
+func TestWriteThenTakeGivesTheSameAddressAndSecretOnce(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
-	if err := Write(path, 51234, token, base, nil); err != nil {
+	if err := Write(path, 51234, secret, base, nil); err != nil {
 		t.Fatal(err)
 	}
 	rec, ok := Take(path, base.Add(time.Minute))
-	if !ok || rec.Port != 51234 || rec.Token != token {
+	if !ok || rec.Port != 51234 || rec.Secret != secret {
 		t.Fatalf("Take = %+v, %v", rec, ok)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -32,9 +32,9 @@ func TestWriteThenTakeGivesTheSameAddressAndSessionOnce(t *testing.T) {
 	}
 }
 
-func TestTakeIgnoresAndDeletesAnExpiredRecordSoALaterStartNeverReusesAnOldSession(t *testing.T) {
+func TestTakeIgnoresAndDeletesAnExpiredRecordSoALaterStartNeverReusesAnOldSecret(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
-	if err := Write(path, 51234, token, base, nil); err != nil {
+	if err := Write(path, 51234, secret, base, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := Take(path, base.Add(Life)); ok {
@@ -46,15 +46,15 @@ func TestTakeIgnoresAndDeletesAnExpiredRecordSoALaterStartNeverReusesAnOldSessio
 }
 
 func TestTakeRejectsBadRecords(t *testing.T) {
-	good := `"port":51234,"token":"` + token + `","expires":"2026-12-02T10:02:00Z"`
+	good := `"port":51234,"secret":"` + secret + `","expires":"2026-12-02T10:02:00Z"`
 	cases := map[string]string{ //nolint:gosec // fake test tokens
 		"not json":          `{{{`,
-		"port zero":         `{"port":0,"token":"` + token + `","expires":"2026-12-02T10:02:00Z"}`,
-		"port too big":      `{"port":70000,"token":"` + token + `","expires":"2026-12-02T10:02:00Z"}`,
-		"short token":       `{"port":51234,"token":"short","expires":"2026-12-02T10:02:00Z"}`,
-		"space in token":    `{"port":51234,"token":"` + strings.Repeat("a b ", 12) + `","expires":"2026-12-02T10:02:00Z"}`,
-		"no expiry":         `{"port":51234,"token":"` + token + `"}`,
-		"expiry too far on": `{"port":51234,"token":"` + token + `","expires":"2027-12-02T10:05:00Z"}`,
+		"port zero":         `{"port":0,"secret":"` + secret + `","expires":"2026-12-02T10:02:00Z"}`,
+		"port too big":      `{"port":70000,"secret":"` + secret + `","expires":"2026-12-02T10:02:00Z"}`,
+		"short secret":      `{"port":51234,"secret":"short","expires":"2026-12-02T10:02:00Z"}`,
+		"space in secret":   `{"port":51234,"secret":"` + strings.Repeat("a b ", 12) + `","expires":"2026-12-02T10:02:00Z"}`,
+		"no expiry":         `{"port":51234,"secret":"` + secret + `"}`,
+		"expiry too far on": `{"port":51234,"secret":"` + secret + `","expires":"2027-12-02T10:05:00Z"}`,
 		"oversized":         `{` + good + `,"pad":"` + strings.Repeat("x", maxRecordBytes) + `"}`,
 	}
 	for name, body := range cases {
@@ -76,15 +76,15 @@ func TestTakeRejectsBadRecords(t *testing.T) {
 	}
 }
 
-func TestWriteRefusesAnUnusablePortOrTokenAndWritesNothing(t *testing.T) {
+func TestWriteRefusesAnUnusablePortOrSecretAndWritesNothing(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, FileName)
 	for _, c := range []struct {
-		port  int
-		token string
-	}{{0, token}, {65536, token}, {51234, "short"}, {51234, ""}} {
-		if err := Write(path, c.port, c.token, base, nil); err == nil {
-			t.Fatalf("Write(%d, %q) must fail", c.port, c.token)
+		port   int
+		secret string
+	}{{0, secret}, {65536, secret}, {51234, "short"}, {51234, ""}} {
+		if err := Write(path, c.port, c.secret, base, nil); err == nil {
+			t.Fatalf("Write(%d, %q) must fail", c.port, c.secret)
 		}
 	}
 	entries, _ := os.ReadDir(dir)
@@ -93,11 +93,11 @@ func TestWriteRefusesAnUnusablePortOrTokenAndWritesNothing(t *testing.T) {
 	}
 }
 
-func TestWriteRestrictsTheFileBeforeTheTokenGoesInAndWritesNothingWhenThatFails(t *testing.T) {
+func TestWriteRestrictsTheFileBeforeTheSecretGoesInAndWritesNothingWhenThatFails(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, FileName)
 	var seenSize int64 = -1
-	err := Write(path, 51234, token, base, func(file string) error {
+	err := Write(path, 51234, secret, base, func(file string) error {
 		info, statErr := os.Stat(file)
 		if statErr != nil {
 			return statErr
@@ -109,16 +109,16 @@ func TestWriteRestrictsTheFileBeforeTheTokenGoesInAndWritesNothingWhenThatFails(
 		t.Fatal(err)
 	}
 	if seenSize != 0 {
-		t.Fatalf("the file held %d bytes when it was restricted: the token must go in after", seenSize)
+		t.Fatalf("the file held %d bytes when it was restricted: the secret must go in after", seenSize)
 	}
 	Remove(path)
 	failing := func(string) error { return errors.New("no acl") }
-	if err := Write(path, 51234, token, base, failing); err == nil {
+	if err := Write(path, 51234, secret, base, failing); err == nil {
 		t.Fatal("a file that cannot be restricted must not be written")
 	}
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 0 {
-		t.Fatalf("no file with the token may remain: %v", entries)
+		t.Fatalf("no file with the secret may remain: %v", entries)
 	}
 }
 
@@ -138,12 +138,12 @@ func swapFileOps(t *testing.T, rename func(from, to string) error, remove func(s
 func TestTakeNeverLeavesAReadableRecordWhenTheDeleteFails(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, FileName)
-	if err := Write(path, 51234, token, base, nil); err != nil {
+	if err := Write(path, 51234, secret, base, nil); err != nil {
 		t.Fatal(err)
 	}
 	swapFileOps(t, nil, func(string) error { return errors.New("the file is locked") })
 	rec, ok := Take(path, base.Add(time.Second))
-	if !ok || rec.Token != token {
+	if !ok || rec.Secret != secret {
 		t.Fatalf("the first start takes the record: %+v %v", rec, ok)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -172,7 +172,7 @@ func TestTakeSweepsAClaimedRecordAnEarlierStartCouldNotDelete(t *testing.T) {
 func TestTakeWithAFailedClaimGivesNoRecord(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, FileName)
-	if err := Write(path, 51234, token, base, nil); err != nil {
+	if err := Write(path, 51234, secret, base, nil); err != nil {
 		t.Fatal(err)
 	}
 	swapFileOps(t, func(string, string) error { return errors.New("access denied") }, nil)
@@ -187,7 +187,7 @@ func TestTakeWithAFailedClaimGivesNoRecord(t *testing.T) {
 func TestOnlyOneOfManyStartsClaimsTheRecord(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, FileName)
-	if err := Write(path, 51234, token, base, nil); err != nil {
+	if err := Write(path, 51234, secret, base, nil); err != nil {
 		t.Fatal(err)
 	}
 	const starts = 16
@@ -209,11 +209,11 @@ func TestOnlyOneOfManyStartsClaimsTheRecord(t *testing.T) {
 func TestWriteLeavesNoOldRecordWhenTheRenameOntoItFails(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, FileName)
-	if err := Write(path, 40000, token, base.Add(-time.Hour), nil); err != nil {
+	if err := Write(path, 40000, secret, base.Add(-time.Hour), nil); err != nil {
 		t.Fatal(err)
 	}
 	swapFileOps(t, func(string, string) error { return errors.New("the file is locked by another program") }, nil)
-	if err := Write(path, 51234, token, base, nil); err == nil {
+	if err := Write(path, 51234, secret, base, nil); err == nil {
 		t.Fatal("the rename failed, so Write must say so")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -227,7 +227,7 @@ func TestWriteLeavesNoOldRecordWhenTheRenameOntoItFails(t *testing.T) {
 func TestRemoveExpiredKeepsALiveRecordAndDeletesAnExpiredOrBrokenOne(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, FileName)
-	if err := Write(path, 51234, token, base, nil); err != nil {
+	if err := Write(path, 51234, secret, base, nil); err != nil {
 		t.Fatal(err)
 	}
 	RemoveExpired(path, base.Add(time.Second))
@@ -291,7 +291,7 @@ func TestTakeSweepsLeftoverTempFilesAndOldClaimsButNeverAFreshClaim(t *testing.T
 func TestAClaimMadeByTakeIsNotSweptByAnotherStartThatBeginsRightAfter(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, FileName)
-	if err := Write(path, 51234, token, base, nil); err != nil {
+	if err := Write(path, 51234, secret, base, nil); err != nil {
 		t.Fatal(err)
 	}
 	claimed, err := claim(path, base)

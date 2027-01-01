@@ -47,8 +47,9 @@ function markGone(): void {
 
 // The restart after an update (docs/ui/update-restart-flow.md). From the moment the page learns the update was launched it holds its session
 // token (the app may quit at any time and another program may take its address) and watches the app only through api.probeReturn, which never
-// sends the token. A proven answer releases the hold for one status read: still "launched" holds again, a new version reloads, anything else
-// is an update that did not happen. When no proven answer comes for RESTART_WAIT_MS (or something else answers there), the app came back at
+// sends the token. When the copy that launched the update proves itself, the hold is released for one status read: still "launched" holds
+// again, anything else is an update that did not happen. When the copy that started after it does, the page opens that copy's one-time link,
+// which brings the new session. When no proven answer comes for RESTART_WAIT_MS (or something else answers there), the app came back at
 // another address and opened its own page: this one says so.
 //   none         nothing is expected, or the app still answers while setup runs.
 //   restarting   the update was launched and the app is gone.
@@ -85,6 +86,14 @@ function stopRecovery(): void {
   recoverTimer = undefined;
 }
 
+/** The copy that started after the update is here: its one-time link loads the page afresh with the new session. The old one stays on hold. */
+function openNewCopy(link: string): void {
+  if (reloading) return;
+  reloading = true;
+  stopRecovery();
+  try { window.location.replace(link); } catch { reloading = false; }
+}
+
 function reloadNow(): void {
   if (reloading) return;
   reloading = true;
@@ -93,14 +102,15 @@ function reloadNow(): void {
 }
 
 /**
- * The app is at this address with a newer version than this page: prove it holds this page's session (and tell it this page is here, so it
- * opens no second page), then reload. Nothing else is trusted: an answer that cannot prove it is not the app, and the page does not reload onto it.
+ * The app is at this address with a newer version than this page: have it prove itself, then load the new page. Nothing else is trusted: the
+ * page does not reload onto an answer that cannot prove it is the app.
  */
 async function reloadOntoNewVersion(): Promise<void> {
   if (reloading) return;
   stopRecovery();
   let answer: Awaited<ReturnType<typeof api.probeReturn>> = 'down';
   try { answer = await api.probeReturn(); } catch { /* not proved */ }
+  if (typeof answer === 'object') { openNewCopy(answer.open); return; }
   if (answer === 'back') { holdSession(false); reloadNow(); return; }
   if (!armed) return;
   holdSession(true);
@@ -130,15 +140,16 @@ async function recoverStep(): Promise<void> {
   let answer: Awaited<ReturnType<typeof api.probeReturn>> = 'down';
   try { answer = await api.probeReturn(); } catch { /* counts as not back yet */ }
   if (!recovering) return; // ended while the question was out
-  if (answer === 'back') { await readAfterProof(); return; } // only an app that proved it holds this session
-  // Another session answers at this address: the app came back as a new run, which opened its own page. Reloading would only fail.
+  if (typeof answer === 'object') { openNewCopy(answer.open); return; }
+  if (answer === 'back') { await readAfterProof(); return; } // only the copy that launched the update, which still has this page's session
+  // Something this page cannot recognise answers here (or it never got the secret to recognise it by). Reloading would only fail.
   if (answer === 'refused') { giveUp(); return; }
   failedReads += 1;
   if (failedReads >= GONE_AFTER_FAILURES) { markGone(); restart.phase = 'restarting'; }
   nextStep();
 }
 
-/** The app at this address has just proved itself: read the status once, then hold again unless the restart is over. */
+/** The copy that launched the update has just proved itself: read the status once, then hold again unless the restart is over. */
 async function readAfterProof(): Promise<void> {
   let reply: UpdateCheckReply | undefined;
   holdSession(false);

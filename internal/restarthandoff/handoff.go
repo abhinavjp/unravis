@@ -1,14 +1,14 @@
-// Package restarthandoff lets the app that launches an update hand its address and session to the copy that starts after the update, so
+// Package restarthandoff lets the app that launches an update hand its address and a return secret to the copy that starts after the update, so
 // the browser page that pressed Update now can reload onto the new version instead of being left behind (docs/ui/update-restart-flow.md).
 //
-// The old app writes {port, token, expires} just before it starts the setup program. The next copy of the app takes the record once, at
-// startup, and deletes it: if the port is still free it listens there with the same session, so the old page's session is still valid and a
-// second browser tab is not needed. A record that is old, malformed or oversized is deleted and ignored, and the new copy then starts as it
+// The old app writes {port, secret, expires} just before it starts the setup program. The next copy of the app takes the record once, at
+// startup, and deletes it: if the port is still free it listens there, and the secret lets the old page prove itself and be given the new session, so a
+// second browser tab is not needed. The session token is never handed over: every copy makes its own (the old page may have sent the old
+// token to another program that took the port while the app was gone). A record that is old, malformed or oversized is deleted and ignored, and the new copy then starts as it
 // always did (a random port, a new session).
 //
-// The record holds the session token, so it is written like the session file next to it: owner-only, atomically, and removed as soon as it
-// has been claimed or has failed to launch. Its life is short (two minutes) and the same token already sits in session.json while the app
-// runs. It is claimed by renaming it to a name nobody else looks for, so a record that cannot be deleted can never be adopted by a later start.
+// The secret can be exchanged for a session, so the record is written like the session file next to it: owner-only, atomically, and removed
+// as soon as it has been claimed or has failed to launch. Its life is short (two minutes). It is claimed by renaming it to a name nobody else looks for, so a record that cannot be deleted can never be adopted by a later start.
 package restarthandoff
 
 import (
@@ -41,7 +41,7 @@ const claimPrefix = ".restart-claim-"
 // claimGrace is how long a claimed record is left alone by other starts' sweeps.
 const claimGrace = 10 * time.Second
 
-// tempGlob matches the temporary files Write makes. A crash between create and rename leaves one holding a token, so old ones are swept too.
+// tempGlob matches the temporary files Write makes. A crash between create and rename leaves one holding a secret, so old ones are swept too.
 const tempGlob = ".restart-*.tmp"
 
 // The file operations, replaceable in tests (a locked file or a failed delete is not easy to make portably).
@@ -56,20 +56,20 @@ const maxRecordBytes = 16 << 10
 // Record is what one app hands to the next.
 type Record struct {
 	Port    int       `json:"port"`
-	Token   string    `json:"token"`
+	Secret  string    `json:"secret"`
 	Expires time.Time `json:"expires"`
 }
 
 // Path is the record's file inside dir.
 func Path(dir string) string { return filepath.Join(dir, FileName) }
 
-// Write stores the handoff at path, owner-only: the temporary file is restricted by secure before the token is written to it, then renamed
-// into place so a reader never sees half a file. It writes nothing when the port or token is not usable or secure fails.
-func Write(path string, port int, token string, now time.Time, secure func(file string) error) error {
-	if port < 1 || port > 65535 || !mcp.ValidToken(token) {
+// Write stores the handoff at path, owner-only: the temporary file is restricted by secure before the secret is written to it, then renamed
+// into place so a reader never sees half a file. It writes nothing when the port or secret is not usable or secure fails.
+func Write(path string, port int, secret string, now time.Time, secure func(file string) error) error {
+	if port < 1 || port > 65535 || !mcp.ValidToken(secret) {
 		return errors.New("invalid restart handoff")
 	}
-	data, err := json.Marshal(Record{Port: port, Token: token, Expires: now.Add(Life).UTC()})
+	data, err := json.Marshal(Record{Port: port, Secret: secret, Expires: now.Add(Life).UTC()})
 	if err != nil {
 		return err
 	}
@@ -153,7 +153,7 @@ func claim(path string, now time.Time) (string, error) {
 
 // Take claims the record at path (a rename to a unique name), reads it and deletes it, whatever it held: a handoff is used at most once.
 // If the claim fails there is no record, and the original is deleted if that can be done. ok is true only for a record that is well
-// formed, has not expired (and does not claim to outlive Life, which a hand-edited file might), and names a usable port and token.
+// formed, has not expired (and does not claim to outlive Life, which a hand-edited file might), and names a usable port and secret.
 func Take(path string, now time.Time) (rec Record, ok bool) {
 	sweepLeftovers(filepath.Dir(path), now)
 	claimed, err := claim(path, now)
@@ -171,7 +171,7 @@ func Take(path string, now time.Time) (rec Record, ok bool) {
 	if err := json.Unmarshal(data, &rec); err != nil {
 		return Record{}, false
 	}
-	if rec.Port < 1 || rec.Port > 65535 || !mcp.ValidToken(rec.Token) {
+	if rec.Port < 1 || rec.Port > 65535 || !mcp.ValidToken(rec.Secret) {
 		return Record{}, false
 	}
 	if !now.Before(rec.Expires) || rec.Expires.After(now.Add(Life+time.Minute)) {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -12,15 +13,18 @@ import (
 	"api-audit-explorer/internal/server"
 )
 
-// The restart after an update (docs/ui/update-restart-flow.md). The copy that starts the setup program writes its port and session to a short
-// record just before it launches; the copy that starts after the update takes the record, listens on the same port with the same session
-// when it can, and opens no second browser page when the page that pressed Update now comes back to it. Anything unusual falls back to the
-// old behaviour: a random port, a new session, and a new page.
+// The restart after an update (docs/ui/update-restart-flow.md). The copy that starts the setup program writes its port and return secret to a short
+// record just before it launches; the copy that starts after the update takes the record, listens on the same port when it can, and opens
+// no second browser page when a page that holds the secret comes back to it. The session is always new. Anything unusual falls back to the
+// old behaviour: a random port and a new page.
 
 // restartReturnGrace is how long a page opened before the update has to come back before the new copy opens a page of its own. A tab in the
 // background probes late because browsers slow its timers, so the new copy waits 45 s: still below the 90 s the page waits, and below the
 // record's 2 min life.
 const restartReturnGrace = 45 * time.Second
+
+// restartReturnLife is how long a page that holds the handed secret may come back: past the 90 s the page waits, plus a "Check again".
+const restartReturnLife = 5 * time.Minute
 
 // A port the old copy has just closed can take a moment to free (the old process is still exiting, or the system holds it briefly), and a
 // new copy that gave up at once would start a second page for nothing. It asks again every restartListenStep for up to restartListenWait
@@ -52,13 +56,13 @@ type handoffDeps struct {
 // program could not be started (the app keeps running, so nothing should wait for it), and, if this app is still running once the
 // record's life is over, because a setup that was cancelled or failed after it started never took the app down. A record that cannot be
 // written is logged and any older one is removed; the launch goes ahead and the update then behaves as it always did.
-func withRestartHandoff(launch server.Launcher, path string, port int, token string, d handoffDeps) server.Launcher {
+func withRestartHandoff(launch server.Launcher, path string, port int, secret string, d handoffDeps) server.Launcher {
 	if launch == nil || path == "" {
 		return launch
 	}
 	return func(setupPath, sha256hex, version string) error {
 		wrote := false
-		if err := restarthandoff.Write(path, port, token, d.now(), d.secure); err != nil {
+		if err := restarthandoff.Write(path, port, secret, d.now(), d.secure); err != nil {
 			d.logf("Update restart: the address could not be kept for the new copy (%v). The page that started the update will not reload by itself.", err)
 			restarthandoff.Remove(path) // never leave an older record for the new copy to adopt
 		} else {
@@ -77,33 +81,55 @@ func withRestartHandoff(launch server.Launcher, path string, port int, token str
 	}
 }
 
-// restartSession is the session of this start. When a record is waiting (interactive starts only, with no token or port chosen by the
-// person) and its port can be taken, it returns that record's token and the listener already open on that port: the page opened before the
-// update still holds this session, and the app is at the address it knows. In every other case it returns a fresh token (mint) and no
-// listener, and the caller listens as it always did. The record is always consumed. A port that is not free yet is asked for again for a
-// few seconds (wait sleeps between tries) before the copy gives up and takes another address.
-func restartSession(path string, eligible bool, now time.Time, listen func(int) (net.Listener, error), mint func() (string, error), wait func(time.Duration)) (token string, listener net.Listener, err error) {
-	if path != "" && !eligible {
-		// A start that will not take the record still must not leave an expired or malformed one behind: it holds a live session token.
+// newReturnSecret makes the secret a page is given when an update is launched: as random as a session token, and never one.
+func newReturnSecret() (string, error) { return sessionToken(func(string) string { return "" }) }
+
+// listenUnshared listens on a port another program may have had for a moment. It refuses one where such a program still holds a connection it
+// accepted there: a browser could reuse that connection, and the program would then see what the page sends to this copy.
+func listenUnshared(port int) (net.Listener, error) {
+	return listenAlone(port, listenTCP, mcp.PortSharedWithOther)
+}
+
+func listenAlone(port int, listen func(int) (net.Listener, error), shared func(int) bool) (net.Listener, error) {
+	l, err := listen(port)
+	if err != nil {
+		return nil, err
+	}
+	if shared(port) { // asked once the port is ours: from here on nobody else can accept a connection on it
+		_ = l.Close()
+		return nil, errors.New("another program still holds a connection on the port")
+	}
+	return l, nil
+}
+
+// restartAddress takes the address of the copy before the update. When a record is waiting (interactive starts only, with no token or port
+// chosen by the person) and its port can be taken, it returns the listener open on that port and the secret the pages of that copy hold. In
+// every other case it returns nothing, and the caller listens as it always did. The record is always consumed. A port that is not free yet is
+// asked for again for a few seconds (wait sleeps between tries) before the copy gives up and takes another address.
+func restartAddress(path string, eligible bool, now time.Time, listen func(int) (net.Listener, error), wait func(time.Duration)) (secret string, listener net.Listener) {
+	if path == "" {
+		return "", nil
+	}
+	if !eligible {
+		// A start that will not take the record still must not leave an expired or malformed one behind: it holds a live secret.
 		restarthandoff.RemoveExpired(path, now)
+		return "", nil
 	}
-	if eligible && path != "" {
-		if rec, ok := restarthandoff.Take(path, now); ok {
-			for waited := time.Duration(0); ; waited += restartListenStep {
-				l, lerr := listen(rec.Port)
-				if lerr == nil {
-					return rec.Token, l, nil
-				}
-				if waited+restartListenStep > restartListenWait {
-					break
-				}
-				wait(restartListenStep)
-			}
-			log.Printf("Update restart: port %d was taken, so this copy starts on a new address", rec.Port)
+	rec, ok := restarthandoff.Take(path, now)
+	if !ok {
+		return "", nil
+	}
+	for waited := time.Duration(0); ; waited += restartListenStep {
+		if l, err := listen(rec.Port); err == nil {
+			return rec.Secret, l
 		}
+		if waited+restartListenStep > restartListenWait {
+			break
+		}
+		wait(restartListenStep)
 	}
-	token, err = mint()
-	return token, nil, err
+	log.Printf("Update restart: port %d was taken, so this copy starts on a new address", rec.Port)
+	return "", nil
 }
 
 // openUnlessReturned runs open after grace, unless a page that was open before the update has come back by then (returned closes) or the
@@ -138,7 +164,7 @@ func openRestartPage(open func() error, lines []string, console io.Writer, logf 
 
 // restartHandoffEligible is whether this start may take the record, and whether the app that launches a setup may write one: an interactive
 // start of the real app (never a pipe-mode run, which is not interactive) whose session and port were not chosen by the person. A chosen
-// token or port means they want exactly that, so no record is written (the token would otherwise be copied to disk) and none is taken.
+// token or port means they want exactly that, so no record is written and none is taken.
 func restartHandoffEligible(f runFlags, interactive bool, getenv func(string) string) bool {
 	return interactive && !f.demo && getenv("AUDIT_SESSION_TOKEN") == "" && !f.portSet && f.port == defaultPort
 }

@@ -239,6 +239,8 @@ type UpdateStatus struct {
 	Result *UpdateNotice `json:"result,omitempty"`
 	// Held is plain words when a newer release exists but the publisher is holding it back (paused, withdrawn, staged rollout).
 	Held string `json:"held,omitempty"`
+	// ReturnSecret is set by the server only in a reply whose Install says "launched" (page_returned.go).
+	ReturnSecret string `json:"returnSecret,omitempty"`
 }
 
 // UpdateNotice is the plain-words result of an update nobody watched.

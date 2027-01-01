@@ -24,3 +24,6 @@ func processAlive(pid int) bool {
 // listenerOwners is not implemented outside Windows; the session proof still
 // guards the token there.
 func listenerOwners(int) ([]int, bool) { return nil, false }
+
+// PortSharedWithOther is only known on Windows, the only system where a copy takes over the port of the one before an update.
+func PortSharedWithOther(int) bool { return false }

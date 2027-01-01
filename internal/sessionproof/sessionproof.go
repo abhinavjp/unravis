@@ -67,42 +67,51 @@ func Verify(token, address, nonce, proof string) bool {
 	return hmac.Equal(got, want)
 }
 
-// The update-restart proofs (docs/ui/update-restart-flow.md). The page that pressed Update asks the new copy whether it is back without
-// ever sending the session token: it sends a fresh nonce and a client proof, and the copy answers with a server proof. Each proof is
-// HMAC-SHA256(token, label, port, nonce), the port being the one the copy accepted the connection on, so a process squatting the old
-// port cannot learn the token, cannot forge the server proof, and cannot relay the exchange to the real copy on another port. The two
-// labels differ so one proof can never stand in for the other.
+// The update-restart proofs (docs/ui/update-restart-flow.md). The page that saw an update launched asks whatever answers at its address
+// whether it is the app. Both sides key the proofs with the return secret, which the old copy gave the page in its "launched" reply and the
+// new copy in the restart record; it never travels again, and it is not the session token. Each proof names the port the copy accepted the
+// connection on and the page's fresh nonce. The labels differ so one value can never stand in for another.
 const (
 	returnClientLabel = "unravis-return-client-v1"
 	returnServerLabel = "unravis-return-server-v1"
+	returnCodeLabel   = "unravis-return-code-v1"
 )
 
-func returnProof(label, token string, port int, nonce string) string {
-	mac := hmac.New(sha256.New, []byte(token))
+func returnProof(label, secret string, port int, parts ...string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(label))
 	mac.Write([]byte{0})
 	mac.Write([]byte(strconv.Itoa(port)))
-	mac.Write([]byte{0})
-	mac.Write([]byte(nonce))
+	for _, part := range parts {
+		mac.Write([]byte{0})
+		mac.Write([]byte(part))
+	}
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// ReturnClientProof is what the page sends to show it holds the token.
-func ReturnClientProof(token string, port int, nonce string) string {
-	return returnProof(returnClientLabel, token, port, nonce)
+// ReturnClientProof is what the page sends to show it holds the return secret.
+func ReturnClientProof(secret string, port int, nonce string) string {
+	return returnProof(returnClientLabel, secret, port, nonce)
 }
 
-// ReturnServerProof is what the copy answers to show it holds the token.
-func ReturnServerProof(token string, port int, nonce string) string {
-	return returnProof(returnServerLabel, token, port, nonce)
+// ReturnServerProof is what the copy answers. salt is the copy's own fresh nonce when it has armed a launch code for this page, and ""
+// when the copy is the one that launched the update and is still running; the proof covers which of the two it is.
+func ReturnServerProof(secret string, port int, nonce, salt string) string {
+	return returnProof(returnServerLabel, secret, port, nonce, salt)
 }
 
-// VerifyReturnClient reports, in constant time, whether proof is ReturnClientProof(token, port, nonce).
-func VerifyReturnClient(token string, port int, nonce, proof string) bool {
+// ReturnLaunchCode is the single-use /launch code of one answered exchange. Both sides compute it and it is never sent in the answer, so a
+// program that relays or replays a page's proof gets an answer it can do nothing with.
+func ReturnLaunchCode(secret string, port int, nonce, salt string) string {
+	return returnProof(returnCodeLabel, secret, port, nonce, salt)
+}
+
+// VerifyReturnClient reports, in constant time, whether proof is ReturnClientProof(secret, port, nonce).
+func VerifyReturnClient(secret string, port int, nonce, proof string) bool {
 	got, err := hex.DecodeString(proof)
-	if err != nil || len(got) != sha256.Size || !ValidNonce(nonce) || token == "" {
+	if err != nil || len(got) != sha256.Size || !ValidNonce(nonce) || secret == "" {
 		return false
 	}
-	want, _ := hex.DecodeString(ReturnClientProof(token, port, nonce))
+	want, _ := hex.DecodeString(ReturnClientProof(secret, port, nonce))
 	return hmac.Equal(got, want)
 }

@@ -9,15 +9,16 @@ const { loadTypeScript } = require('./helpers/loadTs.cjs');
 // "opened in a new window". docs/ui/update-restart-flow.md has the whole flow.
 
 const root = path.join(__dirname, '..');
+const NEW_COPY = { open: '/launch?c=abc' };
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const netError = () => new TypeError('Failed to fetch');
 const launched = { status: 'available', latest: '1.3.0', current: '1.2.0', url: '', install: { state: 'launched', version: '1.3.0' } };
 
 function setup(t, api) {
   const doc = { visibilityState: 'visible', hasFocus: () => true, addEventListener() {}, removeEventListener() {} };
-  const reloads = { count: 0 };
+  const reloads = { count: 0, opened: [] }; // the page loads once more: a plain reload, or the new copy's one-time link
   globalThis.document = doc;
-  globalThis.window = { addEventListener() {}, removeEventListener() {}, location: { reload() { reloads.count += 1; } } };
+  globalThis.window = { addEventListener() {}, removeEventListener() {}, location: { reload() { reloads.count += 1; }, replace(to) { reloads.count += 1; reloads.opened.push(to); } } };
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 5_000_000 });
   const core = loadTypeScript('src/lib/livenessCore.ts');
@@ -46,18 +47,19 @@ async function launchAndLose(h, app) {
   await h.tick(6000); // two probes with no answer: the page knows the app is gone
 }
 
-test('stuck Installing: the app quit and came back at the same address, so the page reloads itself once', async (t) => {
+test('stuck Installing: the app quit and came back at the same address, so the page opens it once', async (t) => {
   const app = quitApp(async () => 'down');
   const h = setup(t, app.api);
   try {
     await launchAndLose(h, app);
     assert.equal(h.mod.appLink.gone, true);
     assert.equal(h.mod.restart.phase, 'restarting', 'while it waits, the page says restarting, not stopped');
-    app.state.probe = async () => 'back';
+    app.state.probe = async () => NEW_COPY;
     app.state.alive = true;
     app.state.version = '1.3.0';
     await h.tick(2000);
-    assert.equal(h.reloads.count, 1);
+    assert.deepEqual(h.reloads.opened, [NEW_COPY.open], 'the new session comes only through the one-time link');
+    assert.equal(h.core.sessionHeld(), true, 'the old token is never sent to the new copy');
     await h.tick(10_000);
     assert.equal(h.reloads.count, 1, 'reloads once, not in a loop');
   } finally { h.done(); }
@@ -235,7 +237,7 @@ test('Check again after "opened in a new window" looks for the app at this addre
     await launchAndLose(h, app);
     await h.tick(100_000);
     assert.equal(h.mod.restart.phase, 'newWindow');
-    app.state.probe = async () => 'back';
+    app.state.probe = async () => NEW_COPY;
     app.state.alive = true;
     app.state.version = '1.3.0';
     await h.mod.checkAppAgain();
@@ -252,7 +254,7 @@ test('a background tab still follows the restart: it uses plain timers, not the 
     globalThis.document.visibilityState = 'hidden';
     await launchAndLose(h, app);
     assert.equal(h.mod.restart.phase, 'restarting');
-    app.state.probe = async () => 'back';
+    app.state.probe = async () => NEW_COPY;
     app.state.alive = true;
     app.state.version = '1.3.0';
     await h.tick(2000);
@@ -266,7 +268,7 @@ test('the app was back before the page looked: a newer version on the same addre
   const h = setup(t, {
     updateInstall: async () => launched,
     updateStatus: async () => reply,
-    probeReturn: async () => { calls.push('probe'); return 'back'; },
+    probeReturn: async () => { calls.push('probe'); return NEW_COPY; },
   });
   try {
     await h.mod.startUpdateInstall();
@@ -274,7 +276,7 @@ test('the app was back before the page looked: a newer version on the same addre
     await h.tick(3000);
     await flush();
     assert.equal(h.reloads.count, 1);
-    assert.deepEqual(calls, ['probe'], 'it tells the app a page is here first, so no second page opens');
+    assert.deepEqual(calls, ['probe'], 'one proven answer is enough');
   } finally { h.done(); }
 });
 

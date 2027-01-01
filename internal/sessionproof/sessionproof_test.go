@@ -37,30 +37,37 @@ func TestProofBindsTokenAddressAndNonce(t *testing.T) {
 	}
 }
 
-// The same fixed vectors are in web/tests/updateRestart.test.cjs: the page and the app must compute the same proofs.
+// The same fixed vectors are in web/tests/returnProof.test.cjs: the page and the app must compute the same proofs.
 const (
-	vectorToken = "return-proof-token-0123456789abcdef"
-	vectorNonce = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
-	vectorPort  = 51234
+	vectorSecret = "return-proof-secret-0123456789abcdef"
+	vectorNonce  = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+	vectorPort   = 51234
+	vectorSalt   = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100"
 )
 
 func TestReturnProofVectorsAreFixedAndDistinct(t *testing.T) {
-	client := ReturnClientProof(vectorToken, vectorPort, vectorNonce)
-	server := ReturnServerProof(vectorToken, vectorPort, vectorNonce)
-	if client != "1cf55c14c8f2831b324deb2a1a1959307f51c4910ba5bcbaa53bb4fe97dbe828" || server != "9cc6df610899e75911670288c82cff035194bb6785d58fa6ee7fae0bd3a145b5" {
-		t.Fatalf("client=%s server=%s", client, server)
+	client := ReturnClientProof(vectorSecret, vectorPort, vectorNonce)
+	same := ReturnServerProof(vectorSecret, vectorPort, vectorNonce, "")
+	server := ReturnServerProof(vectorSecret, vectorPort, vectorNonce, vectorSalt)
+	code := ReturnLaunchCode(vectorSecret, vectorPort, vectorNonce, vectorSalt)
+	got := []string{client, same, server, code}
+	want := []string{"0f02f12d280c2c432d64155dfb8ced94b3940dd495262d42f37835c73a4bd0e8", "71ed281b4e8b9283763f813a18c4b49236893f846c7869411230f19be1e9b01f", "8f439c43d0155acec6d0f3f655c33568077869cf1be7755d9c0f501f476be3c6", "e3348fb4903809e348018d5a4ef382a20d441fd0284225d85f9e4762bc23663d"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("vector %d = %s, want %s", i, got[i], want[i])
+		}
 	}
-	if !VerifyReturnClient(vectorToken, vectorPort, vectorNonce, client) {
+	if !VerifyReturnClient(vectorSecret, vectorPort, vectorNonce, client) {
 		t.Fatal("the client proof must verify")
 	}
 	for name, ok := range map[string]bool{
-		"the server proof":  VerifyReturnClient(vectorToken, vectorPort, vectorNonce, server),
-		"another port":      VerifyReturnClient(vectorToken, vectorPort+1, vectorNonce, client),
-		"another token":     VerifyReturnClient("other-token-0123456789abcdef0123456789", vectorPort, vectorNonce, client),
-		"another nonce":     VerifyReturnClient(vectorToken, vectorPort, strings.Repeat("0", 64), client),
-		"an empty token":    VerifyReturnClient("", vectorPort, vectorNonce, client),
-		"a short proof":     VerifyReturnClient(vectorToken, vectorPort, vectorNonce, client[:10]),
-		"a malformed nonce": VerifyReturnClient(vectorToken, vectorPort, "xyz", client),
+		"the server proof":  VerifyReturnClient(vectorSecret, vectorPort, vectorNonce, server),
+		"another port":      VerifyReturnClient(vectorSecret, vectorPort+1, vectorNonce, client),
+		"another secret":    VerifyReturnClient("other-secret-0123456789abcdef0123456789", vectorPort, vectorNonce, client),
+		"another nonce":     VerifyReturnClient(vectorSecret, vectorPort, strings.Repeat("0", 64), client),
+		"an empty secret":   VerifyReturnClient("", vectorPort, vectorNonce, client),
+		"a short proof":     VerifyReturnClient(vectorSecret, vectorPort, vectorNonce, client[:10]),
+		"a malformed nonce": VerifyReturnClient(vectorSecret, vectorPort, "xyz", client),
 	} {
 		if ok {
 			t.Errorf("%s must not verify", name)

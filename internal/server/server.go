@@ -111,8 +111,10 @@ type handler struct {
 	// code is where internal/codeapi hangs the code-mode handler (nil: the code routes answer 503, see code_mount.go).
 	code  *CodeMount
 	power *power.Policy
-	// pageReturned is told when a page that was open before an update restart reaches this copy (POST /api/ui/returned); nil when nobody listens.
-	pageReturned func()
+	// returnSecret is this copy's own return secret, given to a page in a reply that says an update was launched. returning is the secret the
+	// copy before the update left for this one, and the pages coming back with it (page_returned.go).
+	returnSecret string
+	returning    returningPages
 	// trim limits the forced memory return after a slow request (see power_trim.go).
 	trim memoryTrimmer
 
@@ -135,10 +137,6 @@ type Option func(*handler)
 // Home and Case home as it does in live mode. Only the capture-only demo cases
 // set it; plain --demo never does.
 func WithCaptureCases() Option { return func(h *handler) { h.captureCases = true } }
-
-// WithPageReturned sets what runs when a page that was open before an update restart reaches this copy again, so the app does not open a
-// second page for it (docs/ui/update-restart-flow.md). It runs on the request's goroutine and must not block.
-func WithPageReturned(fn func()) Option { return func(h *handler) { h.pageReturned = fn } }
 
 func WithPower(p *power.Policy) Option {
 	return func(h *handler) {

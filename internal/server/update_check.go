@@ -1,15 +1,10 @@
 package server
 
 import (
-	"encoding/json"
 	"errors"
-	"mime"
-	"net"
 	"net/http"
 	"sync"
 	"time"
-
-	"api-audit-explorer/internal/sessionproof"
 )
 
 // "Check for updates" and the background check (docs/auto-updater/SPEC.md section 6).
@@ -119,12 +114,12 @@ func (h *handler) updateCheck(w http.ResponseWriter, r *http.Request) {
 	if demo {
 		if reply, ok := updateCheckDemoReply(r.URL.Query().Get("preview")); ok {
 			h.event(r, "update_check", "status", reply.Status)
-			writeJSON(w, http.StatusOK, reply, 4096)
+			h.writeUpdate(w, reply)
 			return
 		}
 	}
 	if u == nil {
-		writeJSON(w, http.StatusOK, noUpdater(), 4096)
+		h.writeUpdate(w, noUpdater())
 		return
 	}
 	state := updateCheckStateFor(h)
@@ -141,7 +136,7 @@ func (h *handler) updateCheck(w http.ResponseWriter, r *http.Request) {
 		reply = u.CheckNow(r.Context())
 	}
 	h.event(r, "update_check", "status", reply.Status)
-	writeJSON(w, http.StatusOK, reply, 4096)
+	h.writeUpdate(w, reply)
 }
 
 // updateStatus answers GET /api/update/status.
@@ -149,15 +144,15 @@ func (h *handler) updateStatus(w http.ResponseWriter, r *http.Request) {
 	u, demo := h.updaterAndDemo()
 	if demo {
 		if reply, ok := updateCheckDemoReply(r.URL.Query().Get("preview")); ok {
-			writeJSON(w, http.StatusOK, reply, 4096)
+			h.writeUpdate(w, reply)
 			return
 		}
 	}
 	if u == nil {
-		writeJSON(w, http.StatusOK, noUpdater(), 4096)
+		h.writeUpdate(w, noUpdater())
 		return
 	}
-	writeJSON(w, http.StatusOK, u.Status(), 4096)
+	h.writeUpdate(w, u.Status())
 }
 
 // updatePresence answers POST /api/ui/presence: the page says a person is using it. It changes nothing and returns nothing.
@@ -168,51 +163,6 @@ func (h *handler) updatePresence(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true}, 64)
 }
 
-// pageReturnedAfterUpdate answers POST /api/ui/returned: the page that pressed Update, back after the restart, asks whether the app is at
-// its old address with its old session. The page never sends the session token here, because the address was free for a moment and
-// another program may hold it now. It sends a fresh nonce and a proof that it holds the token; this copy checks the proof, answers with its
-// own, and only then tells the starter that a page is here (so no second page opens). The page reloads only when the answer proves this
-// copy holds the token. The route is public (no header) and keeps the host and origin checks; it takes POST with a JSON body only, and
-// refuses a request that a browser says came from another site.
-func (h *handler) pageReturnedAfterUpdate(w http.ResponseWriter, r *http.Request) {
-	// Only a request that fails counts against the limiter, and a valid proof never does: otherwise a local program flooding junk could make
-	// the real page's probes answer 429, which the page reads as "down". Checking the proof is one HMAC over a body capped at 4 KB, so
-	// every request can afford it; the limiter only turns a flood of failures into cheap 429 answers.
-	reject := func(status int, msg string) {
-		if !h.returns.allow() {
-			status, msg = http.StatusTooManyRequests, "Too many requests."
-		}
-		writeError(w, status, msg)
-	}
-	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
-		reject(http.StatusForbidden, "Not for other sites.")
-		return
-	}
-	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
-		reject(http.StatusUnsupportedMediaType, "Expected JSON.")
-		return
-	}
-	local, _ := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
-	var body struct {
-		Nonce string `json:"nonce"`
-		Proof string `json:"proof"`
-	}
-	if h.token == "" || local == nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body) != nil || !sessionproof.ValidNonce(body.Nonce) {
-		reject(http.StatusBadRequest, "Invalid request.")
-		return
-	}
-	if !sessionproof.VerifyReturnClient(h.token, local.Port, body.Nonce, body.Proof) {
-		reject(http.StatusUnauthorized, "Invalid or missing session proof.")
-		return
-	}
-	if h.pageReturned != nil {
-		h.pageReturned()
-	}
-	writeJSON(w, http.StatusOK, struct {
-		Proof string `json:"proof"`
-	}{sessionproof.ReturnServerProof(h.token, local.Port, body.Nonce)}, 256)
-}
-
 // updateResultDismiss answers POST /api/update/result/dismiss: the person has read what the last unattended update did.
 func (h *handler) updateResultDismiss(w http.ResponseWriter, r *http.Request) {
 	u, _ := h.updaterAndDemo()
@@ -221,7 +171,7 @@ func (h *handler) updateResultDismiss(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u.DismissResult()
-	writeJSON(w, http.StatusOK, u.Status(), 4096)
+	h.writeUpdate(w, u.Status())
 }
 
 // updateSettingsPut answers PUT /api/update/settings.
@@ -247,7 +197,7 @@ func (h *handler) updateSettingsPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.event(r, "update_settings", "auto", saved.Auto, "interval_minutes", saved.IntervalMinutes)
-	writeJSON(w, http.StatusOK, u.Status(), 4096)
+	h.writeUpdate(w, u.Status())
 }
 
 // updateDownload answers POST /api/update/download: starts the download of the verified update. It returns at once; the status
@@ -266,7 +216,7 @@ func (h *handler) updateStep(w http.ResponseWriter, r *http.Request, event, demo
 	if demo {
 		if reply, ok := updateCheckDemoReply(r.URL.Query().Get("preview")); ok && reply.Status == "available" {
 			reply.Install = &InstallInfo{State: demoState, Version: reply.Latest, Done: 100 << 20, Total: 100 << 20}
-			writeJSON(w, http.StatusOK, reply, 4096)
+			h.writeUpdate(w, reply)
 			return
 		}
 	}
@@ -280,5 +230,5 @@ func (h *handler) updateStep(w http.ResponseWriter, r *http.Request, event, demo
 		return
 	}
 	h.event(r, event, "ok", true)
-	writeJSON(w, http.StatusOK, u.Status(), 4096)
+	h.writeUpdate(w, u.Status())
 }

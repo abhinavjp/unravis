@@ -56,8 +56,8 @@ let held = false;
 
 /**
  * Once an update is launched the app may quit at any moment and another program may take its address, so the page must not send its session
- * token to whatever answers there. True from the moment the page learns the install was launched; lifted only after the app has proved it
- * holds the token (api.probeReturn). The request layer sends nothing while this is true.
+ * token to whatever answers there. True from the moment the page learns the install was launched; lifted only after the app has proved
+ * itself (api.probeReturn). The request layer sends nothing while this is true.
  */
 export function holdSession(on: boolean): void { held = on; }
 export const sessionHeld = (): boolean => held;
