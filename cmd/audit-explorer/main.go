@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -226,7 +227,7 @@ func run(args []string, getenv func(string) string) error {
 	// reaches the gate: no mutex, no events. --mcp, --version and --quit have
 	// already returned.
 	pipeMode := f.pipeServer || f.pipeOnly
-	interactive := !f.noBrowser && hostOS == "windows" && !pipeMode
+	interactive := !f.noBrowser && hostOS == "windows" && !pipeMode // same rule as startIsInteractive (restarthandoff.go), which a test pins
 	background := f.background || pipeMode
 	openBrowser := interactive && !background
 	var instanceNames instance.Names
@@ -251,9 +252,21 @@ func run(args []string, getenv func(string) string) error {
 		defer gate.release()
 		instanceNames = gate.names
 	}
+	// After an update restart the new copy answers on the old copy's port for a while, so the page that saw the update launched can be
+	// sent on to this one (restarthandoff.go). The session and the app's own port are always new; the secret the old copy left only lets that page in.
+	handoffEligible := restartHandoffEligible(f, interactive, getenv)
 	token, err := sessionToken(getenv)
 	if err != nil {
 		return err
+	}
+	returnSecret, err := newReturnSecret()
+	if err != nil {
+		return err
+	}
+	applog.RegisterSecret(returnSecret)
+	handedSecret, handoffListener := restartAddress(restartHandoffPath(getenv), handoffEligible, time.Now(), listenTCP, time.Sleep)
+	if handoffListener != nil {
+		defer func() { _ = handoffListener.Close() }() // a no-op once it was served and closed; frees the port on an early return
 	}
 	applyMemoryTuning()
 
@@ -308,10 +321,7 @@ func run(args []string, getenv func(string) string) error {
 	// browser is opened on a single-use /launch link; the server answers it with
 	// a redirect that carries the token in the fragment, which the browser never
 	// sends back. The page reads the fragment and removes it from the address bar.
-	codeLife := launchCodeLifeManual
-	if openBrowser {
-		codeLife = launchCodeLifeBrowser
-	}
+	codeLife := launchCodeLife(openBrowser, handoffListener != nil)
 	// A --background start mints no code: one is made only when someone asks to open.
 	code, err := startupCode(background, mintLaunchCode)
 	if err != nil {
@@ -319,6 +329,15 @@ func run(args []string, getenv func(string) string) error {
 	}
 	if code != "" {
 		serverOptions = append(serverOptions, server.WithLaunchCode(code, time.Now().Add(codeLife)))
+	}
+	// A page that sees an update launched from this copy gets this copy's return secret (never the one it was handed).
+	serverOptions = append(serverOptions, server.WithReturnSecret(returnSecret))
+	// This copy also answers on the port of the one before the update: a page opened before it may come from there. When one does, no page is opened.
+	pageReturned := make(chan struct{})
+	if handoffListener != nil {
+		applog.RegisterSecret(handedSecret)
+		var returnedOnce sync.Once
+		serverOptions = append(serverOptions, server.WithReturningPages(handedSecret, time.Now().Add(restartReturnLife), func() { returnedOnce.Do(func() { close(pageReturned) }) }))
 	}
 	if logFile != nil {
 		serverOptions = append(serverOptions, server.WithLogger(logFile.Logger), server.WithLogDir(logFile.Dir), server.WithStatementAudit(logFile.AuditHandler()))
@@ -335,18 +354,28 @@ func run(args []string, getenv func(string) string) error {
 				log.Printf("Update checks are off: %v", kerr)
 			} else {
 				updater = server.NewUpdater(filepath.Join(dir, "update"), keys)
+				launchSetup, launchSilent, launchReopen := server.Launcher(update.LaunchSetup), server.Launcher(update.LaunchSilent), server.Launcher(update.LaunchSilentReopen)
+				if listener != nil && handoffEligible {
+					// The setup program restarts this app: leave the new copy this address and the return secret (restarthandoff.go).
+					// Only an interactive start whose session and port the person did not choose.
+					deps := handoffDeps{now: time.Now, secure: casestore.SecureFile, logf: log.Printf, after: func(d time.Duration, fn func()) { time.AfterFunc(d, fn) }}
+					keep := func(l server.Launcher) server.Launcher {
+						return withRestartHandoff(l, restartHandoffPath(getenv), listenerPort(listener), returnSecret, deps)
+					}
+					launchSetup, launchSilent, launchReopen = keep(launchSetup), keep(launchSilent), keep(launchReopen)
+				}
 				if update.CanLaunch {
 					// Downloads are big and need not follow the person to another PC, so they go to the local cache folder, not Roaming.
 					if cache, cerr := os.UserCacheDir(); cerr == nil {
-						updater.EnableInstall(filepath.Join(cache, "Unravis", "updates"), update.LaunchSetup)
+						updater.EnableInstall(filepath.Join(cache, "Unravis", "updates"), launchSetup)
 						// Silent apply: no window, the setup program quits this app, updates and starts it again. Automatic only when it
 						// needs no administrator prompt (a just-for-me install with no Blackbox); otherwise the person presses Apply now.
 						exeDir := ""
 						if exe, xerr := os.Executable(); xerr == nil {
 							exeDir = filepath.Dir(exe)
 						}
-						updater.EnableSilentApply(update.LaunchSilent, func() bool { return update.SilentNoUAC(exeDir) }, nil)
-						updater.EnableSilentReopen(update.LaunchSilentReopen)
+						updater.EnableSilentApply(launchSilent, func() bool { return update.SilentNoUAC(exeDir) }, nil)
+						updater.EnableSilentReopen(launchReopen)
 						updater.SetResultDir(filepath.Join(cache, "Unravis", "update-result"))
 						if update.JustForMe(exeDir) {
 							serverOptions = append(serverOptions, server.WithAITurnOn(update.NewTurnOn(filepath.Join(dir, "update"), cache, version.Version, keys).Do))
@@ -419,6 +448,9 @@ func run(args []string, getenv func(string) string) error {
 	if listener != nil {
 		stopServers = append(stopServers, httpServer)
 		go func() { serveDone <- httpServer.Serve(listener) }()
+		if handoffListener != nil {
+			defer serveOldAddress(handoffListener, served, listenerPort(listener), restartReturnLife)()
+		}
 		removeSession = writeSessionFile(getenv, listener, token)
 		defer removeSession()
 	}
@@ -459,7 +491,15 @@ func run(args []string, getenv func(string) string) error {
 	}
 
 	opened := false
-	if openBrowser {
+	if openBrowser && handoffListener != nil {
+		// An update restart that holds the old address: the page that started it comes to this copy by itself. Open a page only if none does.
+		link := launchLink(localURL, code)
+		lines := startupLines(localURL, code, codeLife, f.demo, false)
+		go openUnlessReturned(appCtx, pageReturned, time.After(restartReturnGrace), func() {
+			openRestartPage(func() error { return openInBrowser(link) }, lines, os.Stderr, func(s string) { log.Print(s) })
+		})
+		opened = true // the page is either coming back by itself or opened by the line above
+	} else if openBrowser {
 		opened = openInBrowser(launchLink(localURL, code)) == nil
 	}
 	printed := false

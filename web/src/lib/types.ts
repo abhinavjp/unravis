@@ -61,6 +61,8 @@ export interface UpdateCheckReply {
   /** True when this build can download and start the installer (Windows). */
   canInstall?: boolean;
   install?: UpdateInstall;
+  /** Only in a "launched" reply. api.ts takes it out and keeps it: the screens never see it. */
+  returnSecret?: string;
   /** A verified update is applied by itself while nobody is using the app. */
   applyAuto?: boolean;
   /** The app counts as in use right now. */

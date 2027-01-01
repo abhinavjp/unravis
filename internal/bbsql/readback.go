@@ -45,11 +45,13 @@ var SampleKinds = map[string]int{
 	quorumKind: CapQuorum, clusterNodesKind: CapClusterNodes, pvsKind: CapPVS, memBrokersKind: CapMemBrokers, clockHandsKind: CapHandRead,
 	// BL-1172: one object per line, one database's Query Store with at most this many plans in it.
 	queryStoreKind: CapQueryStorePlans,
+	// BL-1175: the procedure or function of each heavy statement.
+	qobjectKind: CapQObject,
 }
 
 // FlagKinds are the served kinds that no profile and no check list turns on, each with the one setting that does. They are neither
 // Standard nor selectable (ExtraKinds), so a door that explains why a kind was not recorded names the setting instead of the profile.
-var FlagKinds = map[string]string{queryStoreKind: "sql.queryStore"}
+var FlagKinds = map[string]string{queryStoreKind: "sql.queryStore", qobjectKind: "sql.objectNames"}
 
 // EventKinds are the served kinds whose rows are occurrences (system_health events) rather than readings: a line may rightly hold none.
 var EventKinds = map[string]bool{"health": true, deadlocksKind: true}

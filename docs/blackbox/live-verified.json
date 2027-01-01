@@ -294,6 +294,7 @@
   { "id": "sqlkind:cpusplit", "reason": "needs a SQL Server; none on the checked PC" },
   { "id": "sqlkind:jobfails", "reason": "needs a SQL Server; none on the checked PC" },
   { "id": "sqlkind:jobsrunning", "reason": "needs a SQL Server; none on the checked PC" },
+  { "id": "sqlkind:qobject", "reason": "needs a SQL Server; none on the checked PC" },
   { "id": "sqlkind:querystore", "reason": "needs a SQL Server; none on the checked PC" },
   { "id": "sqlkind:suspect", "reason": "needs a SQL Server; none on the checked PC" },
   { "id": "sqlselector:sqlDmv.cpu", "reason": "needs a SQL Server; none on the checked PC" },

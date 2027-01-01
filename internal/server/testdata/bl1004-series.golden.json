@@ -65,6 +65,8 @@
     "topStatementsState": "cut",
     "deadlocksState": "rows",
     "deadlocksCut": 0,
-    "deadlocksTotal": 3
+    "deadlocksTotal": 3,
+    "headBlockers": [],
+    "headBlockersState": "not-recorded"
   }
 }

@@ -1,6 +1,29 @@
 # BL-1004: object names for the Top statements panel: design note for decision D-1
 
-Status: design only, written 2026-12-22 (BL-1004 packet P-03). Nothing in this note is built: no statement, lint entry, test or setting exists for options B, C or D. Corrected the same day after review: option D (the plan handle join) added, the claim that no key links a statement to its module withdrawn, and the C draft's grouping fixed. It is an input to a later Opus security review and to the owner's answer to D-1 (`.forge/bl-1004-sql-deadlocks-top-statements/decisions.md`). The release builds option A (statement code and plan code only), which is the recommendation and the default when D-1 is not answered.
+## Built (2027-01-01, BL-1175)
+
+The owner answered D-1 on 2026-12-23 (cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp): match each top statement to its procedure, record the ids, send names to every door. Building is approved; enabling it on a live server is not (BL-1175). The text below this section is the design as it stood before the build.
+
+**Option chosen: D, in its narrower form** (`internal/bbsql/extras_qobject.go`, `bb:qobject`): `sys.dm_exec_query_stats` joined on `plan_handle` to `sys.dm_exec_procedure_stats` and, so that functions are named too, to `sys.dm_exec_function_stats`. Why it is the cheapest and safest of the three that match a statement to its procedure: no call of the text function (option C), no attribute rows and no second APPLY per cached plan (D as drafted), and no source in it can return statement text. Option B does not match statements. `sys.dm_exec_function_stats` needs SQL Server 2016, which `bb:qhash` needs already.
+
+| Question | Answer |
+| --- | --- |
+| On by default | No. Its own setting `sql.objectNames`, honoured only on the deep profile with Heaviest queries on. No profile and no check list can build it (`TierNames`). Leaving Deep, and a start on fallback settings, switch it off. |
+| New right | None. The DMVs need what `bb:qhash` needs; the C8 ceiling is unchanged and `VIEW ANY DEFINITION` stays out. |
+| A login that may not see the name | `OBJECT_NAME` gives NULL: the ids are kept, the name is blank, no error. Under today's rights every name may be blank (Grant check, below). |
+| Lint | The whole statement must equal the reviewed text, so the select list, source, filter and functions are fixed. The one `_handle` fragment and `OBJECT_NAME` belong to that id only. |
+| F-03 | The lint gained a function allowlist for every statement: a word before `(` must be one the reviewed statements use. `OBJECT_DEFINITION`, `SUSER_SNAME`, `DB_NAME` and `OBJECT_SCHEMA_NAME` are refused everywhere, as are `sql_modules` and `syscomments`. Not covered: the arguments of an allowed function such as `SERVERPROPERTY`. The exact-text send gate is still the real control. |
+| A name is data | Kept only as a plain identifier of at most 128 characters (letters, digits, `_ @ # $ . -`). A name with a space, quote, control or format character is left blank. Checked when written, when read, and again in the MCP answer. |
+| Where names go | The numbers file (`bb-sql-<hour>`), so also a copy or pull of a recording and anyone with the read key. The support bundle keeps the ids and drops the names. Switching the setting off does not delete names already recorded; they go with the retention. |
+| Doors | `topStatements[].objects` of the series answer: CLI, MCP, Code mode. Not built: the screen column (fidelity gate) and the ops reader and Salt, whose rows are numbers only. |
+| Footprint | One statement an hour, one processor (`MAXDOP 1`), TOP 51, keeps 50, no state in memory; at most about 12.5 KB a line, 300 KB a day (estimate). Server cost not measured. |
+| Limits | No row for triggers, inline table functions and system databases. The 50 places go by cumulative CPU, so a statement that `bb:qhash` keeps for its CPU per minute can lack a name. A window inside one hour may read one more hourly file. A reader older than this change counts the line as damaged. |
+
+Still needed before it is turned on anywhere: an independent security review of this section, the read-only check and the cost measurement below on the target server. The statement has not run on a real SQL Server. Tests: `internal/bbsql/bl1175_objects_test.go` and the other `*bl1175*` tests.
+
+## The design before the build
+
+Status: design only, written 2026-12-22 (BL-1004 packet P-03). At that time nothing in this note was built: no statement, lint entry, test or setting exists for options B, C or D. Corrected the same day after review: option D (the plan handle join) added, the claim that no key links a statement to its module withdrawn, and the C draft's grouping fixed. It is an input to a later Opus security review and to the owner's answer to D-1 (`.forge/bl-1004-sql-deadlocks-top-statements/decisions.md`). The release builds option A (statement code and plan code only), which is the recommendation and the default when D-1 is not answered.
 
 ## Why this is a decision
 

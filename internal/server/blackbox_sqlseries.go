@@ -69,6 +69,9 @@ type bbSeriesSQL struct {
 	DeadlocksState     string           `json:"deadlocksState"`
 	DeadlocksCut       int              `json:"deadlocksCut"`
 	DeadlocksTotal     int              `json:"deadlocksTotal"`
+	// BL-1175: who held others up in the window, from the bb:blocking readings (session numbers, numbers and times only).
+	HeadBlockers      []blackbox.SQLHeadBlocker `json:"headBlockers"`
+	HeadBlockersState string                    `json:"headBlockersState"`
 	// RowsByKind counts the good samples of the window per kind (BL-1173): the coverage doors say from it which kinds hold data.
 	RowsByKind map[string]int `json:"rowsByKind,omitempty"`
 	// Checks are the five SQL Server cards (BL-1330): only when sqlChecks was asked for, and only where SQL Server is or was recorded.
@@ -90,10 +93,15 @@ func bbSQLSummary(in *bbSQLRead) *bbSeriesSQL {
 		}
 	}
 	out.TopStatements, out.TopStatementsState = bbTopStatements(in.Samples)
+	bbTopObjects(out.TopStatements, r.Objects)
 	if out.TopStatementsState == bbSQLStateRows && (r.Limited || in.Failed) {
 		// The read stopped at its byte, line or hour limit, or part way: the ranking rests on a shorter span than the window, so
 		// its totals are low, as when a sample was cut at the service's row cap.
 		out.TopStatementsState = bbSQLStateCut
+	}
+	out.HeadBlockers, out.HeadBlockersState = blackbox.SQLHeadBlockers(in.Samples)
+	if (out.HeadBlockersState == blackbox.SQLHeadsRows || out.HeadBlockersState == blackbox.SQLHeadsNone) && (r.Limited || in.Failed) {
+		out.HeadBlockersState = blackbox.SQLHeadsCut
 	}
 	out.DeadlocksState = bbSQLStateNotRecord // the series build fills it from the file times and the host counter
 	return out

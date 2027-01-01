@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"api-audit-explorer/internal/bbsaved"
@@ -62,21 +63,29 @@ func TestSlowStreamThroughTheKeeperIsNotCut(t *testing.T) {
 	}
 }
 
-// Both ends of the keeper connection give each piece its own time, and a side that stops ends it.
+// Both ends of the keeper connection give each piece its own time, and a side that stops ends it. It runs on the fake clock of
+// synctest, so the gaps and the time limit are exact however busy the PC is.
 func TestStreamPiecesHaveTheirOwnTime(t *testing.T) {
-	a, b := net.Pipe()
-	defer func() { _ = a.Close(); _ = b.Close() }()
-	_ = b.SetDeadline(time.Now().Add(200 * time.Millisecond)) // the old total for the whole stream
-	go func() {
-		for range 5 {
-			time.Sleep(100 * time.Millisecond)
-			_ = WriteFrame(a, []byte{chunkData, 'x'})
+	synctest.Test(t, func(t *testing.T) {
+		const gap, idle = 100 * time.Millisecond, 500 * time.Millisecond
+		a, b := net.Pipe()
+		defer func() { _ = a.Close(); _ = b.Close() }()
+		_ = b.SetDeadline(time.Now().Add(200 * time.Millisecond)) // the old total for the whole stream
+		go func() {
+			for range 5 {
+				time.Sleep(gap)
+				_ = WriteFrame(a, []byte{chunkData, 'x'})
+			}
+		}()
+		s := &streamReader{conn: b, stop: func() {}, ctx: context.Background(), idle: idle}
+		began := time.Now()
+		got, err := io.ReadAll(s)
+		var ne net.Error
+		if len(got) != 5 || !errors.As(err, &ne) || !ne.Timeout() {
+			t.Fatalf("got %d pieces, then %v; want 5, then a time limit once nothing comes", len(got), err)
 		}
-	}()
-	s := &streamReader{conn: b, stop: func() {}, ctx: context.Background(), idle: 500 * time.Millisecond}
-	got, err := io.ReadAll(s)
-	var ne net.Error
-	if len(got) != 5 || !errors.As(err, &ne) || !ne.Timeout() {
-		t.Fatalf("got %d pieces, then %v; want 5, then a time limit once nothing comes", len(got), err)
-	}
+		if took := time.Since(began); took != 5*gap+idle {
+			t.Fatalf("ended after %v, want %v: the five pieces, then one time limit of silence", took, 5*gap+idle)
+		}
+	})
 }

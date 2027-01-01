@@ -437,12 +437,12 @@ func TestDeadlockFileSourceIsPinned(t *testing.T) {
 // TestLintFragmentsBelongToTwoReviewedStatements keeps the substring ban exact:
 // only the text statement and the plan fingerprint of bb:qhash name a carve-out,
 // and bb:qhash may carve out nothing but its two reviewed fragments.
-func TestLintFragmentsBelongToTwoReviewedStatements(t *testing.T) {
+func TestLintFragmentsBelongToTheReviewedStatements(t *testing.T) {
 	for id, frags := range extraLintFrags {
 		if len(frags) == 0 {
 			continue
 		}
-		if id != "bb:qtext" && id != "bb:qhash" {
+		if id != "bb:qtext" && id != "bb:qhash" && id != "bb:qobject" {
 			t.Errorf("%s carries a lint carve-out", id)
 		}
 	}
