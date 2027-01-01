@@ -214,6 +214,10 @@ func (p Patch) Apply(cfg *blackbox.Config) {
 			}
 		}
 		cfg.SQL = &s
+		// A save that no longer allows object names switches them off, so a later change never turns them on unasked (BL-1175).
+		if s.ObjectNames && !cfg.SQLObjectNames() {
+			s.ObjectNames = false
+		}
 		// Counters were asked for, so a saved "sql.host is off" must not keep them off.
 		if p.countersWanted() {
 			cfg.Collectors = withCollector(cfg.Collectors, sqlHostCollector, nil)

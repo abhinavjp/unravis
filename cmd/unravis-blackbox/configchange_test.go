@@ -61,6 +61,7 @@ func TestParseSetSQLKeys(t *testing.T) {
 		{"queryText on", []string{"sql.queryText", "on"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLQueryText, QueryText: "on"}},
 		{"queryText off", []string{"sql.queryText", "off"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLQueryText, QueryText: "off"}},
 		{"queryStore on", []string{"sql.queryStore", "on"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLQueryStore, QueryStore: "on"}},
+		{"objectNames on BL1175", []string{"sql.objectNames", "on"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLObjectNames, ObjectNames: "on"}},
 		{"queryStore every", []string{"sql.queryStore", "on"}, "5m", blackbox.ChangeOp{}},
 		{"queryText every", []string{"sql.queryText", "on"}, "5m", blackbox.ChangeOp{}},
 		{"extras add", []string{"sql.extras", "add", "locks"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLExtraAdd, Extra: "locks"}},

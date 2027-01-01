@@ -162,8 +162,10 @@ type SQLSample struct {
 	ClockHands   []bbsql.ClockHand
 	// QueryStore is one visit to one database's Query Store (BL-1172): why it could not be read, or its state and heaviest plans.
 	QueryStore *bbsql.QueryStore
-	FactsDB    []bbsql.FactsDB
-	FactsCfg   []bbsql.FactsCfg
+	// Objects is the bb:qobject payload (BL-1175). The reader hands it back in SQLReadReport.Objects, never as a sample of the window.
+	Objects  []bbsql.QObject
+	FactsDB  []bbsql.FactsDB
+	FactsCfg []bbsql.FactsCfg
 }
 
 // SQLReadReport is what one SQL read could and could not read.
@@ -192,6 +194,9 @@ type SQLReadReport struct {
 	// Kinds counts the good lines of the window per kind, the held-back extras included, so a door can say a kind was
 	// recorded without keeping its samples (BL-1173). Nil when none.
 	Kinds map[string]int
+	// Objects are the readings of the procedure or function of each heavy statement (BL-1175), only when the kind was asked for, oldest
+	// first. They are a lookup table written once an hour, so every one of the hour files read is here, also one outside the window.
+	Objects []SQLSample
 }
 
 // ReadSQLSamples reads the SQL samples taken from `from` up to (not including) `to`, in
@@ -264,6 +269,7 @@ func ReadSQLSamplesLimited(ctx context.Context, src Source, from, to time.Time, 
 		part, st := readSQLFileFor(rc, from, to, &bytesLeft, &linesLeft, extras)
 		_ = rc.Close()
 		out = append(out, part...)
+		rep.Objects = append(rep.Objects, st.objects...)
 		rep.Lines += st.lines
 		rep.Corrupt += st.corrupt
 		rep.NotServed += st.notServed
@@ -285,6 +291,15 @@ func ReadSQLSamplesLimited(ctx context.Context, src Source, from, to time.Time, 
 			break
 		}
 	}
+	if extras[bbsql.KindQObject] && len(hours) == 1 && len(rep.Objects) == 0 && rep.Kinds["qhash"] > 0 && !rep.Limited {
+		// The window lies in one hour file, and that hour's reading may not be written yet: the table of the hour before still holds.
+		if rc, err := ss.OpenSQLFile(ctx, SQLFileNameFor(hours[0].Add(-time.Hour))); err == nil {
+			_, st := readSQLFileFor(rc, from, to, &bytesLeft, &linesLeft, extras)
+			_ = rc.Close()
+			rep.Objects = st.objects
+		}
+	}
+	sort.SliceStable(rep.Objects, func(i, j int) bool { return rep.Objects[i].T.Before(rep.Objects[j].T) })
 	sort.SliceStable(out, func(i, j int) bool { return out[i].T.Before(out[j].T) })
 	rep.Samples = len(out)
 	rep.BytesRead = maxBytes - bytesLeft
@@ -295,6 +310,7 @@ type sqlFileStatus struct {
 	lines, corrupt       int
 	notServed            int
 	kinds                map[string]int
+	objects              []SQLSample
 	torn, newer, limited bool
 	err                  bool
 }
@@ -338,12 +354,15 @@ func readSQLFileFor(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft
 				switch res {
 				case sqlLineOK:
 					last, kept = &s, false
+					if s.Kind == bbsql.KindQObject && extras[s.Kind] {
+						st.objects = append(st.objects, s)
+					}
 					if !s.T.Before(from) && s.T.Before(to) {
 						if st.kinds == nil {
 							st.kinds = map[string]int{}
 						}
 						st.kinds[s.Kind]++
-						if !sqlHeldBack(s.Kind) || extras[s.Kind] {
+						if s.Kind != bbsql.KindQObject && (!sqlHeldBack(s.Kind) || extras[s.Kind]) {
 							out = append(out, s)
 							kept = true
 						}
@@ -655,6 +674,9 @@ var sqlKindDecoders = map[string]sqlKindDecoder{
 	},
 	"jobsrunning": func(rows []byte, limit int, s *SQLSample) bool {
 		return decodeArrayKind(rows, limit, &s.JobsRunning, bbsql.ValidJobRunning)
+	},
+	"qobject": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.Objects, bbsql.ValidQObject)
 	},
 	"querystore": func(rows []byte, _ int, s *SQLSample) bool {
 		var in struct {

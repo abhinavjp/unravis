@@ -356,6 +356,8 @@ var lintBannedColumns = []string{
 	"file_name", ".xel",
 	// BL-1172: the Query Store view that holds statement text. The Query Store reader joins the numeric views only.
 	"query_store_query_text",
+	// BL-1175 (F-03): the other ways to a module's text.
+	"sql_modules", "syscomments",
 }
 
 // lintPinnedExempt lists the lintBannedColumns tokens the exact-text pin of
@@ -371,6 +373,29 @@ var lintPinnedExempt = map[string]bool{".xel": true}
 var lintBannedFunctions = []string{
 	"fn_xe_", "fn_get_audit_file", "fn_trace_gettable", "fn_dblog", "fn_dump_dblog",
 }
+
+// lintAllowedFunctions are the only words that may stand before an opening parenthesis (security review finding F-03): the functions, types
+// and approved table functions the reviewed statements use. OBJECT_DEFINITION, SUSER_SNAME, DB_NAME and every other function are
+// refused everywhere.
+var lintAllowedFunctions = map[string]bool{
+	"binary": true, "cast": true, "char": true, "charindex": true, "coalesce": true, "convert": true,
+	"count": true, "databasepropertyex": true, "datalength": true, "dateadd": true, "datediff": true, "datediff_big": true,
+	"db_id": true, "dm_db_log_info": true, "dm_exec_sql_text": true, "dm_io_virtual_file_stats": true, "fn_my_permissions": true,
+	"fn_xe_file_target_read_file": true, "getdate": true, "has_dbaccess": true, "ident_current": true, "is_rolemember": true,
+	"is_srvrolemember": true, "isnull": true, "left": true, "lower": true, "max": true, "min": true, "nodes": true, "nullif": true,
+	"nvarchar": true, "rank": true, "rtrim": true, "serverproperty": true, "substring": true, "sum": true,
+	"suser_id": true, "sysdatetime": true, "sysdatetimeoffset": true, "sysutcdatetime": true, "upper": true, "value": true,
+	"varchar": true, "x": true,
+}
+
+// lintGrammarWords are the clause words that may stand before a parenthesis and call nothing.
+var lintGrammarWords = map[string]bool{
+	"select": true, "distinct": true, "where": true, "and": true, "or": true, "not": true, "in": true, "on": true, "by": true, "between": true, "case": true,
+	"when": true, "then": true, "else": true, "having": true, "as": true, "apply": true, "over": true, "option": true,
+}
+
+// lintPinnedFunctions are functions one exactly pinned statement may use and no other: bb:qobject names an object (BL-1175).
+var lintPinnedFunctions = map[string]string{"object_name": lintQObjectID}
 
 // lintApprovedFrom are the ONLY sources a statement may read, rendered in the
 // lexer's canonical spacing. A new source is a reviewed change to this list,
@@ -469,6 +494,11 @@ func lintStatementFrags(id, text string, frags []string) error {
 	if id == lintDeadlocksID && text != stmtDeadlocks {
 		return fmt.Errorf("%s must equal the reviewed statement exactly", lintDeadlocksID)
 	}
+	// BL-1175: the one statement that joins on a plan handle and names an object. Its select list, source, filter and functions are the
+	// reviewed text or nothing, so the handle fragment below can never carry another column.
+	if id == lintQObjectID && text != stmtQObject {
+		return fmt.Errorf("%s must equal the reviewed statement exactly", lintQObjectID)
+	}
 	// pinned is true only for the exact reviewed bb:deadlocks text (checked above).
 	pinned := id == lintDeadlocksID
 	scan := text
@@ -514,6 +544,9 @@ func lintStatementFrags(id, text string, frags []string) error {
 			continue
 		}
 		w := strings.ToLower(t.text)
+		if i+1 < len(toks) && toks[i+1].kind == "punct" && toks[i+1].text == "(" && !lintGrammarWords[w] && !lintAllowedFunctions[w] && lintPinnedFunctions[w] != id {
+			return fmt.Errorf("function %q is not reviewed for %s", t.text, id)
+		}
 		if w == "select" {
 			selects++
 		}
@@ -568,6 +601,9 @@ func lintStatementFrags(id, text string, frags []string) error {
 		}
 		if src == deadlockSource && id != lintDeadlocksID {
 			return fmt.Errorf("the event file source is reviewed for %s only", lintDeadlocksID)
+		}
+		if src == qobjectSource && id != lintQObjectID {
+			return fmt.Errorf("the plan handle join is reviewed for %s only", lintQObjectID)
 		}
 		if !lintApprovedFrom[src] {
 			return fmt.Errorf("unapproved source %q", src)

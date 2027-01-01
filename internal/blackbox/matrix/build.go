@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
 )
 
@@ -387,7 +388,7 @@ func sqlKindGroups(kind string) []string {
 	switch kind {
 	case "health", "deadlocks":
 		return []string{"sqlDmv.health"}
-	case "qhash":
+	case "qhash", "qobject": // qobject is the objects of the top statements, which come with this group
 		return []string{"sqlDmv.qhash"}
 	}
 	var out []string
@@ -427,13 +428,19 @@ func computeSQLKindDoors(kind string, doors doorLists, hasGroup func(string) boo
 	if slices.Contains(blackbox.SQLCardKinds(), kind) {
 		chart = DoorState{State: "yes", Reason: "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"}
 	}
+	opsReader, salt := ops, via(doors.salt)
+	if kind == bbsql.KindQObject { // the group is listed there, but its rows are figures: the names come only with the series answer's topStatements (BL-1175)
+		opsReader = DoorState{State: "not_applicable", Reason: "the rows of this door are numbers and carry no object name; unravis blackbox series does"}
+		salt = opsReader
+		chart = DoorState{State: "not_applicable", Reason: "names, not figures; the Top statements column waits for the Blackbox screen fidelity gate"}
+	}
 	return Doors{
 		Chart:     chart,
 		MCP:       mcpState,
 		CodeMode:  codeModeState(mcpState),
 		CLI:       ops,
-		OpsReader: ops,
+		OpsReader: opsReader,
 		Coverage:  coverageState("sqlkind", kind, hasGroup),
-		Salt:      via(doors.salt),
+		Salt:      salt,
 	}
 }

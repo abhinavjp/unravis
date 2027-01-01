@@ -262,6 +262,8 @@ func TestExtraSourcesArePinned(t *testing.T) {
 		"sys.dm_hadr_cluster AS c LEFT JOIN sys.dm_hadr_cluster_members AS m ON 1 = 1": true, "sys.dm_os_cluster_nodes": true,
 		"sys.dm_tran_persistent_version_store_stats": true, "sys.dm_os_memory_brokers": true, "sys.dm_os_memory_cache_clock_hands": true, "sys.dm_exec_cached_plans": true, "sys.database_mirroring": true, "sys.dm_os_ring_buffers": true,
 		"sys.fn_my_permissions(NULL, N'DATABASE')": true,
+		// BL-1175: ids and names of procedures and functions, joined on the plan handle; the pinned bb:qobject statement only.
+		qobjectSource: true,
 	}
 	// BL-790: the system_health ring buffer source (the one reviewed derived table,
 	// allowlist.go lintHealthDerived) is approved only while healthEnabled; it is off.

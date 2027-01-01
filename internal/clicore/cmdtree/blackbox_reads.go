@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -695,6 +696,12 @@ type bbSeriesSQL struct {
 		PlanSeenAt     bbStamp `json:"planSeenAt"`
 		LongestUs      uint64  `json:"longestUs"`
 		LongestInRange bool    `json:"longestInRange"`
+		Objects        []struct {
+			DatabaseID uint32 `json:"databaseId"`
+			ObjectID   uint32 `json:"objectId"`
+			Name       string `json:"name"`
+		} `json:"objects"`
+		ObjectsMore int `json:"objectsMore"`
 	} `json:"topStatements"`
 	TopStatementsState  string `json:"topStatementsState"`
 	DeadlocksState      string `json:"deadlocksState"`
@@ -747,8 +754,11 @@ func bbSQLTopAndDeadlocks(w io.Writer, s *bbSeriesSQL) error {
 	if err := writeLine(w, "\nTop statements (the statements that used the most SQL Server time in this range, CPU time in this range first):"); err != nil {
 		return err
 	}
+	nameNote := "Statement text is never shown; procedure and function names are not recorded for this range (the recorder keeps them only with sql.objectNames on)."
 	if len(s.TopStatements) > 0 {
+		objects := make([]string, len(s.TopStatements))
 		rows := make([][]string, len(s.TopStatements))
+		named, hidden := false, 0
 		for i, r := range s.TopStatements {
 			plans := itoa(len(r.Plans) + r.PlansMore)
 			if len(r.Plans) > 0 {
@@ -765,9 +775,33 @@ func bbSQLTopAndDeadlocks(w io.Writer, s *bbSeriesSQL) error {
 					longest += " *"
 				}
 			}
+			var names []string
+			for _, o := range r.Objects {
+				named = true
+				if o.Name == "" {
+					hidden++
+					continue
+				}
+				names = append(names, o.Name)
+			}
+			if r.ObjectsMore > 0 {
+				names = append(names, "+"+itoa(r.ObjectsMore))
+			}
+			objects[i] = strings.Join(names, ", ")
 			rows[i] = []string{itoa(r.Rank), r.QHash, bbMs(r.CPUUs), bbMs(r.ElapsedUs), longest, strconv.FormatUint(r.Reads, 10), strconv.FormatUint(r.Execs, 10), plans, newPlan}
 		}
-		if err := clicore.WriteTable(w, bbTopHeader, rows); err != nil {
+		header := bbTopHeader
+		if named { // a recorder that does not read the names keeps the table it had
+			header = append(slices.Clone(bbTopHeader), "OBJECT")
+			for i := range rows {
+				rows[i] = append(rows[i], objects[i])
+			}
+			nameNote = "Statement text is never shown. Object is the procedure or function the statement belongs to, blank when it is not in one."
+			if hidden > 0 {
+				nameNote += " " + itoa(hidden) + " more have no name the recorder's SQL login may see."
+			}
+		}
+		if err := clicore.WriteTable(w, header, rows); err != nil {
 			return err
 		}
 	}
@@ -781,7 +815,7 @@ func bbSQLTopAndDeadlocks(w io.Writer, s *bbSeriesSQL) error {
 	if len(s.TopStatements) > 0 {
 		notes = append(notes, "Longest run is the longest single run since SQL Server cached the plan; * marks one that happened in this range.")
 	}
-	notes = append(notes, "Statement text is never shown; procedure and function names are not recorded yet.")
+	notes = append(notes, nameNote)
 	if err := writeLine(w, strings.Join(notes, " ")); err != nil {
 		return err
 	}

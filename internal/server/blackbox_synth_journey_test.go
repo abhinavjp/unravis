@@ -246,7 +246,9 @@ var synthKindCards = map[string]string{
 
 // synthNotDrawn are the rows the matrix leaves to a journey that the series route does not draw, each with the reason. The journey
 // checks that this is still true, so a row leaves this list when it gets its line.
-var synthNotDrawn = map[string]string{}
+var synthNotDrawn = map[string]string{
+	"sqlkind:qobject": "names, not figures: topStatements[].objects of the answer carries them (BL-1175); the screen column waits for the Blackbox screen fidelity gate",
+}
 
 // synthEvidencePath is the evidence file tools/blackbox/coverage-status.mjs counts as "drawn from the synthetic recording".
 var synthEvidencePath = filepath.Join("..", "..", "docs", "blackbox", "synthetic-charts.json")
@@ -404,6 +406,17 @@ func TestSynthChartJourneyDrawsEveryMatrixRow(t *testing.T) {
 		if rec.Groups[g.Name] == 0 {
 			t.Errorf("group %q has no synthetic data", g.Name)
 		}
+	}
+
+	// BL-1175: the answer names the procedure of a top statement, and keeps the ids of one whose name the login may not see.
+	objects := map[string]bbTopObject{}
+	for _, s := range plain.SQL.TopStatements {
+		for _, o := range s.Objects {
+			objects[s.Hash] = o
+		}
+	}
+	if objects[synth.PlanQuery].Name != "GetPriceList" || objects[synth.SpikeQuery].Name != "" || objects[synth.SpikeQuery].ObjectID == 0 {
+		t.Errorf("objects of the top statements: %+v", objects)
 	}
 
 	// No SQL statement text in anything the route sent.

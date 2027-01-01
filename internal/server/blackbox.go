@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/bbsaved"
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/coverage"
 	"api-audit-explorer/internal/blackbox/statuscards"
@@ -2380,9 +2381,9 @@ func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win b
 			families[f] = true
 		}
 	}
-	read := kinds
+	read := maps.Clone(kinds)
+	read[bbsql.KindQObject] = true // the objects of the top statements (BL-1175): they come back in the report, not as samples
 	if cards {
-		read = maps.Clone(kinds)
 		for _, k := range blackbox.SQLCardKinds() {
 			read[k] = true
 		}

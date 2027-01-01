@@ -10,11 +10,13 @@ import (
 
 // BL-1004 (R1c): the heaviest statements of the window, built once on the server from the bb:qhash samples the series route
 // already read (the same samples the sqlDmv.qhash lines sum), so the web, the CLI, MCP and Code mode print one ranking and
-// nobody recomputes it. Hashes and numbers only: a statement is its query hash, a plan its plan hash, never text (REQ-002).
+// nobody recomputes it. Hashes and numbers only: a statement is its query hash, a plan its plan hash, never text (REQ-002); the
+// one exception is the opt-in object name of BL-1175.
 // Nothing is collected here and the walk is never cut to a shorter span than the window (REQ-050).
 
 const (
 	bbTopStatementsMax    = 20 // statements returned, ranked by CPU in the window
+	bbTopStatementObjects = 4  // procedures or functions listed per statement; the rest are counted in objectsMore
 	bbTopStatementPlans   = 8  // plan hashes listed per statement; the rest are counted in plansMore
 	bbSQLStateRows        = "rows"
 	bbSQLStateNone        = "none"         // read, and nothing in the window: a real zero
@@ -52,6 +54,36 @@ type bbTopStatement struct {
 	// flagged that run as a new record, so it happened in the window. Absent for a recording without the figure.
 	LongestUs      uint64 `json:"longestUs,omitempty"`
 	LongestInRange bool   `json:"longestInRange,omitempty"`
+	// Objects (BL-1175) are the procedures or functions the statement belongs to, only when the recorder reads them (sql.objectNames, off
+	// by default). Absent: not read, or the statement is not inside one.
+	Objects     []bbTopObject `json:"objects,omitempty"`
+	ObjectsMore int           `json:"objectsMore,omitempty"`
+}
+
+// bbTopObject is one procedure or function. No name: the recorder's login may not see it, or it is not a plain identifier. Never guessed.
+type bbTopObject struct {
+	DatabaseID uint32 `json:"databaseId"`
+	ObjectID   uint32 `json:"objectId"`
+	Name       string `json:"name,omitempty"`
+}
+
+// bbTopObjects gives each statement the objects of the newest reading that knows it, so a procedure that was dropped and made again is not
+// listed twice. readings are oldest first.
+func bbTopObjects(rows []bbTopStatement, readings []blackbox.SQLSample) {
+	for i := range rows {
+		r := &rows[i]
+		for k := len(readings) - 1; k >= 0 && len(r.Objects) == 0; k-- {
+			for _, o := range readings[k].Objects {
+				switch {
+				case o.Hash != r.Hash:
+				case len(r.Objects) == bbTopStatementObjects:
+					r.ObjectsMore++
+				default:
+					r.Objects = append(r.Objects, bbTopObject{DatabaseID: o.DatabaseID, ObjectID: o.ObjectID, Name: o.Name})
+				}
+			}
+		}
+	}
 }
 
 type bbTopAcc struct {
