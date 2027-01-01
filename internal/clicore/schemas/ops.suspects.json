@@ -1,6 +1,6 @@
 {
   "operation": "ops.suspects",
-  "description": "Line up this server's Blackbox recording by time and key for an incident window of at most 6 hours and name, rule out or cannot-tell each suspect (16 of them: processor, memory, disk, network, web requests, application pool, crash dump, server change, SQL blocking, plan change, query cost, deadlocks, sign-ins, error log, Redis, MongoDB), read from the recording files. A named suspect is a place to look, never a cause. Read only.",
+  "description": "Line up this server's Blackbox recording by time and key for an incident window of at most 6 hours and name, rule out or cannot-tell each suspect (17 of them: processor, memory, disk, network, web requests, application pool, crash dump, server change, SQL blocking, plan change, query cost, deadlocks, sign-ins, error log, Redis, MongoDB), read from the recording files. A named suspect is a place to look, never a cause. Read only.",
   "input": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
