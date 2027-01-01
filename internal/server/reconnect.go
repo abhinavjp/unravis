@@ -552,6 +552,9 @@ func (h *handler) reconnectPass(ctx context.Context, budget time.Duration, only 
 	}
 	items, err := h.repo.Sources(ctx)
 	if err != nil {
+		if ctx.Err() != nil {
+			return h.unopenedLinks(ctx, only)
+		}
 		return nil
 	}
 	missing := make([]sourcelinks.Link, 0, len(links))
@@ -754,7 +757,10 @@ func (h *handler) unopenedLinks(ctx context.Context, only []string) []tracingRec
 		stored[rec.ID] = rec.HasCredentials
 	}
 	// ctx has ended; listing what is already open must still answer, or an open database would be reported as not open.
-	items, err := h.repo.Sources(context.WithoutCancel(ctx))
+	// The key keeper's sources are asked for over a pipe, so the listing has a short limit of its own.
+	listCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer stop()
+	items, err := h.repo.Sources(listCtx)
 	if err != nil {
 		return nil
 	}

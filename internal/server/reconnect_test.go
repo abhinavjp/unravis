@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -437,6 +438,31 @@ func TestReconnectSaysWhatItHadNoTimeFor(t *testing.T) {
 				t.Errorf("%d adds with no time", repo.addCount())
 			}
 		})
+	}
+}
+
+// slowListRepo's first listing lasts until the caller's time is up, as a listing does when the budget runs out inside it.
+type slowListRepo struct {
+	*reconnRepo
+	listed atomic.Bool
+}
+
+func (r *slowListRepo) Sources(ctx context.Context) ([]audit.Source, error) {
+	if !r.listed.Swap(true) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return r.reconnRepo.Sources(ctx)
+}
+
+func TestReconnectSaysWhatItHadNoTimeForWhenTheTimeEndsWhileListing(t *testing.T) {
+	repo := &slowListRepo{reconnRepo: newReconnRepo()}
+	saved := &reconnHistory{items: []history.Recent{savedRecent("saved-1", true)}, passwords: map[string]string{"saved-1": "pw"}}
+	h := reconnectHandler(t, repo.reconnRepo, saved, &reconnLinks{links: []sourcelinks.Link{linkTo("saved-1", "payroll")}})
+	h.repo = repo
+	failed := h.reconnectSaved(context.Background(), 20*time.Millisecond, nil)
+	if len(failed) != 1 || failed[0].Name != "payroll" || failed[0].Reason != reconnectOutOfTime {
+		t.Fatalf("failed = %+v", failed)
 	}
 }
 
