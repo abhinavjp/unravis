@@ -23,6 +23,8 @@
 
   const checking = $derived(machines.some((machine) => !flow.tests[machine] || flow.tests[machine].state === 'running'));
 
+  const checked = $derived(machines.filter((machine) => flow.tests[machine]?.state === 'done' || flow.tests[machine]?.state === 'failed').length);
+
   $effect(() => {
     const tests = flow.tests;
     if (machines.length && !flow.busy) untrack(() => { void flow.testAll(tests); });
@@ -34,6 +36,8 @@
 <section class="sv-block" aria-labelledby="sv-reach-title">
   <StepHeading id="sv-reach-title" title={T.reachTitle} purpose={T.reachLead} />
 
+  {#if machines.length > 1}<p class="sv-sub" role="status">{T.reachProgress(checked, machines.length)}</p>{/if}
+
   <div class="sv-machines">
     {#each machines as m (m)}
       {@const t = flow.tests[m]}
@@ -44,18 +48,18 @@
         <header><h4>{m}</h4>{#if t?.state === 'done' && t.result?.host.description}<span class="sv-sub">{t.result.host.description}</span>{/if}<span class="sv-sp"></span>
           {#if verdict}
             <span class="sv-chip sv-tone-{verdict === 'ready' ? 'ok' : verdict === 'none' ? 'bad' : 'pending'}">{verdict === 'ready' ? T.reachOkLine : verdict === 'partial' ? T.reachPartLine : verdict === 'empty' ? T.reachEmptyLine : T.reachNoneLine}</span>
-          {:else if !t || t.state === 'running'}<span class="sv-sub" role="status">{T.reachChecking}</span>{:else if t?.state === 'failed'}<span class="sv-chip sv-tone-bad">{T.reachNoAnswer}</span>{/if}
+          {:else if !t || t.state === 'running'}<span class="sv-sub" role="status">{flow.rateWaiting[m] ? T.reachRateWait : T.reachChecking}</span>{:else if t?.state === 'failed'}<span class="sv-chip sv-tone-bad">{T.reachNoAnswer}</span>{/if}
           <button type="button" class="secondary-button sv-small" disabled={d?.state === 'running' || t?.state === 'running' || !!flow.busy} onclick={() => find(m)}>{T.reachFind}</button>
           <button type="button" class="secondary-button sv-small" disabled={!t || t.state === 'running' || !!flow.busy} onclick={() => flow.testMachine(m)}>{T.reachRecheck}</button>
         </header>
-        <ReachChecks test={t} {folderCount} />
+        <ReachChecks test={t} {folderCount} limited={!!flow.rateWaiting[m]} />
         {#if t?.state === 'failed' && t.failure}
           <p class="sv-in sv-bad" role="alert">{failureText(t.failure)}</p>
         {/if}
 
         {#if d && (found.length > 0 || asked[m] || (verdict && verdict !== 'ready'))}
           <div class="sv-found" aria-live="polite">
-            {#if d.state === 'running'}<p class="sv-sub" role="status">{T.reachFinding}</p>
+            {#if d.state === 'running'}<p class="sv-sub" role="status">{flow.rateWaiting[m] ? T.reachRateWait : T.reachFinding}</p>
             {:else if d.state === 'failed'}<p class="sv-bad" role="alert">{T.reachFoundFailed}{#if d.failure} {failureText(d.failure)}{/if}</p>
             {:else if found.length > 0}
               <h5>{T.reachFoundHeading}</h5>
