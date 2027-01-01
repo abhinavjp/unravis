@@ -14,7 +14,7 @@ Read-time only, in the server's series answer (`bbSeriesAnswer`, the one answer 
 
 The deadlock counter key is `sqlHost.<instance>.deadlocksPerSec`, with the instance named by `sqlInstanceLabel` (`internal/blackbox/sqlhost.go`): `sqlHost.MSSQLSERVER.deadlocksPerSec` for a default instance, `sqlHost.<NAME>.deadlocksPerSec` for a named one. It is PDH `Locks(_Total)\Number of Deadlocks/sec` (`sqlhost.go`, field `deadlocksPerSec`), a rate in every profile, Standard included.
 
-Decisions built as recommended while still open: D-2 (both sources, no double count: a file time in a reading's interval suppresses the counter marker) and D-6 (`planSeen`, "a new plan was seen", both plan codes listed). D-7 A (owner, 2026-12-08) does not change this read side.
+Decisions as the owner answered them (23 Dec 2026), built 1 Jan 2027: D-2 (both sources, no double count: a counter marker carries `about`, the rate times one recorder interval less the exact times of the same instance in it, and is left out only when they account for all of them; an unknown instance takes each exact time off a reading's total once) and D-6 A (`planSeen`, "a new plan was seen", with `newPlan` and `planBefore`). The about number reads no more than before: the rate and times are in samples already read. D-7 A (owner, 2026-12-08) does not change this read side.
 
 ## Budget
 

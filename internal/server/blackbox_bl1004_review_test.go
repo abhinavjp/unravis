@@ -48,7 +48,7 @@ func TestBL1004FileTimeSuppressesOnlyTheSameInstance(t *testing.T) {
 	for m := 0; m <= 10; m++ {
 		var def, named float64
 		if m == 8 {
-			def, named = 0.05, 0.05
+			def, named = 1.0/60, 1.0/60 // one deadlock each in the minute's reading
 		}
 		host = append(host, blackbox.Sample{V: 1, Run: "r", Seq: uint64(m + 1), T: at(m), SQLHost: &blackbox.SQLHostGroup{Instances: []blackbox.SQLHostInstance{
 			{Instance: "MSSQLSERVER", DeadlocksPerSec: bl1004Counter(def)}, {Instance: "SQL2022", DeadlocksPerSec: bl1004Counter(named)}}}})
@@ -65,13 +65,15 @@ func TestBL1004FileTimeSuppressesOnlyTheSameInstance(t *testing.T) {
 		t.Fatalf("SQL2022 watched: deadlock-seen = %v, want minute 8 for the default instance", seen)
 	}
 	// Only one instance counted: its file time covers it, no counter marker.
-	one := bl1004Host(10, true, map[int]float64{8: 0.05})
+	one := bl1004Host(10, true, map[int]float64{8: 1.0 / 60})
 	if seen := bl1004Marks(bl1004Answer(blackbox.Manifest{}, one, sql), bbMarkDeadlockSeen); len(seen) != 0 {
 		t.Fatalf("same instance: deadlock-seen = %v, want none", seen)
 	}
-	// A service reached by port only: its instance is not known, so a file time covers every instance's counter (no double count).
-	if seen := bl1004Marks(bl1004Answer(blackbox.Manifest{Probe: blackbox.Probe{Port: 1533}}, host, sql), bbMarkDeadlockSeen); len(seen) != 0 {
-		t.Fatalf("port only: deadlock-seen = %v, want none", seen)
+	// A service reached by port only: its instance is not known, so the file time may be either instance's deadlock. It is taken
+	// off the reading's total once (BL-1004 D-2): two counted, one exact, so the reading stands for about 1 more.
+	pa := bl1004Answer(blackbox.Manifest{Probe: blackbox.Probe{Port: 1533}}, host, sql)
+	if seen := bl1004Marks(pa, bbMarkDeadlockSeen); len(seen) != 1 || !seen[0].Equal(at(8)) || bl1004About(pa, at(8)) != 1 {
+		t.Fatalf("port only: deadlock-seen = %v (about %d), want minute 8 with about 1", seen, bl1004About(pa, at(8)))
 	}
 }
 

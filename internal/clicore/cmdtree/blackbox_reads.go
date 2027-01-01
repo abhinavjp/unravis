@@ -115,7 +115,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
 		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id, level and, when recorded, the source; it holds no path or address). Event ids: CHANNEL, SOURCE (the Windows provider that logged it, from the recorder's fixed list; \"unlisted source\" for one the list does not name, \"source not read\" when the recorder could not read its name, - on older recordings that did not record it), EVENT ID, LEVEL, COUNT (how often it was logged), FIRST and LAST (the earliest and the latest time the recorder gave for the row in the window, UTC, exact to one recording round; left out when the recording holds no time) and MEANING (one plain line on what it usually means). " +
 		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker and its MEANING, the fixed sentence on what the recorder noted or else the title the app's What happened gives it (for example Clean stop and restart, Held back: a reading with the reason, or a reading read less often by design). " +
-		"SQL Server deadlocks are markers too: kind deadlock (an exact deadlock time, read from SQL Server's own log) and kind deadlock-seen (a reading in which SQL Server's deadlock counter rose, so the time is that of the reading). The app keeps the newest 50 of them, and 'unravis blackbox series --group sqlDmv.health' says how many there were. At most 100 markers are listed; when there are more, the deadlock markers are kept first and a line says the list was cut. " +
+		"SQL Server deadlocks are markers too: kind deadlock (an exact deadlock time, read from SQL Server's own log) and kind deadlock-seen (a reading in which SQL Server's deadlock counter rose, so the time is that of the reading; its meaning says about how many deadlocks it stands for beyond those with an exact time in that reading). The app keeps the newest 50 of them, and 'unravis blackbox series --group sqlDmv.health' says how many there were. At most 100 markers are listed; when there are more, the deadlock markers are kept first and a line says the list was cut. " +
 		"Service changes: one row for each change of a Windows service you watch, oldest first: TIME (UTC, the reading that first saw the change: the service changed between that reading and the one before, so a very fast restart can be missed), " +
 		"SERVICE (its short name, such as W3SVC; text written by the monitored host, never a path, command line or account), CHANGED TO (the new state in words: running, stopped, paused, starting, stopping, resuming, pausing or not installed, then the state before it when an earlier reading of the same recorder run is in the window, and for a stop the exit code Windows kept, 0 being a normal stop), " +
 		"RESTART (yes when the recorder counted the service coming up again, no when it did not, - when no earlier reading of the same recorder run is in the window; the count starts again at every recorder start, and a pause and resume is not one) and its RECORD ID. At most the newest 100 changes are listed; a line under the table says when the list was cut. 'unravis blackbox series --group services' draws the same states as lines. " +
@@ -692,6 +692,8 @@ type bbSeriesSQL struct {
 		PlansMore  int     `json:"plansMore"`
 		PlanSeen   bool    `json:"planSeen"`
 		PlanSeenAt bbStamp `json:"planSeenAt"`
+		NewPlan    string  `json:"newPlan"`
+		PlanBefore string  `json:"planBefore"`
 	} `json:"topStatements"`
 	TopStatementsState  string `json:"topStatementsState"`
 	DeadlocksState      string `json:"deadlocksState"`
@@ -699,7 +701,9 @@ type bbSeriesSQL struct {
 	DeadlocksTotal      int    `json:"deadlocksTotal"`
 	DeadlockMarkers     int    `json:"deadlockMarkers"`
 	DeadlockSeenMarkers int    `json:"deadlockSeenMarkers"`
-	DroppedRows         int    `json:"droppedRows"`
+	// BL-1004 D-2: roughly how many deadlocks the deadlock-seen markers stand for (0 from an app that does not send it).
+	DeadlocksCountedAbout int `json:"deadlocksCountedAbout"`
+	DroppedRows           int `json:"droppedRows"`
 }
 
 // The sentences of the states (spec REQ-043, the words the web panel uses).
@@ -742,6 +746,24 @@ func bbSQLTopAndDeadlocks(w io.Writer, s *bbSeriesSQL) error {
 		if err := clicore.WriteTable(w, bbTopHeader, rows); err != nil {
 			return err
 		}
+		// Decision D-6 A: "A new plan was seen", with both codes.
+		for _, r := range s.TopStatements {
+			if !r.PlanSeen || r.NewPlan == "" {
+				continue
+			}
+			say := "A new plan was seen for " + r.QHash
+			if at := r.PlanSeenAt.String(); at != "" {
+				say += " at " + at
+			}
+			if r.PlanBefore != "" {
+				say += ": " + r.PlanBefore + " before, " + r.NewPlan + " after."
+			} else {
+				say += ": " + r.NewPlan + " (the plan before it is not in this range)."
+			}
+			if err := writeLine(w, say); err != nil {
+				return err
+			}
+		}
 	}
 	var notes []string
 	if say := bbTopStateWords[s.TopStatementsState]; say != "" {
@@ -757,7 +779,15 @@ func bbSQLTopAndDeadlocks(w io.Writer, s *bbSeriesSQL) error {
 	line := "\nDeadlocks:"
 	bare := len(line)
 	if s.DeadlockMarkers+s.DeadlockSeenMarkers > 0 {
-		line += " " + itoa(s.DeadlockMarkers) + " with an exact time, " + itoa(s.DeadlockSeenMarkers) + " counted by SQL Server in a reading (time approximate)."
+		counted := s.DeadlockSeenMarkers
+		if s.DeadlocksCountedAbout > counted {
+			counted = s.DeadlocksCountedAbout // BL-1004 D-2: each counter marker stands for about its own number
+		}
+		about := ""
+		if counted > 0 {
+			about = "about "
+		}
+		line += " " + itoa(s.DeadlockMarkers) + " with an exact time, " + about + itoa(counted) + " counted by SQL Server in a reading (time approximate)."
 	}
 	if say := bbDeadlockStateWords[s.DeadlocksState]; say != "" {
 		line += " " + say
@@ -813,6 +843,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 			HeldReason   string  `json:"heldReason"`
 			Group        string  `json:"group"`
 			EverySeconds int     `json:"everySeconds"`
+			About        int     `json:"about"`
 		} `json:"markers"`
 		HostBreaks []struct {
 			RecordID string  `json:"recordId"`
@@ -923,6 +954,9 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		meaning := m.Detail
 		if meaning == "" {
 			meaning = bbMarkerMeaning(m.Kind, m.Restart, m.HeldReason, m.Group, m.EverySeconds)
+		}
+		if m.Kind == "deadlock-seen" && m.About > 0 {
+			meaning = bbDeadlockSeenMeaning(m.About)
 		}
 		ma = append(ma, []string{m.T.String(), m.Kind, meaning, m.RecordID})
 	}
@@ -1370,6 +1404,14 @@ var (
 	bbHeldChips = map[string]string{"own-cpu": "recorder at its limit", "read-cap": "recorder at its limit", "own-heap": "recorder's own memory",
 		"own-private": "recorder's own memory", "still-running": "last read still running", "failing": "will retry"}
 )
+
+// bbDeadlockSeenMeaning is the meaning of a deadlock-seen marker that says roughly how many deadlocks it stands for (BL-1004 D-2).
+func bbDeadlockSeenMeaning(about int) string {
+	if about == 1 {
+		return "SQL Server counted about 1 deadlock in this reading with no exact time (time is approximate)."
+	}
+	return "SQL Server counted about " + itoa(about) + " deadlocks in this reading with no exact time (time is approximate)."
+}
 
 // bbMarkerMeaning is the title the app's What happened gives a marker (BL-AUD-081): Clean stop and restart, Held back: a reading with
 // the reason's chip, a reading read less often by design, or the note's own title. Empty for a kind the app has no title for.

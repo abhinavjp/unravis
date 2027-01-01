@@ -15,7 +15,7 @@ export const SQL_TOP_TEXT = {
   joined: 'This range was read in parts. A statement that was not among the heaviest 20 of a part is missing that part\'s figures.',
   noText: 'Statement text is never shown; procedure and function names are not recorded yet.',
   deadlocks: 'Deadlocks',
-  deadlockRows: (exact: number, seen: number) => exact + ' with an exact time, ' + seen + ' counted by SQL Server in a reading (time approximate). What happened lists them.',
+  deadlockRows: (exact: number, seen: number) => exact + ' with an exact time, ' + (seen > 0 ? 'about ' : '') + seen + ' counted by SQL Server in a reading (time approximate). What happened lists them.',
   deadlockNone: 'No deadlock in this range. SQL Server was read.',
   deadlockCounterOnly: "No deadlock counted in this range; only SQL Server's counter is read on this setting, so exact times are not recorded.",
   deadlockNotRecorded: 'Deadlocks are not recorded for this range.',
@@ -26,5 +26,7 @@ export const SQL_TOP_TEXT = {
   markSeenTitle: 'Deadlock counted',
   markDetail: 'A deadlock happened here: SQL Server stopped one of two sessions that were waiting on each other.',
   markSeenDetail: 'SQL Server counted a deadlock in this reading (time is approximate).',
+  /** BL-1004 D-2: a counter marker that says roughly how many deadlocks it stands for, beyond those with an exact time. */
+  markSeenDetailAbout: (n: number) => 'SQL Server counted about ' + n + (n === 1 ? ' deadlock' : ' deadlocks') + ' in this reading with no exact time (time is approximate).',
   lane: 'Deadlocks'
 };

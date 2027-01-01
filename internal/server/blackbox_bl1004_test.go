@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -104,8 +105,8 @@ func TestBL1004DeadlockMarkersFromFileTimes(t *testing.T) {
 }
 
 func TestBL1004DeadlockSeenFromCounter(t *testing.T) {
-	// The counter counted a deadlock in the readings of minutes 5 and 8; the file holds a time inside minute 8's interval only.
-	host := bl1004Host(10, true, map[int]float64{5: 0.02, 8: 0.05})
+	// The counter counted one deadlock in the readings of minutes 5 and 8; the file holds a time inside minute 8's interval only.
+	host := bl1004Host(10, true, map[int]float64{5: 0.02, 8: 1.0 / 60})
 	sql := &bbSQLRead{Samples: []blackbox.SQLSample{bl1004Deadlocks(at(10), at(7).Add(30*time.Second))}}
 	a := bl1004Answer(blackbox.Manifest{}, host, sql)
 	seen := bl1004Marks(a, bbMarkDeadlockSeen)
@@ -124,10 +125,97 @@ func TestBL1004DeadlockSeenFromCounter(t *testing.T) {
 		t.Fatalf("counter only: deadlock-seen = %v, want minutes 5 and 8", seen)
 	}
 	// The first reading of the window has no previous reading in hand: its interval is one cadence long.
-	host = bl1004Host(3, true, map[int]float64{0: 1})
+	host = bl1004Host(3, true, map[int]float64{0: 1.0 / 60})
 	a = bl1004Answer(blackbox.Manifest{}, host, &bbSQLRead{Samples: []blackbox.SQLSample{bl1004Deadlocks(at(3), sqlSeriesT0.Add(-30*time.Second))}})
 	if seen := bl1004Marks(a, bbMarkDeadlockSeen); len(seen) != 0 {
 		t.Fatalf("first reading with a file time in its interval: deadlock-seen = %v, want none", seen)
+	}
+}
+
+// Owner decision D-2 (23 Dec 2026): a counter marker says roughly how many deadlocks it stands for, and is left out only when the
+// exact times in its reading account for all of them.
+func TestBL1004DeadlockSeenSaysAbout(t *testing.T) {
+	// Minute 8's reading counted about 3 (0.05 a second over 60 s); one has an exact time in that interval, so the marker stands
+	// for about 2. Minute 5 counted about 1 with no exact time.
+	host := bl1004Host(10, true, map[int]float64{5: 0.02, 8: 0.05})
+	sql := &bbSQLRead{Samples: []blackbox.SQLSample{bl1004Deadlocks(at(10), at(7).Add(30*time.Second))}}
+	a := bl1004Answer(blackbox.Manifest{}, host, sql)
+	about := map[time.Time]int{}
+	for _, m := range a.Markers {
+		if m.Kind == bbMarkDeadlockSeen {
+			about[m.T] = m.About
+		} else if m.About != 0 {
+			t.Fatalf("marker %+v of another kind carries about", m)
+		}
+	}
+	if len(about) != 2 || about[at(5)] != 1 || about[at(8)] != 2 {
+		t.Fatalf("deadlock-seen about = %v, want minute 5: 1 and minute 8: 2", about)
+	}
+	// Three exact times in minute 8's interval account for all three: no counter marker there.
+	sql = &bbSQLRead{Samples: []blackbox.SQLSample{bl1004Deadlocks(at(10), at(7).Add(10*time.Second), at(7).Add(20*time.Second), at(7).Add(30*time.Second))}}
+	a = bl1004Answer(blackbox.Manifest{}, host, sql)
+	if seen := bl1004Marks(a, bbMarkDeadlockSeen); len(seen) != 1 || !seen[0].Equal(at(5)) {
+		t.Fatalf("all accounted for: deadlock-seen = %v, want only minute 5", seen)
+	}
+	// A tiny rate above 0 still stands for at least one deadlock.
+	if n := bbDeadlocksInReading(0.001, time.Minute); n != 1 {
+		t.Fatalf("bbDeadlocksInReading(0.001, 1m) = %d, want 1", n)
+	}
+	if n := bbDeadlocksInReading(0, time.Minute); n != 0 {
+		t.Fatalf("bbDeadlocksInReading(0, 1m) = %d, want 0", n)
+	}
+}
+
+// bl1004About is the about of the deadlock-seen marker at t (0 when there is none).
+func bl1004About(a bbSeriesAnswer, t time.Time) int {
+	for _, m := range a.Markers {
+		if m.Kind == bbMarkDeadlockSeen && m.T.Equal(t) {
+			return m.About
+		}
+	}
+	return 0
+}
+
+// The rate covers the recorder's own last interval: after a gap, a new recorder run or a clock that went back, a reading stands
+// for one cadence, never the whole gap. Two instances at one reading add up. A rate from the recording that is not a number, or
+// huge, is not believed.
+func TestBL1004DeadlockSeenEdges(t *testing.T) {
+	one := 1.0 / 60
+	var seq uint64
+	reading := func(m int, run string, rates ...float64) blackbox.Sample {
+		seq++
+		s := blackbox.Sample{V: 1, Run: run, Seq: seq, T: at(m), SQLHost: &blackbox.SQLHostGroup{}}
+		for i, r := range rates {
+			s.SQLHost.Instances = append(s.SQLHost.Instances, blackbox.SQLHostInstance{Instance: []string{"MSSQLSERVER", "SQL2022"}[i], DeadlocksPerSec: bl1004Counter(r)})
+		}
+		return s
+	}
+	cases := []struct {
+		name string
+		host []blackbox.Sample
+		want int
+	}{
+		{"gap of 9 minutes", []blackbox.Sample{reading(0, "r", 0), reading(9, "r", one)}, 1},
+		{"new recorder run", []blackbox.Sample{reading(0, "a", 0), reading(1, "b", one)}, 1},
+		{"two instances add up", []blackbox.Sample{reading(0, "r", 0, 0), reading(9, "r", one, 2*one)}, 3},
+		{"huge rate", []blackbox.Sample{reading(0, "r", 0), reading(9, "r", 1e300)}, bbMaxDeadlocksAbout},
+	}
+	for _, c := range cases {
+		a := bl1004Answer(blackbox.Manifest{}, c.host, nil)
+		if got := bl1004About(a, at(9)) + bl1004About(a, at(1)); got != c.want {
+			t.Errorf("%s: about = %d, want %d (%v)", c.name, got, c.want, a.Markers)
+		}
+	}
+	// The clock went back: the reading at minute 4 follows one at minute 5. It stands for one cadence (about 1), and the two exact
+	// times in (3, 4] account for it: no marker, and the exact times never raise the count.
+	host := []blackbox.Sample{reading(5, "r", 0), reading(4, "r", one)}
+	host[1].Seq = 7
+	sql := &bbSQLRead{Samples: []blackbox.SQLSample{bl1004Deadlocks(at(10), at(3).Add(20*time.Second), at(3).Add(40*time.Second))}}
+	if got := bl1004About(bl1004Answer(blackbox.Manifest{}, host, sql), at(4)); got != 0 {
+		t.Errorf("clock back: about = %d, want no marker", got)
+	}
+	if n := bbDeadlocksInReading(math.NaN(), time.Minute); n != 0 {
+		t.Errorf("NaN rate: %d, want 0", n)
 	}
 }
 
@@ -390,5 +478,63 @@ func TestBL1004GoldenAnswer(t *testing.T) {
 	// The file is compared without carriage returns, so a Windows checkout that turned LF into CRLF still matches.
 	if !bytes.Equal(bytes.ReplaceAll(want, []byte("\r\n"), []byte("\n")), got) {
 		t.Fatalf("answer differs from %s (regenerate with UPDATE_GOLDEN=1 and read the diff):\n%s", bl1004Golden, got)
+	}
+}
+
+// Decision D-6 A: a new plan names both codes, the plan seen and the one the statement ran with just before it.
+func TestBL1004NewPlanNamesBothCodes(t *testing.T) {
+	s1 := "0x1A2B3C4D5E6F7081"
+	pa, pb, pc := "0xAAAA000000000001", "0xBBBB000000000002", "0xCCCC000000000003"
+	// pa at minute 5, pb at minute 10, pa again at minute 15, then a fresh pc at minute 20: the plan before pc is pa (ran last).
+	samples := []blackbox.SQLSample{
+		{T: at(5), Kind: "qhash", QHashes: []bbsql.QHash{{Hash: s1, PlanHash: pa, CPUUs: 10, Execs: 1}}},
+		{T: at(10), Kind: "qhash", QHashes: []bbsql.QHash{{Hash: s1, PlanHash: pb, CPUUs: 10, Execs: 1}}},
+		{T: at(15), Kind: "qhash", QHashes: []bbsql.QHash{{Hash: s1, PlanHash: pa, CPUUs: 10, Execs: 1}}},
+		{T: at(20), Kind: "qhash", QHashes: []bbsql.QHash{{Hash: s1, PlanHash: pc, PlanCreated: at(19).Unix(), CPUUs: 10, Execs: 1}}},
+	}
+	rows, _ := bbTopStatements(samples)
+	if len(rows) != 1 || !rows[0].PlanSeen || rows[0].NewPlan != pc || rows[0].PlanBefore != pa {
+		t.Fatalf("row %+v, want new plan %s after %s", rows, pc, pa)
+	}
+	// A flip flagged by the recorder in the statement's first row of the window: the plan before it is not in the window.
+	rows, _ = bbTopStatements([]blackbox.SQLSample{
+		{T: at(5), Kind: "qhash", QHashes: []bbsql.QHash{{Hash: s1, PlanHash: pc, PlanChange: true, PlanCreated: at(4).Unix(), Plans: 2}}},
+		{T: at(10), Kind: "qhash", QHashes: []bbsql.QHash{{Hash: s1, PlanHash: pc, CPUUs: 10, Execs: 1}}}})
+	if len(rows) != 1 || rows[0].NewPlan != pc || rows[0].PlanBefore != "" {
+		t.Fatalf("row %+v, want new plan %s with no plan before", rows, pc)
+	}
+	// Rows of one sample in either order: plan pa ran at minutes 5 and 10, and a fresh pb appeared at minute 10. pb's plan before is
+	// pa whatever the order of the minute-10 rows.
+	for _, order := range [][2]string{{pa, pb}, {pb, pa}} {
+		row := func(p string) bbsql.QHash {
+			q := bbsql.QHash{Hash: s1, PlanHash: p, CPUUs: 10, Execs: 1}
+			if p == pb {
+				q.PlanCreated = at(9).Unix()
+			}
+			return q
+		}
+		rows, _ := bbTopStatements([]blackbox.SQLSample{
+			{T: at(5), Kind: "qhash", QHashes: []bbsql.QHash{row(pa)}},
+			{T: at(10), Kind: "qhash", QHashes: []bbsql.QHash{row(order[0]), row(order[1])}}})
+		if len(rows) != 1 || rows[0].NewPlan != pb || rows[0].PlanBefore != pa {
+			t.Errorf("rows in order %v: %+v, want new plan %s after %s", order, rows, pb, pa)
+		}
+	}
+	// Two flagged new plans of one statement at the same time: the smaller code, whatever the order.
+	for _, order := range [][2]string{{pb, pc}, {pc, pb}} {
+		flip := func(p string) bbsql.QHash {
+			return bbsql.QHash{Hash: s1, PlanHash: p, PlanChange: true, PlanCreated: at(4).Unix(), Plans: 2}
+		}
+		rows, _ := bbTopStatements([]blackbox.SQLSample{
+			{T: at(5), Kind: "qhash", QHashes: []bbsql.QHash{flip(order[0]), flip(order[1])}},
+			{T: at(10), Kind: "qhash", QHashes: []bbsql.QHash{{Hash: s1, PlanHash: pc, CPUUs: 10, Execs: 1}}}})
+		if len(rows) != 1 || rows[0].NewPlan != pb {
+			t.Errorf("flips in order %v: %+v, want new plan %s", order, rows, pb)
+		}
+	}
+	// No new plan: neither code.
+	rows, _ = bbTopStatements(samples[:1])
+	if len(rows) != 1 || rows[0].PlanSeen || rows[0].NewPlan != "" || rows[0].PlanBefore != "" {
+		t.Fatalf("row %+v, want no new plan", rows)
 	}
 }

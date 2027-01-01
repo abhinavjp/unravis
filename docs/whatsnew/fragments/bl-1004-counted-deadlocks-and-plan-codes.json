@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Counted deadlocks say how many, and a new plan names both plans",
+  "highlights": [
+    {
+      "label": "Charts",
+      "text": "A deadlock that SQL Server counted without an exact time now says about how many it stands for, and is shown unless the exact times in that reading account for all of them."
+    }
+  ],
+  "changes": [
+    "Charts > What happened: a counted deadlock says \"SQL Server counted about N deadlocks in this reading with no exact time\", and the Top statements deadlock line adds them up.",
+    "Command line, AI tools and Code mode: the Blackbox events answer gives each counted deadlock its rough number (`about`), and the series answer says \"A new plan was seen\" with the plan before and the new plan (`newPlan`, `planBefore`)."
+  ]
+}
