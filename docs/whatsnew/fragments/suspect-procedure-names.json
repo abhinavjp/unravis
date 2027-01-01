@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Suspects can name the stored procedure",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "Where procedure names are switched on (off by default), a blocking, plan change or query cost suspect now says which procedure the query belongs to."
+    }
+  ]
+}
