@@ -178,6 +178,10 @@ func TestDoctorStopIsAnErrorNotAFinding(t *testing.T) {
 
 // The owner's own words are shown to the person: a free text or a long version is refused, not printed.
 func TestHelloTextIsClosed(t *testing.T) {
+	// The subject is what is refused, not how fast: on a busy runner the real wait ran out first.
+	old := doctorAttachWait
+	doctorAttachWait = time.Minute
+	t.Cleanup(func() { doctorAttachWait = old })
 	for name, mut := range map[string]func(map[string]any){
 		"owner text":     func(m map[string]any) { m["owner"] = "x\x1b[2J\r\nTOKEN=abc" },
 		"unknown owner":  func(m map[string]any) { m["owner"] = "other" },
