@@ -1,0 +1,10 @@
+{
+  "slug": "blackbox-coverage",
+  "packets": [
+    {
+      "id": "P-1186-gate",
+      "what": "the gate module, fixtures, contract and README: built by a hub job, then edited and reviewed in the session (accepted differences, picker controls, three screen fixes)",
+      "hubJob": 113951
+    }
+  ]
+}
