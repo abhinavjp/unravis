@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "item": "external3-ws3-r5-words",
+  "title": "SWP-1213-5, SWP-1206-4: approved screen wording (round 5)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:18:40.392Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:18:40.392Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:18:40.392Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:18:40.392Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:18:40.392Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:3912a74"
+          ],
+          "rev": "3912a74c2cfd8164ed68e584674598009e55bec4",
+          "at": "2026-12-25T08:40:11.000Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:3912a74"
+          ],
+          "rev": "3912a74c2cfd8164ed68e584674598009e55bec4",
+          "at": "2026-12-25T08:40:19.491Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-25T08:40:19.491Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:18:40.392Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:18:40.392Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-25T08:18:40.392Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "SWP-1213-5, SWP-1206-4: approved screen wording (round 5)"
+    },
+    {
+      "at": "2026-12-25T08:18:40.392Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T08:18:40.392Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T08:18:40.392Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T08:18:40.392Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T08:18:40.392Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T08:18:40.392Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external3/ws3-r5-words\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-25T08:40:11.000Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T08:40:19.491Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external3/ws3-r5-words",
+    "thread": null,
+    "backlog": []
+  }
+}

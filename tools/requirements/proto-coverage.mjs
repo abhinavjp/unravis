@@ -6,7 +6,7 @@
 //   node tools/requirements/proto-coverage.mjs --exe <unravis.exe> [--json out.json] [prototype.html ...]
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const norm = s => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ')
+export const norm = s => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ')
   .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\\u2019/g, "'").replace(/\\(['"`])/g, '$1').replace(/\s+/g, ' ').trim().toLowerCase();
 
 const TAGS = 'button|label|h[1-6]|th|legend|summary|option|a|figcaption|dt|caption|li|p|span|div|td';

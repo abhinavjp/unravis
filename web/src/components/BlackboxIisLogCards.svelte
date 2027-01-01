@@ -239,7 +239,7 @@
             {#if o}
               {#if unread}
                 <div class="reason bad">{@render icon('bad')}<div class="ra"><span>{IIS_FLAG.flagUnreadable.text}</span>
-                  <details class="fold"><summary>{T.whatToCheck}</summary><ol><li>{T.check1}</li><li>{T.check2}</li><li>{T.check3}</li></ol></details></div></div>
+                  <details class="fold"><summary>{T.whatToCheck}</summary><ol><li>{T.check1}</li><li>{T.check2}</li><li>{T.checkFolder}</li><li>{T.check3}</li></ol></details></div></div>
               {:else}
                 <p class="verdict">{siteVerdict(s, when)}</p>
                 {@const strips = siteStrips(s, ps)}

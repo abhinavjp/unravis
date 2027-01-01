@@ -118,6 +118,10 @@ export const BBW_TEXT = {
   noteIntro: (server: string): string => 'Unravis Blackbox on the server "' + server + '" needs help with:',
   noteLine: (area: string, say: string): string => '- ' + area + ': ' + say,
   noteThanks: 'Thank you.',
+  // How the admin finds the cause on that server: the recorder's own read-only check (owner, 25 Dec 2026, cmsg_01DwkXosespyiK2P96Piv7XHJiFEh9xUoYPyXztNwcjZCi: "Add the check command").
+  noteCheckLead: (server: string): string => 'To find out what is wrong, open PowerShell as administrator on ' + server + ' and run:',
+  noteCheckCommand: '    unravis-blackbox doctor',
+  noteCheckSend: 'It only reads and changes nothing. Please send me what it prints.',
   // "Copy a Redis security note" (Redis on another server): prototype `redisNote`.
   redisNoteIntro: (server: string, host: string, port: string): string => 'Unravis Blackbox on the server "' + server + '" wants to read Redis on ' + host + ', port ' + port + '. It only reads.',
   /** Said in place of the server name when the typed Server box did not hold a plain host name (BL-1205). */
@@ -141,6 +145,7 @@ export function blackboxWholeCopyEntries(): LintEntry[] {
         : id === 'redisNoteIntro' ? T.redisNoteIntro('web', 'redis.example.test', '6379')
         : id === 'redisNoteAsk' ? T.redisNoteAsk('web')
         : id === 'requestIntro' ? T.requestIntro('web', 'SQL Server')
+        : id === 'noteCheckLead' ? T.noteCheckLead('web-e')
         : (fn as (a: string) => string)('Redis');
     }
     return { id: 'whole.' + id, text };
