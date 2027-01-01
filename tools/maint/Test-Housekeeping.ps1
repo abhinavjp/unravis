@@ -347,6 +347,23 @@ try {
         Check ($env:GOCACHE -eq $envBefore) 'go cache: GOCACHE is restored after the call'
     } else { Write-Host 'skip  go clean path (go is not installed)' }
 
+    # a release between two builds has no go process: its lock alone stops the clean
+    $relDir = Join-Path $base 'release-data'
+    New-Item -ItemType Directory -Force -Path $relDir | Out-Null
+    $savedRel = $env:UNRAVIS_RELEASE_DATA
+    $env:UNRAVIS_RELEASE_DATA = $relDir
+    try {
+        foreach ($n in 'release.lock', 'run.lock') {
+            New-FakeCache $big 8
+            $held = [IO.File]::Open((Join-Path $relDir $n), 'OpenOrCreate', 'ReadWrite', 'None')
+            try { $g = Invoke-GoCacheClean -DoApply $true -LimitGB $lim -Running @() -Locations @([pscustomobject]@{ Label = 'pkg-big'; Path = $big }) -UseGo $false 6>$null }
+            finally { $held.Dispose() }
+            Check ((Test-Path (Join-Path $big '3f\x-d')) -and (($g.Locations | Where-Object Label -eq 'pkg-big').Status -eq 'busy') -and $g.FreedBytes -eq 0) "go cache: nothing is cleaned while a release holds $n"
+        }
+        $g = Invoke-GoCacheClean -DoApply $true -LimitGB $lim -Running @() -Locations @([pscustomobject]@{ Label = 'pkg-big'; Path = $big }) -UseGo $false 6>$null
+        Check (-not (Test-Path (Join-Path $big '3f\x-d'))) 'go cache: lock files nobody holds do not stop the clean'
+    } finally { $env:UNRAVIS_RELEASE_DATA = $savedRel }
+
     New-FakeCache $big 8
     $goBusy = @('C:\Program Files\Go\bin\go.exe test ./...')
     $g = Invoke-GoCacheClean -DoApply $true -LimitGB $lim -Running $goBusy -Locations @([pscustomobject]@{ Label = 'pkg-big'; Path = $big }, [pscustomobject]@{ Label = 'pkg-huge'; Path = $huge }) -UseGo $false 6>$null
