@@ -380,8 +380,8 @@ type BlackboxSQL struct {
 type BlackboxUpdate struct {
 	State   string     `json:"state"`
 	Checked *time.Time `json:"checked,omitempty"`
-	// Reason says why self-update is off (BL-763), as a fixed code: turned-off, development-build, no-trusted-keys or
-	// could-not-start.
+	// Reason says why self-update is off (BL-763), as a fixed code: turned-off, development-build, no-trusted-keys,
+	// could-not-start, or recorder-too-old (a recorder from before it could say why).
 	Reason string `json:"reason,omitempty"`
 }
 

@@ -17,6 +17,7 @@ import (
 
 var localTimeTools = map[string]bool{
 	"audit_get_timeline": true, "audit_compare_timelines": true, "audit_get_requests": true, "audit_get_slowest": true, "audit_get_activity": true,
+	"audit_get_patterns": true, "audit_get_stall_minutes": true, "audit_get_call_trace": true,
 }
 
 var localZoneSchema = map[string]any{"type": "string", "pattern": "^[A-Za-z0-9_/+-]{1,64}$",

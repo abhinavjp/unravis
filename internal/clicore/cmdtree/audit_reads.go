@@ -113,7 +113,7 @@ var readSpecs = []readSpec{
 			{"idle-gaps", "idleGaps", "also read the quiet-gap bands (reads every request: not on a live source)", kBool, false},
 			{"time-zone", "timeZone", "IANA zone that cuts the days of the step change, such as Europe/London (unset: UTC)", kString, false},
 			{"step-start", "stepStart", "start of the step-change window (RFC 3339); the one extra window, give with --step-end, at most 120 days", kTime, false},
-			{"step-end", "stepEnd", "end of the step-change window (RFC 3339); give with --step-start", kTime, false}},
+			{"step-end", "stepEnd", "end of the step-change window (RFC 3339); give with --step-start", kTime, false}, {"zone", "zone", zoneLocalUsage, kString, false}},
 		table: patternsTable},
 }
 

@@ -372,6 +372,7 @@ func MakeBundle(cfg Config, now time.Time, o BundleOptions) (res BundleResult, e
 		}
 	}
 	if raw, rerr := os.ReadFile(filepath.Join(cfg.Folder, ManifestName)); rerr == nil && len(raw) < 4<<20 {
+		raw = withProgress(raw, cfg.Folder)
 		if err := add("recorder-manifest.json", strings.NewReader(string(raw))); err != nil {
 			return fail(err)
 		}

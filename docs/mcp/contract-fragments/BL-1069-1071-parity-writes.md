@@ -1,0 +1,1 @@
+BL-1069 and BL-1071 (GAP-52, GAP-58): adds the draft-only tool `ledger_draft` (a theory or a checklist line and the command that would keep it; nothing is saved). `cases_plan` also plans `sampler_set`, `sampler_clear` and `environments_set`. No tool writes.
