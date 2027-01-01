@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/querytext"
 )
 
@@ -202,6 +203,9 @@ type SQLSettings struct {
 	// QueryStore is the opt-in Query Store reader: the SQL service also opens each user database that has Query Store on, one at a time,
 	// and keeps the numbers of its heaviest plans (bbsql, kind querystore). No profile turns it on. No text and no database name is kept.
 	QueryStore bool `json:"queryStore,omitempty"`
+	// ObjectNames is the opt-in object-name level (BL-1175): once an hour the SQL service also reads which procedure or function each heavy
+	// statement belongs to. Honoured only when Profile is "deep" and the Heaviest queries check (qhash) runs. Names are kept as read, never text.
+	ObjectNames bool `json:"objectNames,omitempty"`
 	// Auto is the opt-in automatic start (BL-692): after install-sql the service waits for the grant and starts the Standard checks by
 	// itself (Windows sign-in only). Absent means off. Write it only for a recorder that reports CapSQLAutoStart.
 	Auto bool `json:"auto,omitempty"`
@@ -213,12 +217,21 @@ func (c Config) SQLAutoStart() bool { return c.SQL != nil && c.SQL.Auto }
 // SQLQueryStore says whether the Query Store reader is on.
 func (c Config) SQLQueryStore() bool { return c.SQL != nil && c.SQL.QueryStore }
 
+// SQLObjectNames says whether the procedure and function names of the heaviest statements are read: the flag, the deep profile, and the
+// Heaviest queries check whose statements they name.
+func (c Config) SQLObjectNames() bool {
+	return c.SQL != nil && c.SQL.ObjectNames && c.SQLProfileName() == SQLProfileDeep && slices.Contains(c.SQLEffectiveExtras(), "qhash")
+}
+
 // SQLRecordedOptionalKinds is every optional kind this SQL service records: the effective extras, and the kinds that have a setting of
 // their own (bbsql.FlagKinds).
 func (c Config) SQLRecordedOptionalKinds() []string {
 	kinds := c.SQLEffectiveExtras()
 	if c.SQLQueryStore() {
 		kinds = append(kinds, "querystore")
+	}
+	if c.SQLObjectNames() {
+		kinds = append(kinds, bbsql.KindQObject)
 	}
 	return kinds
 }

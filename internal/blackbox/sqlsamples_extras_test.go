@@ -55,6 +55,7 @@ func extraPayloads() map[string]any {
 		"traceflags":   []bbsql.TraceFlag{{Flag: 1222, Status: 1, Global: 1}},
 		"jobsrunning":  []bbsql.JobRunning{{Job: "cb6f0406", Seconds: 900}},
 		"querystore":   queryStorePayload(),
+		"qobject":      []bbsql.QObject{{Hash: "0x0011223344556677", DatabaseID: 5, ObjectID: 1205579333, Name: "GetPrice"}, {Hash: "0x0011223344556677", DatabaseID: 6, ObjectID: 99}},
 		"logreuse":     []bbsql.LogReuse{{DatabaseID: 5, Wait: 4}},
 		"connerrors":   []bbsql.ConnError{{Type: "Error", Error: 17830, Count: 14}, {Type: "ConnectionClose", Count: 3}},
 		"exceptions":   []bbsql.ExceptionCount{{Error: 1205, Count: 6}},
@@ -97,7 +98,7 @@ func TestDecodeSQLLineExtrasRoundTripTheWriter(t *testing.T) {
 	field := map[string]string{"pendingio": "PendingIO", "grants": "Grants", "workers": "Workers", "trans": "Trans", "conns": "Conns", "mem": "Mem",
 		"memclerks": "MemClerks", "latches": "Latches", "rg": "RG", "agdetail": "AGDetail", "perfctr": "Perf", "facts": "Facts",
 		"factsdb": "FactsDB", "factscfg": "FactsCfg", "cpusplit": "CPU", "backups": "Backups", "checkdb": "CheckDB", "suspect": "Suspect",
-		"jobfails": "JobFails", "jobsrunning": "JobsRunning", "querystore": "QueryStore", "traceflags": "TraceFlags",
+		"jobfails": "JobFails", "jobsrunning": "JobsRunning", "querystore": "QueryStore", "qobject": "Objects", "traceflags": "TraceFlags",
 		"logreuse": "LogReuse", "connerrors": "ConnErrors", "exceptions": "Exceptions", "vlf": "VLF", "memnodes": "MemNodes",
 		"versionstore": "VersionStore", "replica": "Replicas", "spinlocks": "Spinlocks", "plancache": "PlanCache", "mirroring": "Mirroring",
 		"quorum": "Quorum", "clusternodes": "ClusterNodes", "pvs": "PVS", "membrokers": "MemBrokers", "clockhands": "ClockHands"}
@@ -169,8 +170,9 @@ func TestReadSQLSamplesExtrasAreNotCountedCorruptAndAreHeldBackUnlessAsked(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != n+1 || rep.Corrupt != 0 || rep.Samples != n+1 {
-		t.Fatalf("asked read: %d samples of %d, report %+v", len(got), n+1, rep)
+	// BL-1175: qobject comes back as the report's table, not as a sample.
+	if len(got) != n || len(rep.Objects) != 1 || rep.Corrupt != 0 || rep.Samples != n {
+		t.Fatalf("asked read: %d samples of %d, report %+v", len(got), n, rep)
 	}
 	// Asking for one kind hands back that kind only.
 	got, _, _ = ReadSQLSamplesFor(context.Background(), f, sqlT0, sqlT0.Add(time.Hour), map[string]bool{"mem": true})

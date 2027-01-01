@@ -117,6 +117,9 @@ func sqlKindPlainName(kind string) string {
 	if kind == "querystore" { // has a setting, not a catalog entry
 		return "the Query Store reader"
 	}
+	if kind == bbsql.KindQObject {
+		return "the procedure and function names of the heaviest statements"
+	}
 	area, ok := items.ForArea(items.AreaSQL)
 	if !ok {
 		return kind

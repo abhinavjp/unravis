@@ -93,6 +93,7 @@ func bbSQLSummary(in *bbSQLRead) *bbSeriesSQL {
 		}
 	}
 	out.TopStatements, out.TopStatementsState = bbTopStatements(in.Samples)
+	bbTopObjects(out.TopStatements, r.Objects)
 	if out.TopStatementsState == bbSQLStateRows && (r.Limited || in.Failed) {
 		// The read stopped at its byte, line or hour limit, or part way: the ranking rests on a shorter span than the window, so
 		// its totals are low, as when a sample was cut at the service's row cap.

@@ -479,6 +479,59 @@
       }
     },
     {
+      "id": "sql-object-names",
+      "title": "The procedure or function of each heavy SQL statement (opt-in, deep profile only)",
+      "match": {
+        "ids": [
+          "sqlkind:qobject"
+        ]
+      },
+      "doors": [
+        "mcp",
+        "codemode",
+        "cli",
+        "coverage"
+      ],
+      "notExpected": {
+        "chart": "The Top statements screen has an approved prototype; its column waits for the Blackbox screen fidelity gate (BL-1175).",
+        "opsReader": "The rows of ops blackbox are numbers only and carry no name; unravis blackbox series gives the names.",
+        "salt": "Salt runs the ops reader, whose rows are numbers only and carry no name."
+      },
+      "stages": {
+        "collection": {
+          "state": "yes"
+        },
+        "configuration": {
+          "state": "yes"
+        },
+        "recording": {
+          "state": "yes"
+        },
+        "storage": {
+          "state": "yes"
+        },
+        "retrieval": {
+          "state": "yes"
+        },
+        "visualization": {
+          "state": "gap",
+          "backlog": "BL-1175"
+        },
+        "investigation": {
+          "state": "gap",
+          "backlog": "BL-1175"
+        },
+        "diagnosis": {
+          "state": "gap",
+          "backlog": "BL-1173"
+        },
+        "recovery": {
+          "state": "gap",
+          "backlog": "BL-1175"
+        }
+      }
+    },
+    {
       "id": "sql-service",
       "title": "SQL service sample kinds and the SQL sub-selectors (waits, requests, locks, query hashes, memory and so on)",
       "match": {

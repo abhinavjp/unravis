@@ -49,6 +49,8 @@ const (
 	// never lists it, Extras never builds it, and only ExtrasWithText does, when
 	// the owner has turned query text on (Runner.QueryTextMaxChars > 0).
 	TierText
+	// TierNames is the object-name unlock (BL-1175). Like TierText no profile and no check list includes it: only Runner.ObjectNames builds it.
+	TierNames
 )
 
 // Cadences an extra may use. The Standard registry allows only 15 s and 60 s;
@@ -109,8 +111,8 @@ var (
 	// extraColumnKeys is the extras' column -> JSON key table, consulted after
 	// columnKeys. A column may not be mapped two different ways.
 	extraColumnKeys = map[string]string{}
-	// extraLintFrags are the per-statement lint carve-outs (bb:qtext and bb:qhash
-	// only), so lintStatement(id, text) applies the same rule at init and in tests.
+	// extraLintFrags are the per-statement lint carve-outs (bb:qtext, bb:qhash
+	// and bb:qobject only), so lintStatement(id, text) applies the same rule at init and in tests.
 	extraLintFrags = map[string][]string{}
 )
 
@@ -129,7 +131,7 @@ func RegisterExtraFactory(tier ExtraTier, new func() Sampler) {
 	if !extraCadenceOK[probe.Interval()] {
 		panic("bbsql: extra " + probe.Kind() + " has a cadence outside the allowed set")
 	}
-	if tier != TierEverything && tier != TierDeep {
+	if tier != TierEverything && tier != TierDeep && tier != TierNames {
 		panic("bbsql: extra " + probe.Kind() + " has no tier")
 	}
 	extraMu.Lock()
@@ -174,8 +176,8 @@ func registerExtraStatement(id, text string, rowCap int, source string) {
 }
 
 // registerExtraStatementFrags is registerExtraStatement with the lint carve-out
-// of lintStatementFrags; only the text statement (extras_qtext.go) and the plan
-// fingerprint of bb:qhash (extras_qhash.go) pass frags.
+// of lintStatementFrags; only the text statement (extras_qtext.go), the plan
+// fingerprint of bb:qhash (extras_qhash.go) and bb:qobject (extras_qobject.go) pass frags.
 func registerExtraStatementFrags(id, text string, rowCap int, source string, frags []string) {
 	if !strings.HasPrefix(id, "bb:") {
 		panic("bbsql: extra statement id must start with bb: " + id)
@@ -253,15 +255,15 @@ func registerExtraRowSpec(typ reflect.Type, spec rowSpec) {
 	rowSpecs[typ] = spec
 }
 
-// ExtraKinds lists every selectable extra kind, sorted. The text sampler is
-// not selectable and is not listed.
+// ExtraKinds lists every selectable extra kind, sorted. The text and object-name
+// samplers are not selectable and are not listed.
 func ExtraKinds() []string {
 	extraMu.Lock()
 	defer extraMu.Unlock()
 	out := make([]string, 0, len(extraRegistry))
 	for _, e := range extraRegistry {
-		if e.tier == TierText {
-			continue // never selectable by kind: only the owner's text flag builds it
+		if e.tier == TierText || e.tier == TierNames {
+			continue // never selectable by kind: only the owner's own flag builds it
 		}
 		out = append(out, e.kind)
 	}
@@ -305,6 +307,11 @@ func Extras(kinds []string) []Sampler {
 // 0 it is skipped even if the kind is listed, so a config typo or a stale list
 // can never send a text statement.
 func ExtrasWithText(kinds []string, textMaxChars int) []Sampler {
+	return extrasUnlocked(kinds, textMaxChars, false)
+}
+
+// extrasUnlocked is ExtrasWithText plus the object-name unlock, with the same rule: without it a TierNames kind is skipped even if listed.
+func extrasUnlocked(kinds []string, textMaxChars int, objectNames bool) []Sampler {
 	if len(kinds) == 0 {
 		return nil
 	}
@@ -321,7 +328,7 @@ func ExtrasWithText(kinds []string, textMaxChars int) []Sampler {
 	entries := make([]extraEntry, 0, len(want))
 	for _, e := range extraRegistry {
 		if want[e.kind] {
-			if e.tier == TierText && textMaxChars <= 0 {
+			if (e.tier == TierText && textMaxChars <= 0) || (e.tier == TierNames && !objectNames) {
 				continue
 			}
 			entries = append(entries, e)
@@ -432,7 +439,10 @@ func (r *Runner) buildExtras() {
 		// config): this is the one place the text sampler is requested.
 		wanted = append(append([]string(nil), wanted...), qtextKind)
 	}
-	r.extras = ExtrasWithText(wanted, r.QueryTextMaxChars)
+	if r.ObjectNames {
+		wanted = append(append([]string(nil), wanted...), qobjectKind)
+	}
+	r.extras = extrasUnlocked(wanted, r.QueryTextMaxChars, r.ObjectNames)
 	r.extrasReady = true
 }
 

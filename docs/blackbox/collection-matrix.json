@@ -3056,6 +3056,56 @@
       "gaps": []
     },
     {
+      "collection": "sqlkind:qobject",
+      "id": "sqlkind:qobject",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "names, not figures; the Top statements column waits for the Blackbox screen fidelity gate"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.qhash"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.qhash"
+        },
+        "opsReader": {
+          "state": "no",
+          "reason": "the rows of this door are numbers and carry no object name; unravis blackbox series does"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "no",
+          "reason": "the rows of this door are numbers and carry no object name; unravis blackbox series does"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": [
+        "opsReader",
+        "salt"
+      ]
+    },
+    {
       "collection": "sqlkind:qtext",
       "id": "sqlkind:qtext",
       "kind": "sqlkind",

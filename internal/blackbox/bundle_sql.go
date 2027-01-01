@@ -139,6 +139,9 @@ func rewriteSQLLine(line []byte, state bool) ([]byte, bool) {
 		s, res := decodeSQLLine(line)
 		switch res {
 		case sqlLineOK:
+			for i := range s.Objects {
+				s.Objects[i].Name = "" // a bundle is sent to others: the ids stay, the customer's names do not (BL-1175)
+			}
 			doc = bbsql.SampleDoc{V: 1, T: s.T, Kind: s.Kind, Truncated: s.Truncated, Rows: decodedRows(s)}
 		case sqlLineMore:
 			doc = bbsql.SampleDoc{V: bbsql.MoreVersion, T: s.T, Kind: s.Kind, Rows: firstSet(reflect.ValueOf(s.More))}
