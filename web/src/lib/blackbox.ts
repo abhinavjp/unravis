@@ -1,3 +1,4 @@
+import type { IisRouteSort, IisRoutesAnswer } from './blackboxIisRoutes';
 import { NO_SESSION_MESSAGE, forgetSession, readSessionToken } from './api';
 import type { DiskChoice, DiskPlan, DiskProblem, DiskSaved, DisksStatus, DisksView, PathTest } from './blackboxDisks';
 import type { SqlAccessReport } from './types';
@@ -674,6 +675,9 @@ export const blackboxApi = {
     call<HostAnswer>('POST', '/' + encodeURIComponent(id) + '/host-reading', body),
   /** What stands out in one time window: each usual cause named, ruled out or marked as not tellable (Find the cause, BL-1178). Reads only. */
   suspects: (id: string, body: { start: string; end: string }, signal?: AbortSignal) => call<unknown>('POST', '/' + encodeURIComponent(id) + '/suspects', body, signal),
+  /** The recorded IIS routes of a window of at most 24 hours (BL-800). Reads only. */
+  iisRoutes: (id: string, body: { start: string; end: string; sort: IisRouteSort; limit: number }, signal?: AbortSignal) =>
+    call<IisRoutesAnswer>('POST', '/' + encodeURIComponent(id) + '/iis-routes', body, signal),
   /** Every recorded measurement for one window. Browser charts opt into packed M4 data; JSON remains the fallback. */
   series: async (id: string, body: SeriesRequest, signal?: AbortSignal, binary = false): Promise<unknown> => {
     const path = '/' + encodeURIComponent(id) + '/series';

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "See which pages were slow",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "Under IIS request logs in Open charts, a new list shows the slowest and most failing routes, once route recording is switched on."
+    }
+  ]
+}
