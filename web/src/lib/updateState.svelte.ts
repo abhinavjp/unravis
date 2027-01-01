@@ -1,10 +1,10 @@
 import { api } from './api';
 import { isUnreachableError } from './copy/unreachableCopy';
-import { noteCheckUnreachable } from './livenessCore';
+import { expectRestart, holdSession, noteCheckUnreachable, sessionHeld } from './livenessCore';
 import { updatePreviewNow } from './updateCheck';
 import type { UpdateCheckReply } from './types';
 import { visiblePoll } from './visibility';
-import { GONE_AFTER_FAILURES, GONE_CHECK_MS, HICCUP_NOTE, lostServer } from './updateLink';
+import { GONE_AFTER_FAILURES, HICCUP_NOTE, RECOVER_CHECK_MS, RESTART_WAIT_MS, lostServer } from './updateLink';
 import { normalizeVersion, parseableVersion, readSeen, shouldAutoOpen, writeSeen } from './updateNotes';
 
 // The update status shown across the app: the "Version X is available" bar and the Help panel's Updates section.
@@ -24,8 +24,12 @@ function readDismissed(): string {
   try { return localStorage.getItem(DISMISSED_KEY) ?? ''; } catch { return ''; }
 }
 
-/** Replaces the shared answer, for example with the reply to "Check for updates" or to a settings change. */
-export function setUpdateReply(reply: UpdateCheckReply | null): void { updates.reply = reply; }
+/** Replaces the shared answer, for example with the reply to "Check for updates" or to a settings change. A reply that says the update
+ *  was launched starts the restart watch at once, which stops this page sending its session token. */
+export function setUpdateReply(reply: UpdateCheckReply | null): void {
+  updates.reply = reply;
+  if (reply?.install?.state === 'launched') watchRestart(reply);
+}
 
 /** Whether this page has lost the app: it was restarted (an update) and now answers on another address, or not at all. */
 export const appLink = $state<{ gone: boolean; recheckFailed: boolean }>({ gone: false, recheckFailed: false });
@@ -34,34 +38,154 @@ let failedReads = 0;
 /** Notes that the app answered: whatever was thought lost is back. */
 function appAnswered(): void { failedReads = 0; appLink.gone = false; appLink.recheckFailed = false; }
 
-/** Notes a read that failed. A page that is waiting for the restart (the update was launched) gives up after a few misses. */
-function readFailed(cause: unknown): void {
-  if (!lostServer(cause)) return;
-  failedReads += 1;
-  if (failedReads >= GONE_AFTER_FAILURES && updates.reply?.install?.state === 'launched') markGone();
-}
-
 function markGone(): void {
   appLink.gone = true;
   installing.error = '';
   stopDownloadPoll?.();
   stopDownloadPoll = undefined;
-  stopLaunchPoll?.();
-  stopLaunchPoll = undefined;
+}
+
+// The restart after an update (docs/ui/update-restart-flow.md). From the moment the page learns the update was launched it holds its session
+// token (the app may quit at any time and another program may take its address) and watches the app only through api.probeReturn, which never
+// sends the token. A proven answer releases the hold for one status read: still "launched" holds again, a new version reloads, anything else
+// is an update that did not happen. When no proven answer comes for RESTART_WAIT_MS (or something else answers there), the app came back at
+// another address and opened its own page: this one says so.
+//   none         nothing is expected, or the app still answers while setup runs.
+//   restarting   the update was launched and the app is gone.
+//   newWindow    the app did not come back here. The update screens say it opened in a new window.
+export const restart = $state<{ phase: 'none' | 'restarting' | 'newWindow' }>({ phase: 'none' });
+let armed = false; // an update was launched from, or is being watched by, this page
+let launchedFrom = ''; // the version this page was running when the update was launched
+let recovering = false;
+let recoverTimer: ReturnType<typeof setTimeout> | undefined;
+let recoverDeadline = 0;
+let reloading = false;
+
+/** This page has seen the update launched: hold the session, expect lost connections (liveness), and watch for the app. */
+function watchRestart(reply: UpdateCheckReply): void {
+  if (!armed) { armed = true; launchedFrom = reply.current ?? ''; }
+  expectRestart(true);
+  holdSession(true);
+  if (restart.phase !== 'newWindow') beginRecovery();
+}
+
+/** The app answered with something other than "launched" and no new version: the restart did not happen (or is over). Back to normal. */
+function disarmRestart(): void {
+  armed = false;
+  launchedFrom = '';
+  holdSession(false);
+  stopRecovery();
+  restart.phase = 'none';
+  expectRestart(false);
+}
+
+function stopRecovery(): void {
+  recovering = false;
+  if (recoverTimer !== undefined) clearTimeout(recoverTimer);
+  recoverTimer = undefined;
+}
+
+function reloadNow(): void {
+  if (reloading) return;
+  reloading = true;
+  stopRecovery();
+  try { window.location.reload(); } catch { reloading = false; }
+}
+
+/**
+ * The app is at this address with a newer version than this page: prove it holds this page's session (and tell it this page is here, so it
+ * opens no second page), then reload. Nothing else is trusted: an answer that cannot prove it is not the app, and the page does not reload onto it.
+ */
+async function reloadOntoNewVersion(): Promise<void> {
+  if (reloading) return;
+  stopRecovery();
+  let answer: Awaited<ReturnType<typeof api.probeReturn>> = 'down';
+  try { answer = await api.probeReturn(); } catch { /* not proved */ }
+  if (answer === 'back') { holdSession(false); reloadNow(); return; }
+  if (!armed) return;
+  holdSession(true);
+  if (answer === 'refused') restart.phase = 'newWindow'; else beginRecovery(); // not proved yet: keep asking
+}
+
+function beginRecovery(): void {
+  if (recovering) return;
+  recovering = true;
+  recoverDeadline = Date.now() + RESTART_WAIT_MS;
+  recoverTimer = setTimeout(recoverStep, RECOVER_CHECK_MS);
+}
+
+function giveUp(): void {
+  recovering = false;
+  markGone();
+  restart.phase = 'newWindow';
+}
+
+function nextStep(): void {
+  if (Date.now() >= recoverDeadline) giveUp(); else recoverTimer = setTimeout(recoverStep, RECOVER_CHECK_MS);
+}
+
+async function recoverStep(): Promise<void> {
+  recoverTimer = undefined;
+  if (!recovering) return;
+  let answer: Awaited<ReturnType<typeof api.probeReturn>> = 'down';
+  try { answer = await api.probeReturn(); } catch { /* counts as not back yet */ }
+  if (!recovering) return; // ended while the question was out
+  if (answer === 'back') { await readAfterProof(); return; } // only an app that proved it holds this session
+  // Another session answers at this address: the app came back as a new run, which opened its own page. Reloading would only fail.
+  if (answer === 'refused') { giveUp(); return; }
+  failedReads += 1;
+  if (failedReads >= GONE_AFTER_FAILURES) { markGone(); restart.phase = 'restarting'; }
+  nextStep();
+}
+
+/** The app at this address has just proved itself: read the status once, then hold again unless the restart is over. */
+async function readAfterProof(): Promise<void> {
+  let reply: UpdateCheckReply | undefined;
+  holdSession(false);
+  try { reply = await api.updateStatus(updatePreviewNow()); } catch { /* gone again, or not ready yet */ }
+  if (!recovering) { holdSession(armed); return; }
+  if (!reply || typeof reply.status !== 'string') { holdSession(true); nextStep(); return; }
+  appAnswered();
+  if (reply.install?.state === 'launched') {
+    // Setup is still running (a long administrator prompt, say): the old app is alive, so the waits start again.
+    holdSession(true);
+    expectRestart(true);
+    updates.reply = reply;
+    restart.phase = 'none';
+    recoverDeadline = Date.now() + RESTART_WAIT_MS;
+    nextStep();
+    return;
+  }
+  if (reply.current && launchedFrom && reply.current !== launchedFrom) { reloadNow(); return; }
+  // The same version and no longer "launched": the update did not happen. Back to normal.
+  disarmRestart();
+  takeStatus(reply);
+}
+
+/** What the page last heard of the app's version through the light check (liveness). A change means the app was updated under this page. */
+let probedVersion = '';
+export function noteAppVersion(version: string | undefined, commit?: string): void {
+  const now = (version ?? '') + (commit ? '/' + commit : '');
+  if (!version) return;
+  if (!probedVersion) { probedVersion = now; return; }
+  if (now !== probedVersion) void reloadOntoNewVersion();
+}
+
+/** Takes a status reply into the screens. */
+function takeStatus(reply: UpdateCheckReply): void {
+  if (reply.install?.state === 'ready' || reply.install?.state === 'launched') installing.error = ''; // an old refusal is stale now
+  setUpdateReply(reply); // "launched" starts the restart watch, also after a page reload mid-update
+  if (reply.install?.state === 'downloading') pollWhileDownloading(); // also after a page reload mid-download
 }
 
 export async function refreshUpdateStatus(): Promise<void> {
+  if (sessionHeld()) return; // the restart watch reads for itself, after a proof
   try {
     const reply = await api.updateStatus(updatePreviewNow());
+    if (sessionHeld()) return; // asked before the launch was known: an old answer
     appAnswered();
-    if (reply && typeof reply.status === 'string') {
-      updates.reply = reply;
-      if (reply.install?.state === 'ready' || reply.install?.state === 'launched') installing.error = ''; // an old refusal is stale now
-      if (reply.install?.state === 'downloading') pollWhileDownloading(); // also after a page reload mid-download
-      if (reply.install?.state === 'launched') pollWhileLaunched(); // also after a page reload mid-update
-    }
+    if (reply && typeof reply.status === 'string') takeStatus(reply);
   } catch (cause) {
-    readFailed(cause);
     // A lost connection here is as good as a failed light check: the page says the app has stopped now, and that hides this bar,
     // rather than waiting up to 20 seconds for the next check. A refusal (401) is already reported by the request layer.
     if (isUnreachableError(cause)) noteCheckUnreachable();
@@ -72,8 +196,10 @@ export async function refreshUpdateStatus(): Promise<void> {
 /** "Check again" on the lost-app note: one more look; the note goes away when the app answers. */
 export async function checkAppAgain(): Promise<void> {
   failedReads = 0;
-  await refreshUpdateStatus();
+  await refreshUpdateStatus(); // reads nothing while the session is held
   appLink.recheckFailed = appLink.gone; // still no answer: the note says so
+  // After "opened in a new window": look for the app at this address once more, for another full wait.
+  if (armed && restart.phase === 'newWindow') { restart.phase = 'restarting'; beginRecovery(); }
 }
 
 /** "Not now": hides the bar for this version. A newer version shows it again. */
@@ -104,19 +230,6 @@ function pollWhileDownloading(): void {
   }, 1000);
 }
 
-let stopLaunchPoll: (() => void) | undefined;
-// While an update is being applied the app quits and starts again, usually on another address. Look every few seconds, so the bar tells
-// the person it is gone instead of waiting for a button press to fail. It ends when the app answers with another state, or is gone.
-function pollWhileLaunched(): void {
-  if (stopLaunchPoll || appLink.gone) return;
-  stopLaunchPoll = visiblePoll(async () => {
-    await refreshUpdateStatus();
-    if (updates.reply?.install?.state === 'launched' && !appLink.gone) return true;
-    stopLaunchPoll = undefined;
-    return false;
-  }, GONE_CHECK_MS);
-}
-
 /** busy: a button was pressed and its answer has not come back. error: the reason the last press was refused, in plain words. */
 export const installing = $state<{ busy: boolean; error: string }>({ busy: false, error: '' });
 
@@ -127,27 +240,26 @@ function failureText(cause: unknown): string {
 
 /** "Update now": starts the download, then watches its progress. */
 export async function startUpdateDownload(): Promise<void> {
-  if (installing.busy) return;
+  if (installing.busy || sessionHeld()) return;
   installing.busy = true;
   installing.error = '';
   try {
     const reply = await api.updateDownload(updatePreviewNow());
     appAnswered();
-    if (reply && typeof reply.status === 'string') updates.reply = reply;
+    if (reply && typeof reply.status === 'string') setUpdateReply(reply);
     if (reply?.install?.state === 'downloading') pollWhileDownloading();
   } catch (cause) { await pressFailed(cause); } finally { installing.busy = false; }
 }
 
 /** "Install": opens the installer for the downloaded file. */
 export async function startUpdateInstall(): Promise<void> {
-  if (installing.busy) return;
+  if (installing.busy || sessionHeld()) return;
   installing.busy = true;
   installing.error = '';
   try {
     const reply = await api.updateInstall(updatePreviewNow());
     appAnswered();
-    if (reply && typeof reply.status === 'string') updates.reply = reply;
-    if (reply?.install?.state === 'launched') pollWhileLaunched(); // look for the restart now, not only after a page reload
+    if (reply && typeof reply.status === 'string') setUpdateReply(reply); // "launched" starts the restart watch now
   } catch (cause) { await pressFailed(cause); } finally { installing.busy = false; }
 }
 
@@ -157,9 +269,9 @@ async function pressFailed(cause: unknown): Promise<void> {
     try {
       const reply = await api.updateStatus(updatePreviewNow());
       appAnswered();
-      if (reply && typeof reply.status === 'string') updates.reply = reply;
+      if (reply && typeof reply.status === 'string') setUpdateReply(reply);
       // The press may have worked and only its reply was lost: if the read says the setup was launched, that is not an error. Keep watching.
-      if (reply?.install?.state === 'launched') { installing.error = ''; pollWhileLaunched(); } else installing.error = HICCUP_NOTE;
+      installing.error = reply?.install?.state === 'launched' ? '' : HICCUP_NOTE;
     } catch (again) { if (lostServer(again)) markGone(); else installing.error = failureText(again); }
     return;
   }
@@ -192,7 +304,7 @@ export async function updateNow(): Promise<void> {
 export async function dismissUpdateResult(): Promise<void> {
   try {
     const reply = await api.updateResultDismiss();
-    if (reply && typeof reply.status === 'string') updates.reply = reply;
+    if (reply && typeof reply.status === 'string') setUpdateReply(reply);
   } catch { updates.reply = updates.reply ? { ...updates.reply, result: undefined } : null; }
 }
 
