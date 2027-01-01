@@ -1,7 +1,7 @@
 // The Factory follows up its own stuck work on every watchdog pass, without a Claude session: it closes stopped jobs whose question was
 // answered elsewhere, looks at every open pull request that stands still (red checks, a conflict, green and nobody merging) and does one
-// bounded thing about it, and watches free disk space. Bounds, per pull request and commit: one re-run, and only when the machine failed and
-// not the change, and up to three when only a broken develop failed it and develop is green again; two comments whatever the reason, the second SECOND_NOTICE after the first, counted on GitHub itself; then the hourly report lists it until it moves. It never merges,
+// bounded thing about it, and watches free disk space. Bounds, per pull request and commit: one re-run, when the machine failed and
+// not the change or the Home Stretch run of the same commit passed (a flaky test), and up to three when only a broken develop failed it and develop is green again; two comments whatever the reason, the second SECOND_NOTICE after the first, counted on GitHub itself; then the hourly report lists it until it moves. It never merges,
 // approves, pushes, closes a pull request, or starts a stopped job again, except that a merge job that gave up on red checks looks again once the same commit is green (BL-1571). The newest full CI run on develop, which a release waits for, is
 // re-run once when a time limit or a lost machine ended it (BL-1387; asked at most three times when GitHub refuses); a re-run is never a pass, the release still needs it green. State: followup.json in the factory folder.
 import fs from 'node:fs';
@@ -90,6 +90,17 @@ export function stuck(p, { now, registered, seen }) {
   return null;
 }
 
+/** Whether the newest finished Home Stretch run of the fast gate for this commit passed. Unread or none is no. */
+export function localGreen(sha, index = path.join(process.env.LOCALAPPDATA ?? '', 'Unravis', 'ci', 'store', 'runs', 'index.jsonl')) {
+  let text; try { text = fs.readFileSync(index, 'utf8'); } catch { return false; }
+  const rows = text.split('\n').filter((l) => l.includes(sha)).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+  const last = rows.filter((r) => r.head_sha === sha && r.repo === REPO && r.event === 'pull_request' && r.workflow === 'fast-gate.yml' && (r.conclusion === 'success' || r.conclusion === 'failure')).at(-1);
+  return last?.conclusion === 'success';
+}
+
+// The pull request body is text anybody can write: only the address of a project thread is taken from it.
+const threadOf = (p) => /https:\/\/claude\.ai\/code\/project\/chan_[A-Za-z0-9]{1,64}\?thread=cmsg_[A-Za-z0-9]{1,64}/u.exec(p.body ?? '')?.[0] ?? null;
+
 /** What failed in a run: the causes, whether it was the machine and not the change, and which attempt this was. null = could not be read. */
 export async function diagnose(id, run = exec) {
   const r = json(await run('gh', ['run', 'view', id, '-R', REPO, '--json', 'jobs,workflowName,attempt,status']));
@@ -151,13 +162,14 @@ const TODO = {
 };
 export function comment(p, e, owner, now) {
   const second = e.notices > 0;
+  const thread = owner === null ? threadOf(p) : null;
   const at = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
   return [`<!-- factory-follow-up ${e.head} -->`,
     `**Factory follow-up${second ? ', second and last' : ''}:** this pull request stands still: ${WHAT[e.kind]} (since ${at(Date.parse(e.since))}).`,
     ...(e.causes?.length ? ['', 'Cause:', ...e.causes.map((c) => `- \`${c}\``)] : []),
-    ...(e.rerun ? ['', 'A re-run was asked for once, because the machine failed and not the change. It is still red.'] : []),
+    ...(e.rerun ? ['', `A re-run was asked for once, because ${e.flaky ? 'the same commit passed on Home Stretch' : 'the machine failed and not the change'}. It is still red.`] : []),
     '', ...(e.steps?.length ? ['Next: run `git fetch origin`, then `git merge origin/develop` on the branch, then:', ...e.steps.map((s) => `- \`${s}\``), '', 'Then commit the merge, run `tools/ci/prepush.sh` and push.'] : [`Next: ${TODO[e.kind]}`]),
-    `Owner: ${owner === undefined ? 'the claims could not be read' : owner ? `${line(owner.thread, 80)} (branch ${line(p.headRefName, 80)})` : `nobody has claimed it; branch ${line(p.headRefName, 80)}`}.`,
+    `Owner: ${owner === undefined ? 'the claims could not be read' : owner ? `${line(owner.thread, 80)} (branch ${line(p.headRefName, 80)})` : `nobody has claimed it; branch ${line(p.headRefName, 80)}${thread ? `, opened from ${thread}` : ''}`}.`,
     second ? 'It has not moved since the first comment. The hourly report lists it as standing still until it does.' : `Without a new commit by ${at(now + SECOND_NOTICE)}, this is raised once more and then listed in every hourly report.`,
   ].join('\n');
 }
@@ -175,7 +187,7 @@ async function runsAreFree(run) {
 }
 
 /** One bounded step for every pull request that stands still. */
-export async function followPulls({ state, pulls, claims, registered, act, run = exec, now, root = process.cwd(), save = () => {}, rearm = async () => false }) {
+export async function followPulls({ state, pulls, claims, registered, act, run = exec, now, root = process.cwd(), save = () => {}, rearm = async () => false, passed = localGreen }) {
   const done = []; let acts = 0; let green; let free;
   const costsNothing = async () => (free ??= await runsAreFree(run)); // null = unread: the next pass asks again.
   // The rule of the fast gate itself: the newest full run that ended passed. Unread is not green.
@@ -192,7 +204,7 @@ export async function followPulls({ state, pulls, claims, registered, act, run =
     const e = state.pulls[key] = same ? { ...seen, seenAt: iso } : { head: p.headRefOid, kind: why.kind, since: new Date(why.since).toISOString(), seenAt: iso };
     // What was done counts for the commit, not for the reason, and outlives a draft or a look that did not list it.
     const did = state.done[`${key} ${p.headRefOid}`] ??= { notices: [], tries: 0, rerun: null };
-    did.seenAt = iso; Object.assign(e, { notices: did.notices.length, rerun: did.rerun, healed: did.healed ?? 0 });
+    did.seenAt = iso; Object.assign(e, { notices: did.notices.length, rerun: did.rerun, healed: did.healed ?? 0, flaky: did.flaky ?? null });
     e.title = line(p.title, 100); e.bot = Boolean(p.author?.is_bot);
     const owner = claims ? claims.find((c) => c.branch === p.headRefName || String(c.pr ?? '') === key) ?? null : undefined;
     e.owner = owner ? line(owner.thread, 80) : owner;
@@ -213,6 +225,14 @@ export async function followPulls({ state, pulls, claims, registered, act, run =
         if ((await run('gh', ['run', 'rerun', why.run, '-R', REPO, '--failed'])).code === 0) { e.rerun = iso; done.push(`re-ran the checks of ${key}: ${d.causes[0]}`); }
         e.run = null; save(); continue; // Refused, or no answer although it started: the next pass reads the run again, and a refusal then goes to the owner.
       }
+    }
+    // Looked at on every pass: the Home Stretch run of the commit often ends after GitHub's is already red and diagnosed.
+    const flaky = why.kind === 'red' && why.run && !did.rerun && !e.develop && passed(p.headRefOid) ? await costsNothing() : false;
+    if (flaky === null) continue; // Unread: the next pass asks again. A repository that is not public falls through to its owner.
+    if (flaky) {
+      acts++; did.rerun = iso; did.flaky = e.causes?.[0] ?? 'cause not read'; save();
+      if ((await run('gh', ['run', 'rerun', why.run, '-R', REPO, '--failed'])).code === 0) { e.rerun = iso; e.flaky = did.flaky; done.push(`re-ran the checks of ${key}, which passed on Home Stretch: ${did.flaky}`); }
+      e.run = null; save(); continue;
     }
     if (why.kind === 'red' && e.develop && e.healed < RERUNS) { // Its owner has nothing to fix: it waits for develop.
       if (acts >= PER_PASS.act || !(green ??= await developGreen()) || !await costsNothing()) continue;
@@ -242,7 +262,7 @@ export async function followPulls({ state, pulls, claims, registered, act, run =
     const busy = p && p.headRefOid === e.head && !p.isDraft && (p.mergeable === 'UNKNOWN' || !(p.statusCheckRollup ?? []).some((c) => c.name === 'fast-build') || p.statusCheckRollup.some((c) => c.name === 'fast-build' && c.status !== 'COMPLETED'));
     if (busy) continue;
     delete state.pulls[key];
-    if (e.notices || e.rerun || e.healed) state.solved.push({ pr: Number(key), kind: e.kind, since: e.since, at: iso, notices: e.notices, rerun: Boolean(e.rerun || e.healed) });
+    if (e.notices || e.rerun || e.healed) state.solved.push({ pr: Number(key), kind: e.kind, since: e.since, at: iso, notices: e.notices, rerun: Boolean(e.rerun || e.healed), ...(e.flaky ? { flaky: e.flaky } : {}) });
   }
   const open = new Set(pulls.map((p) => `${p.number} ${p.headRefOid}`));
   for (const [key, d] of Object.entries(state.done)) if (!open.has(key) && now - Date.parse(d.seenAt) > KEEP) delete state.done[key];
@@ -299,10 +319,10 @@ export function freeSpace(drives = ['C:\\', 'D:\\'], stat = fs.statfsSync) {
 /** The shared claims, also from a worktree such as the one the Factory runs in. null = could not be read. */
 const threads = (root) => { try { const dir = claimsDir(root); return dir ? claimedThreads(root, dir) : []; } catch { return null; } };
 
-export async function pass({ root, dir, now = Date.now(), run = exec, act = true, space = freeSpace, claims = threads(root) }) {
+export async function pass({ root, dir, now = Date.now(), run = exec, act = true, space = freeSpace, claims = threads(root), passed = localGreen }) {
   const state = readState(dir);
   const latest = readJson(path.join(dir, 'alerts.json'))?.latest ?? null;
-  const pulls = json(await run('gh', ['pr', 'list', '-R', REPO, '--base', 'develop', '--state', 'open', '--limit', '100', '--json', 'number,title,headRefName,headRefOid,isDraft,author,mergeable,statusCheckRollup']));
+  const pulls = json(await run('gh', ['pr', 'list', '-R', REPO, '--base', 'develop', '--state', 'open', '--limit', '100', '--json', 'number,title,headRefName,headRefOid,isDraft,author,body,mergeable,statusCheckRollup']));
   const list = Array.isArray(pulls) && pulls.length < 100 ? pulls : null; // A cut list would read as "gone".
   const packetsDir = path.join(dir, 'packets');
   const registered = (p) => {
@@ -322,7 +342,7 @@ export async function pass({ root, dir, now = Date.now(), run = exec, act = true
   state.closed = [...state.closed, ...closed].slice(-50);
   const save = () => { if (act) writeAtomic(stateFile(dir), state); };
   save();
-  const done = list ? await followPulls({ state, pulls: list, claims, registered, act, run, now, root, save, rearm }) : [];
+  const done = list ? await followPulls({ state, pulls: list, claims, registered, act, run, now, root, save, rearm, passed }) : [];
   state.developOdd = false;
   try { done.push(...await followDevelop({ state, act, run, now, save })); } catch { state.developOdd = true; } // One odd answer must not lose the rest of the pass.
   state.solved = state.solved.slice(-50);
@@ -347,6 +367,7 @@ export function followLines(dir, now = Date.now()) {
   const day = (x) => now - Date.parse(x.at) < 24 * HOUR;
   const solved = s.solved.filter(day); const closed = s.closed.filter(day);
   if (solved.length) lines.push([label, `Moved again after a follow-up in the last 24 h: ${solved.map((x) => x.pr).join(', ')}.`]);
+  for (const x of solved.filter((s2) => s2.flaky)) lines.push([label, `Re-run because Home Stretch passed the same commit (pull request ${x.pr}): ${x.flaky}. A flaky check needs a fix.`]);
   if (closed.length) lines.push([label, `${closed.length} stopped jobs that needed nobody were closed in the last 24 h.`]);
   for (const d of s.disk ?? []) if (d.freeGb < LOW_GB) lines.push([label, `Drive ${d.drive} is getting full: ${d.freeGb} GB free.`]);
   if (!lines.length) lines.push([label, 'Nothing stands still.']);
