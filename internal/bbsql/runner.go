@@ -287,6 +287,10 @@ type Runner struct {
 	// default, keeps the text statement unbuilt and refused at every send gate.
 	QueryTextMaxChars int
 
+	// ObjectNames builds the object-name sampler (bb:qobject). The host sets it only from blackbox.Config.SQLObjectNames() (the deep profile
+	// with sql.objectNames on).
+	ObjectNames bool
+
 	// QueryStore turns on the Query Store reader (querystore.go), from the owner's sql.queryStore. ConnectDatabase is its connect
 	// seam; nil means DefaultConnectDatabase.
 	QueryStore      bool

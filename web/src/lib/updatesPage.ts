@@ -6,7 +6,9 @@ import { shortVersion } from './updateNotes';
 // What the Updates page says and offers for each answer of the update server. Pure: the component only draws it.
 
 /** The one state the page is in. `checking` is the page's own: a check was started here and has not answered yet. */
-export function updatePhase(reply: UpdateCheckReply | null, checking: boolean): UpdatePhase {
+export function updatePhase(reply: UpdateCheckReply | null, checking: boolean, moved = false): UpdatePhase {
+  // The update was launched from this page and the app came back at another address (it opened its own window): this page is left behind.
+  if (moved) return 'restarted';
   if (checking) return 'checking';
   if (!reply) return 'none';
   const step = reply.install;
@@ -54,9 +56,9 @@ export function statusWords(phase: UpdatePhase, reply: UpdateCheckReply | null):
 }
 
 /** The text in the top bar chip: the short version, or what needs attention. */
-export function chipState(reply: UpdateCheckReply | null): { text: string; pip: 'none' | 'ready' | 'busy' } {
+export function chipState(reply: UpdateCheckReply | null, moved = false): { text: string; pip: 'none' | 'ready' | 'busy' } {
   if (!reply) return { text: '', pip: 'none' };
-  const phase = updatePhase(reply, false);
+  const phase = updatePhase(reply, false, moved);
   if (phase === 'installing') return { text: UPD_TEXT.chipBusy, pip: 'busy' };
   if (phase === 'available' || phase === 'ready' || phase === 'autowait') return { text: UPD_TEXT.chipReady, pip: 'ready' };
   return { text: reply.current && reply.current !== 'dev' ? shortVersion(reply.current) : '', pip: 'none' };

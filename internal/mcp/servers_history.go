@@ -106,6 +106,7 @@ var srvDetailRules = []srvDetailRule{
 	srvRule(blackbox.OpSQLProfile, `sql\.profile (?:standard|everything|deep)`, srvSame),
 	srvRule(blackbox.OpSQLQueryText, `sql\.queryText (?:on|off)`, srvSame),
 	srvRule(blackbox.OpSQLQueryStore, `sql\.queryStore (?:on|off)`, srvSame),
+	srvRule(blackbox.OpSQLObjectNames, `sql\.objectNames (?:on|off)`, srvSame),
 	srvRule(blackbox.OpSQLExtraAdd, `sql\.extras add ([a-zA-Z0-9]{1,32})`, srvExtra),
 	srvRule(blackbox.OpSQLExtraRemove, `sql\.extras remove ([a-zA-Z0-9]{1,32})`, srvExtra),
 	srvRule(blackbox.OpAutoSnapshot, `autoSnapshot ([a-z-]{1,32}) (?:off|on(?: after [0-9]{1,5} minutes)?)`, func(m []string) string {

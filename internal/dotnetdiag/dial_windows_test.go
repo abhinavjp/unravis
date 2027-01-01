@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -329,15 +330,22 @@ func TestWindowsReadDeadline(t *testing.T) {
 	o := winOptions()
 	o.ReplyTimeout = 200 * time.Millisecond
 
+	// One probe can be held up for a long time by a busy PC (840 ms was seen against a limit of 700 ms), so one probe cannot show a
+	// late deadline. Every probe must still end far sooner than the 5 s default, which catches an ignored option, and the median of
+	// all of them must be within 500 ms of the deadline, which catches one that is systematically late.
+	var took []time.Duration
+	const most = 3 * time.Second
 	run := func() {
 		start := time.Now()
 		res, err := Probe(context.Background(), d, tg, o)
 		if reasonOf(t, err) != ReasonTimeout || res.Reason != ReasonTimeout {
 			t.Fatalf("err %v result %+v", err, res)
 		}
-		if el := time.Since(start); el > o.ReplyTimeout+500*time.Millisecond {
-			t.Fatalf("timeout took %v, want within %v", el, o.ReplyTimeout+500*time.Millisecond)
+		el := time.Since(start)
+		if el < o.ReplyTimeout*3/4 || el > most {
+			t.Fatalf("timeout took %v, want about %v and never more than %v", el, o.ReplyTimeout, most)
 		}
+		took = append(took, el)
 	}
 	// The Go runtime starts OS threads (each holds a few handles) for the test
 	// server's blocking pipe calls, so the count can step up by a thread's
@@ -373,6 +381,10 @@ func TestWindowsReadDeadline(t *testing.T) {
 	t.Logf("handle count %d after warm-up, %d after %d more probes; growth per round of %d: %v", start, prev, rounds*perRound, perRound, growth)
 	if minGrowth > noise {
 		t.Fatalf("handle count %d after warm-up, %d after %d more probes; every round of %d grew by more than %d (%v): a handle leaks", start, prev, rounds*perRound, perRound, noise, growth)
+	}
+	slices.Sort(took)
+	if median := took[len(took)/2]; median > o.ReplyTimeout+500*time.Millisecond {
+		t.Fatalf("the median of %d timeouts took %v, want within %v", len(took), median, o.ReplyTimeout+500*time.Millisecond)
 	}
 }
 

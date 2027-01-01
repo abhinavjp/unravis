@@ -636,7 +636,7 @@ func TestBL1270FinishedPullRequestMakesRoomForWaitingWork(t *testing.T) {
 		h.closePR(5)
 		poll(t, p)
 		p.closed[8], p.closed[9] = true, true
-		clk.Advance(time.Hour)
+		clk.Advance(keepFor)
 		if err := p.yieldFinished(context.Background()); err != nil {
 			t.Fatal(err)
 		}
@@ -655,10 +655,12 @@ func TestBL1270FinishedPullRequestMakesRoomForWaitingWork(t *testing.T) {
 		}
 		other(h)
 		poll(t, p)
-		if asked(q, id) {
-			t.Fatal("stopped before the new request could take a free slot")
-		}
 		clk.Advance(yieldAfter)
+		poll(t, p)
+		if asked(q, id) {
+			t.Fatal("a merge cancelled a run that could still give its result")
+		}
+		clk.Advance(keepFor)
 		poll(t, p) // the list of pull requests did not change this time
 		if !asked(q, id) {
 			t.Fatal("the finished pull request kept the machine while another waited")
@@ -723,6 +725,7 @@ func TestBL1270FinishedPullRequestMakesRoomForWaitingWork(t *testing.T) {
 	})
 	t.Run("a request that was put off waits from the end of that time", func(t *testing.T) {
 		p, h, q, clk, id := start(t)
+		clk.Advance(keepFor) // the finished run is past its time, so only the waiting request decides
 		h.closePR(5)
 		other(h)
 		poll(t, p)

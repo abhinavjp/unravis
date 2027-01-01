@@ -7,7 +7,9 @@ import { guardSignal, isAbortLike, READ_TIMEOUT_MS, TIMEOUT_CODE, timeoutMessage
 import { REQUEST_FAILED_MESSAGE } from './copy/requestFailedCopy';
 import { parseMongoChange, type MongoChange } from './mongoChange';
 import { UNREACHABLE_CODE, UNREACHABLE_MESSAGE } from './copy/unreachableCopy';
-import { noteAnswered, noteRefused, noteUnreachable } from './livenessCore';
+import { keepReturnSecret, noteAnswered, noteRefused, noteUnreachable, returnSecret, sessionHeld } from './livenessCore';
+import { readReturnStatus, type ReturnProbe } from './updateLink';
+import { newReturnNonce, returnClientProof, returnLaunchCode, returnServerProof, sameProof } from './returnProof';
 import { rollupPath, type DailyResponse, type HourGridResponse, type RollupParams } from './rollup';
 
 const base = '/api';
@@ -48,6 +50,7 @@ let forgotten = false;
  * not a new tab), and removed from the address bar and history entry.
  */
 export function readSessionToken(): string {
+  if (sessionHeld()) return ''; // the app is gone and something else may now answer at this address: no module may send the token
   let fromLink = '';
   try {
     if (typeof location !== 'undefined' && location.hash.length > 1) {
@@ -90,9 +93,18 @@ export function readSessionToken(): string {
 
 token = readSessionToken();
 
+/** Takes the return secret out of a "launched" reply (livenessCore.ts keeps it), so the screens never see it. */
+async function updateReply(read: Promise<UpdateCheckReply>): Promise<UpdateCheckReply> {
+  const reply = await read;
+  if (!reply?.returnSecret) return reply;
+  const { returnSecret: secret, ...rest } = reply;
+  if (rest.install?.state === 'launched') keepReturnSecret(secret);
+  return rest;
+}
+
 // The journey log (clientLog.ts) sends with this tab's token, and the session
 // itself is its first entry: a launch from the link, or a resume from storage.
-configureClientLog(() => token);
+configureClientLog(() => (sessionHeld() ? '' : token));
 if (token) reportAction('session', (sessionOrigin as string) === 'link' ? 'launch' : 'resume');
 
 /** Whether this tab holds a session token right now. A refused token is dropped, so read this before a call to know what the tab had. */
@@ -151,6 +163,7 @@ function responseRequestId(response: Response): string | undefined {
 
 /** `timeoutMs` null means no time limit (a job poll or a download). The default is the read limit. */
 async function request<T>(path: string, init: RequestInit = {}, signal?: AbortSignal, timeoutMs: number | null = READ_TIMEOUT_MS): Promise<T> {
+  if (sessionHeld()) throw networkFailure(new TypeError('Failed to fetch'));
   if (!token) throw noSession();
   const guard = guardSignal(signal, timeoutMs);
   try {
@@ -260,20 +273,53 @@ export const api = {
   version: () => request<VersionInfo>('/version'),
   logsInfo: () => request<LogsInfo>('/logs/info'),
   /** preview: a demo-only canned answer (latest, available, offline). Ignored by a real build. */
-  updateCheck: (preview = '') => request<UpdateCheckReply>('/update-check' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST' }),
+  updateCheck: (preview = '') => updateReply(request<UpdateCheckReply>('/update-check' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST' })),
   /** The last known update answer and the settings. Makes no network call. preview: demo only. */
-  updateStatus: (preview = '') => request<UpdateCheckReply>('/update/status' + (preview ? '?preview=' + encodeURIComponent(preview) : '')),
+  updateStatus: (preview = '') => updateReply(request<UpdateCheckReply>('/update/status' + (preview ? '?preview=' + encodeURIComponent(preview) : ''))),
   /** Starts the download of the verified update. Returns at once; poll updateStatus for progress. preview: demo only. */
-  updateDownload: (preview = '') => request<UpdateCheckReply>('/update/download' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST' }),
+  updateDownload: (preview = '') => updateReply(request<UpdateCheckReply>('/update/download' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST' })),
   /** Opens the installer for the downloaded, re-checked file. preview: demo only. */
-  updateInstall: (preview = '') => request<UpdateCheckReply>('/update/install' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST' }),
+  updateInstall: (preview = '') => updateReply(request<UpdateCheckReply>('/update/install' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST' })),
   /** Checks a release folder on this PC, offline, and starts its setup only if everything is right. preview: demo only. */
   updateImport: (folder: string, preview = '') => request<UpdateImportReply>('/update/import' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST', body: JSON.stringify({ folder }) }),
   /** Says a person is using the page, so an update is not applied under them. Sent only while the page is visible and was touched. */
   uiPresence: () => request<{ ok: boolean }>('/ui/presence', { method: 'POST' }),
+  /**
+   * The update-restart watch: asks whether the app is at this page's address. The page sends a nonce and a proof made with the return
+   * secret, never the secret or its token, and trusts only an answer that proves the same (see returnProof.ts). 'back': the copy that
+   * launched the update still runs. `{ open }`: the copy that started after it; the link opens its
+   * new session at its new address, once. 'refused': something
+   * else answers here, or this page never got the secret. It reports nothing to the liveness rules: during a restart a lost connection or a
+   * refusal is expected and is read by the caller, not by the request layer.
+   */
+  probeReturn: async (): Promise<ReturnProbe> => {
+    const secret = returnSecret();
+    if (!secret) return 'refused';
+    try {
+      const port = String(window.location.port);
+      const nonce = newReturnNonce();
+      const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(4000) : undefined;
+      const response = await fetch(base + '/ui/returned', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nonce, proof: await returnClientProof(secret, port, nonce) })
+      });
+      const answer = readReturnStatus(response.status);
+      if (answer === 'down') return 'down';
+      const body = answer === 'back' ? ((await response.json()) as { proof?: unknown; salt?: unknown; port?: unknown }) : {};
+      const salt = typeof body.salt === 'string' ? body.salt : '';
+      const next = typeof body.port === 'number' ? String(body.port) : '';
+      if (answer === 'back' && sameProof(body.proof, await returnServerProof(secret, port, nonce, salt, next))) {
+        return salt ? { open: 'http://127.0.0.1:' + next + '/launch?c=' + (await returnLaunchCode(secret, port, nonce, salt)) } : 'back';
+      }
+      // Another run (401) or another program (a wrong proof) answers at this address: this page's token is of no use there.
+      forgetSession();
+      return 'refused';
+    } catch { return 'down'; }
+  },
   /** The person has read what the last unattended update did. */
-  updateResultDismiss: () => request<UpdateCheckReply>('/update/result/dismiss', { method: 'POST' }),
-  updateSettings: (auto: boolean, intervalMinutes: number, applyAuto?: boolean) => request<UpdateCheckReply>('/update/settings', { method: 'PUT', body: JSON.stringify(applyAuto === undefined ? { auto, intervalMinutes } : { auto, intervalMinutes, applyAuto }) }),
+  updateResultDismiss: () => updateReply(request<UpdateCheckReply>('/update/result/dismiss', { method: 'POST' })),
+  updateSettings: (auto: boolean, intervalMinutes: number, applyAuto?: boolean) => updateReply(request<UpdateCheckReply>('/update/settings', { method: 'PUT', body: JSON.stringify(applyAuto === undefined ? { auto, intervalMinutes } : { auto, intervalMinutes, applyAuto }) })),
   /** preview: a keeper screenshot preview (saved or stopped), answered only in the demo. */
   sources: (preview = '') => request<Source[]>('/sources' + (preview ? '?preview=' + encodeURIComponent(preview) : '')),
   recentConnections: () => request<RecentConnection[]>('/connections/recent'),
@@ -362,6 +408,7 @@ export const api = {
   /** One audited call as a timeline. With a case id the case's files are read too (/cases/{id}/call-trace); without one only the audit record is. */
   callTrace: (input: import('./callTrace').CallTraceRequest, caseId = '', signal?: AbortSignal) => request<import('./callTrace').CallTraceResult>((caseId ? '/cases/' + encodeURIComponent(caseId) : '') + '/call-trace', json(input), signal),
   export: async (query: Query, apiKey: string, signal?: AbortSignal, state = '', order = '') => {
+    if (sessionHeld()) throw networkFailure(new TypeError('Failed to fetch'));
     if (!token) throw noSession();
     reportAction('analysis', 'export');
     let response: Response;

@@ -39,21 +39,22 @@ import (
 
 // Change verbs.
 const (
-	OpCollector     = "collector"       // switch a collector on or off, or change how often it runs
-	OpCounterAdd    = "counter-add"     // add a PDH path to counters.extra
-	OpCounterRemove = "counter-remove"  // take one out
-	OpRollback      = "rollback"        // put the previous settings back (written by RollbackConfig)
-	OpProbePort     = "probe-port"      // BL-811: the TCP port of the local SQL Server (0 clears it)
-	OpProbeInstance = "probe-instance"  // BL-811: the name of a local named instance (empty clears it)
-	OpProbeCert     = "probe-cert"      // BL-811: pin the certificate sql-fetch-cert saved, or take the pin away
-	OpSQLProfile    = "sql-profile"     // BL-808: choose the SQL checks to run
-	OpSQLQueryText  = "sql-query-text"  // BL-808: switch query text on or off
-	OpSQLQueryStore = "sql-query-store" // BL-1172: switch the Query Store reader on or off
-	OpKeepDays      = "keep-days"       // D8: how many days of history housekeeping keeps (keepDays)
-	OpKeepMaxGB     = "keep-maxgb"      // D8: the size cap of the history in GB (maxGB)
-	OpAutoSnapshot  = "auto-snapshot"   // BL-697: switch one trigger of the automatic snapshots on or off
-	OpProcessScope  = "process-scope"   // BL-1018: record the busiest processes (top10, default) or every process (all)
-	OpShowNames     = "show-names"      // switch readable dependency names on or off (privacy.showNames)
+	OpCollector      = "collector"        // switch a collector on or off, or change how often it runs
+	OpCounterAdd     = "counter-add"      // add a PDH path to counters.extra
+	OpCounterRemove  = "counter-remove"   // take one out
+	OpRollback       = "rollback"         // put the previous settings back (written by RollbackConfig)
+	OpProbePort      = "probe-port"       // BL-811: the TCP port of the local SQL Server (0 clears it)
+	OpProbeInstance  = "probe-instance"   // BL-811: the name of a local named instance (empty clears it)
+	OpProbeCert      = "probe-cert"       // BL-811: pin the certificate sql-fetch-cert saved, or take the pin away
+	OpSQLProfile     = "sql-profile"      // BL-808: choose the SQL checks to run
+	OpSQLQueryText   = "sql-query-text"   // BL-808: switch query text on or off
+	OpSQLQueryStore  = "sql-query-store"  // BL-1172: switch the Query Store reader on or off
+	OpSQLObjectNames = "sql-object-names" // BL-1175: switch the object names of the heaviest statements on or off
+	OpKeepDays       = "keep-days"        // D8: how many days of history housekeeping keeps (keepDays)
+	OpKeepMaxGB      = "keep-maxgb"       // D8: the size cap of the history in GB (maxGB)
+	OpAutoSnapshot   = "auto-snapshot"    // BL-697: switch one trigger of the automatic snapshots on or off
+	OpProcessScope   = "process-scope"    // BL-1018: record the busiest processes (top10, default) or every process (all)
+	OpShowNames      = "show-names"       // switch readable dependency names on or off (privacy.showNames)
 
 	OpSQLExtraAdd    = "sql-extra-add"    // add one check id to sql.extras
 	OpSQLExtraRemove = "sql-extra-remove" // take one out
@@ -121,18 +122,19 @@ var changeNow = time.Now
 
 // ChangeOp is one settings change. Zero fields mean "leave as is".
 type ChangeOp struct {
-	Verb       string
-	ID         string // collector id
-	On         *bool
-	EverySec   *int // 0 = every sample
-	Path       string
-	Extra      string // OpSQLExtraAdd, OpSQLExtraRemove: a check id
-	Port       int    // OpProbePort
-	Instance   string // OpProbeInstance
-	Cert       string // OpProbeCert: ProbeCertFetched or ProbeCertOff
-	Profile    string // OpSQLProfile
-	QueryText  string // OpSQLQueryText: on or off
-	QueryStore string // OpSQLQueryStore: on or off
+	Verb        string
+	ID          string // collector id
+	On          *bool
+	EverySec    *int // 0 = every sample
+	Path        string
+	Extra       string // OpSQLExtraAdd, OpSQLExtraRemove: a check id
+	Port        int    // OpProbePort
+	Instance    string // OpProbeInstance
+	Cert        string // OpProbeCert: ProbeCertFetched or ProbeCertOff
+	Profile     string // OpSQLProfile
+	QueryText   string // OpSQLQueryText: on or off
+	QueryStore  string // OpSQLQueryStore: on or off
+	ObjectNames string // OpSQLObjectNames: on or off
 
 	Trigger string // OpAutoSnapshot: one of AutoTriggers, with On
 	Minutes int    // OpAutoSnapshot, sql-blocking: how long; 0 leaves it as it is
@@ -201,6 +203,8 @@ func (op ChangeOp) Describe() string {
 		return "sql.queryText " + op.QueryText
 	case OpSQLQueryStore:
 		return "sql.queryStore " + op.QueryStore
+	case OpSQLObjectNames:
+		return "sql.objectNames " + op.ObjectNames
 	case OpAutoSnapshot:
 		word := "off"
 		if op.On != nil && *op.On {
@@ -341,6 +345,9 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 		}
 		queryText, _ := out.SQLQueryText()
 		out.setSQLChangeFields(profile, profile == SQLProfileDeep && queryText)
+		if profile != SQLProfileDeep {
+			out.setSQLObjectNames(false) // leaving Deep switches them off, so coming back never turns them on unasked
+		}
 	case OpSQLQueryText:
 		switch op.QueryText {
 		case "on":
@@ -364,6 +371,14 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 			return cfg, refused("Say on or off.")
 		}
 		out.setSQLQueryStore(op.QueryStore == "on")
+	case OpSQLObjectNames:
+		if op.ObjectNames != "on" && op.ObjectNames != "off" {
+			return cfg, refused("Say on or off.")
+		}
+		out.setSQLObjectNames(op.ObjectNames == "on")
+		if op.ObjectNames == "on" && !out.SQLObjectNames() {
+			return cfg, refused("Object names need the deep profile with the Heaviest queries check. Turn that on first.")
+		}
 	case OpSQLExtraAdd, OpSQLExtraRemove:
 		if !sqlExtraRe.MatchString(op.Extra) {
 			return cfg, refused("A check id is letters and numbers, starting with a lowercase letter, at most 32 characters.")
@@ -530,10 +545,22 @@ func (c *Config) setSQLQueryStore(on bool) {
 	c.dropEmptySQL()
 }
 
+// setSQLObjectNames switches the object names and leaves every other sql setting as it is.
+func (c *Config) setSQLObjectNames(on bool) {
+	if c.SQL == nil {
+		if !on {
+			return
+		}
+		c.SQL = &SQLSettings{}
+	}
+	c.SQL.ObjectNames = on
+	c.dropEmptySQL()
+}
+
 // dropEmptySQL removes the sql block when nothing is set in it. A present sql.checks or sql.hostCounters, even an empty one, is a setting.
 func (c *Config) dropEmptySQL() {
 	s := c.SQL
-	if s != nil && s.Profile == "" && !s.QueryText && !s.QueryStore && len(s.Extras) == 0 && s.QueryTextMaxChars == 0 && s.Checks == nil && s.HostCounters == nil {
+	if s != nil && s.Profile == "" && !s.QueryText && !s.QueryStore && !s.ObjectNames && len(s.Extras) == 0 && s.QueryTextMaxChars == 0 && s.Checks == nil && s.HostCounters == nil {
 		c.SQL = nil
 	}
 }
@@ -1183,6 +1210,7 @@ func tunables(cur, from Config) (Config, error) {
 	out.setSQLExtras(extras)
 	out.setSQLPerItem(src.SQL)
 	out.setSQLQueryStore(src.SQLQueryStore())
+	out.setSQLObjectNames(src.SQL != nil && src.SQL.ObjectNames)
 	return out, out.Validate()
 }
 
