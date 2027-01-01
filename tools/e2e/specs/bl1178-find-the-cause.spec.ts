@@ -130,7 +130,7 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await expect(cause.locator('[data-cause-compared]')).toHaveText('Compared with 07:10 to 07:35, the same length just before.');
     // The charts of the usual causes are drawn without asking.
     await expect(charts.locator('.bbc-legend').first()).toContainText('Processor');
-    await expect(cause.locator('[data-cause-fold="cannot"] > summary')).toHaveText('Cannot tell (12)');
+    await expect(cause.locator('[data-cause-fold="cannot"] > summary')).toHaveText('Cannot tell (16)');
     await expect(cause.locator('[data-cause-fold="ruled"] > summary')).toHaveText('Ruled out (1)');
     await title(cause).scrollIntoViewIfNeeded();
     await shot(page, `found-${tag}`);
@@ -212,9 +212,9 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await expect(sql.locator('button')).toHaveCount(0);
     // The cannot tell count is always visible; each row has a short reason and the engine's full reason as its tooltip.
     const fold = cause.locator('[data-cause-fold="cannot"]');
-    await expect(fold.locator('> summary')).toHaveText('Cannot tell (14)');
+    await expect(fold.locator('> summary')).toHaveText('Cannot tell (18)');
     await fold.locator('> summary').click();
-    await expect(fold.locator('li')).toHaveCount(14);
+    await expect(fold.locator('li')).toHaveCount(18);
     await expect(fold.locator('[data-cause-check-id="redis"]')).toHaveText('–Redis: Not recorded: off, or not on this server.');
     await expect(fold.locator('[data-cause-check-id="crashDump"]')).toContainText('Crash files: No crash file was recorded. There may be one.');
     await expect(fold.locator('[data-cause-check-id="redis"] div')).toHaveAttribute('title', /Redis was not recorded in the incident window/);
