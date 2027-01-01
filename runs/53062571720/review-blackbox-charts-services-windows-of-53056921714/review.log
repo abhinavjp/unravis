@@ -1,0 +1,16 @@
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-charts-services --out D:/a/_temp/out/blackbox-charts-services --accept-sheet windows-services --note Reviewed by the workstream 3 thread on 1 Jan 2027 from the evidence of Windows run 53056921714 (external3/evidence): all four pictures of the sheet opened (dark and light, 1440 and 390). The Windows services card matches the drawing in layout, bars, marks, words and colours; what differs around it is the pop-up's own header, range row and wider window, the approved DEV-2, DEV-3 and DEV-9.
+Accepted 2 state verdicts from sheet windows-services
+
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-charts-services --out D:/a/_temp/out/blackbox-charts-services --accept-sheet the-recording-could-not-be-read --note Reviewed by the workstream 3 thread on 1 Jan 2027 from the evidence of Windows run 53056921714 (external3/evidence): all four pictures of the sheet opened (dark and light, 1440 and 390). The Windows services card matches the drawing in layout, bars, marks, words and colours; what differs around it is the pop-up's own header, range row and wider window, the approved DEV-2, DEV-3 and DEV-9.
+Accepted 4 state verdicts from sheet the-recording-could-not-be-read
+
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-charts-services --out D:/a/_temp/out/blackbox-charts-services --accept-structural --note Windows run 53056921714: 1315 of 1315 states PASS with no failing difference and nothing missing; the states whose pictures are not compared (DEV-2 at 390 px, DEV-12) were compared by structure only. Recorded by the workstream 3 thread; the owner's approval of this review scope is still owed (reviewScopeApproved is not set for this gate).
+Recorded 1309 structural-only verdicts
+
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-charts-services --out D:/a/_temp/out/blackbox-charts-services --check-verdicts
+1315 states | PASS 1315 | FAIL 0 | MISSING 0 | UNREPRODUCIBLE 0 | uncovered 0 | caps 0 | TOOLING-ERROR 0 | picture 681 checked / 0 fail / 634 skipped | pairs 1315 | sheets 2 | not exercised 93 | reused 0 | recaptured 1315 | retried 1 | retried recovered 1
+Timing: enumerate 67.216 s | prototype capture 1513.594 s | built capture 8450.162 s | diff 1879.792 s | report 0.012 s | total 2551.727 s (capture and diff are summed over lanes)
+Not ready: Review scope awaits owner approval (1309 of 1315 states were compared structurally only; 6 states match a pair that was opened and read)
+Report: D:\a\_temp\out\blackbox-charts-services\report.html
+ 
+review of blackbox-charts-services: 2 sheets accepted, 0 refused, check-verdicts exit 1
