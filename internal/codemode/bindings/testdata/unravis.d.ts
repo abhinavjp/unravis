@@ -1,4 +1,4 @@
-// schema_sha256: 37a03093ababea8588de45bb0a297cde358e9fa0d40fc90089c977da3ebcf48a
+// schema_sha256: a7868c14ba314bee18aabbcb889862c339a8ff5f718c91316b5848b5503b3337
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3690,62 +3690,63 @@ declare namespace unravis {
      * sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs
      * by CPU; sqlDmv, sqlDmv.health or sqlDmv.qhash also adds the answer's sql object (topStatements,
      * topStatementsState, deadlocksState, deadlocksCut, deadlocksTotal: the top statements and the
-     * deadlock numbers, BL-1004). The query fingerprint precedes the optional plan fingerprint in each
-     * series key. Three pairs with the longest single execution since their plan was cached (even a quiet
-     * one that was only blocked or waiting) also carry it (qMaxElapsedUs, qMaxCpuUs) and qNewRecord for an
-     * interval that set a new one; a recompile resets both, which qPlanCreated shows (unix seconds, UTC).
-     * Two pairs with a plan change or several plans carry qPlanChange (1 = this plan hash appeared since
-     * the last sample for a query that had a different plan) and qPlans (how many plan hashes the query
-     * has cached). Memory and pressure of the SQL Server service, read from what its recorder wrote, as
-     * numbers only (no query text, login, host, program or database name; a reading the service did not
-     * take is absent, never 0): sqlDmv.memory (how much memory SQL Server holds and what is left on the
-     * machine, what its memory clerks use, the memory grants queries ask for and wait on, and the largest
-     * single one), sqlDmv.pressure (worker threads running, runnable or waiting, sessions and open
-     * transactions with the oldest age in seconds, how many sessions sit idle with one open, implicit
-     * transactions, pending disk reads and writes, and latch waits), sqlDmv.pools (Resource Governor
-     * pools: memory used against target, requests waiting, CPU time, memory grant timeouts and
-     * out-of-memory counts), sqlDmv.agDetail (availability group send and redo queues and rates per
-     * database; failover cluster quorum, members and instance nodes), sqlDmv.perfBuffer (page life
-     * expectancy, cache hit ratio, page reads and writes, checkpoint and lazy write pages),
-     * sqlDmv.perfMemory (server memory against its target, free and stolen memory, the most memory for
-     * grants, memory grants pending, optimizer and connection memory; entries and sweeps of the cache
-     * clock hands), sqlDmv.perfActivity (batch requests, compilations, user connections, blocked
-     * processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (the wait time of all wait
-     * types together and of six that need a look when they grow (no free worker thread, no memory to run
-     * or compile a query, a disk retry, a resource limit, a debugger), whether the wait statistics were
-     * seen to be cleared, lock and latch waits, deadlocks, longest transaction, tempdb free space, version
-     * store, persistent version store size by database), sqlDmv.perfDatabases (transactions, log use, log
-     * flushes and log growths, overall and per database), sqlDmv.blocking (the head blockers of blocking
-     * chains by session number and query hash, with the longest block and the requests held up, and
-     * backups, restores and DBCC checks running with their progress) and sqlDmv.dbOptions (the daily
-     * database options: how many databases have Query Store, auto-shrink, auto-close, background
-     * statistics, forced parameterization and the other options on, how many are snapshots, how the data
-     * files of tempdb are laid out, and the main options for the riskiest databases by number; read once a
-     * day, so a short window often has no point). The plain blocked and head blocker counts
-     * (requests.blocked, requests.headBlockers) come with the sqlDmv group itself, not with
-     * sqlDmv.blocking. sqlDmv.cpu (processor time of SQL Server, of everything else and idle, once a
-     * minute; and once a day the server itself: processors and how many it does not use, sockets, NUMA
-     * nodes, how it takes memory, instant file initialization, memory dumps, its main settings and any
-     * changed setting that is not in effect yet), sqlDmv.upkeep (age of each database's last full,
-     * differential and log backup, age of its last clean consistency check, damaged pages and the global
-     * trace flags that are on) and sqlDmv.jobs (SQL Server Agent jobs running now with how long, and runs
-     * that failed or were cancelled; a job is the first eight characters of its id). sqlDmv.queryStore
-     * (the plans with the longest runs in each user database's Query Store over about the last hour:
-     * longest and average run and processor time, runs, how many plans the query had, whether the plan is
-     * forced; a database, plan and query are numbers, and a database that could not be read says why;
-     * recorded only when sql.queryStore is on, which it is not by default). sqlDmv.errors (connection
-     * records and errors raised, counted by error number; why a transaction log cannot be reused; virtual
-     * log files; database mirroring and availability replica states) and sqlDmv.internals (spinlock
-     * activity, processor nodes, the plan cache by object type, row version space by database and memory
-     * brokers). Counters that count things (batch requests, lock waits) give the count in each interval.
-     * They are drawn only when asked for, and the busiest clerks, latch classes, pools and databases get
-     * lines of their own. http is HTTP.sys queues, total ASP.NET application queue depth and IIS requests
-     * blocked by bandwidth limits (current count and per-second rate), where recorded; it has one set of
-     * lines per app pool, named by the pool. Pools that were not running at some point of the window, or
-     * whose worker failure totals rose in it, come first, so the line limit keeps them. redis, mongo,
-     * mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and
-     * extra counter readings of the recorder, as numbers only (counts, bytes, rates and 0/1 flags that are
-     * numbers); text such as names, addresses and messages is never returned. sqlLog has one line per
+     * deadlock numbers, BL-1004; each top statement also has longestUs, its longest single run, and with
+     * sqlDmv headBlockers lists the sessions that held others up, with depth and wait, BL-1175). The query
+     * fingerprint precedes the optional plan fingerprint in each series key. Three pairs with the longest
+     * single execution since their plan was cached (even a quiet one that was only blocked or waiting)
+     * also carry it (qMaxElapsedUs, qMaxCpuUs) and qNewRecord for an interval that set a new one; a
+     * recompile resets both, which qPlanCreated shows (unix seconds, UTC). Two pairs with a plan change or
+     * several plans carry qPlanChange (1 = this plan hash appeared since the last sample for a query that
+     * had a different plan) and qPlans (how many plan hashes the query has cached). Memory and pressure of
+     * the SQL Server service, read from what its recorder wrote, as numbers only (no query text, login,
+     * host, program or database name; a reading the service did not take is absent, never 0):
+     * sqlDmv.memory (how much memory SQL Server holds and what is left on the machine, what its memory
+     * clerks use, the memory grants queries ask for and wait on, and the largest single one),
+     * sqlDmv.pressure (worker threads running, runnable or waiting, sessions and open transactions with
+     * the oldest age in seconds, how many sessions sit idle with one open, implicit transactions, pending
+     * disk reads and writes, and latch waits), sqlDmv.pools (Resource Governor pools: memory used against
+     * target, requests waiting, CPU time, memory grant timeouts and out-of-memory counts), sqlDmv.agDetail
+     * (availability group send and redo queues and rates per database; failover cluster quorum, members
+     * and instance nodes), sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads and
+     * writes, checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target, free
+     * and stolen memory, the most memory for grants, memory grants pending, optimizer and connection
+     * memory; entries and sweeps of the cache clock hands), sqlDmv.perfActivity (batch requests,
+     * compilations, user connections, blocked processes, scans, page splits, temp tables, errors),
+     * sqlDmv.perfLocking (the wait time of all wait types together and of six that need a look when they
+     * grow (no free worker thread, no memory to run or compile a query, a disk retry, a resource limit, a
+     * debugger), whether the wait statistics were seen to be cleared, lock and latch waits, deadlocks,
+     * longest transaction, tempdb free space, version store, persistent version store size by database),
+     * sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per database),
+     * sqlDmv.blocking (the head blockers of blocking chains by session number and query hash, with the
+     * longest block and the requests held up, and backups, restores and DBCC checks running with their
+     * progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query Store,
+     * auto-shrink, auto-close, background statistics, forced parameterization and the other options on,
+     * how many are snapshots, how the data files of tempdb are laid out, and the main options for the
+     * riskiest databases by number; read once a day, so a short window often has no point). The plain
+     * blocked and head blocker counts (requests.blocked, requests.headBlockers) come with the sqlDmv group
+     * itself, not with sqlDmv.blocking. sqlDmv.cpu (processor time of SQL Server, of everything else and
+     * idle, once a minute; and once a day the server itself: processors and how many it does not use,
+     * sockets, NUMA nodes, how it takes memory, instant file initialization, memory dumps, its main
+     * settings and any changed setting that is not in effect yet), sqlDmv.upkeep (age of each database's
+     * last full, differential and log backup, age of its last clean consistency check, damaged pages and
+     * the global trace flags that are on) and sqlDmv.jobs (SQL Server Agent jobs running now with how
+     * long, and runs that failed or were cancelled; a job is the first eight characters of its id).
+     * sqlDmv.queryStore (the plans with the longest runs in each user database's Query Store over about
+     * the last hour: longest and average run and processor time, runs, how many plans the query had,
+     * whether the plan is forced; a database, plan and query are numbers, and a database that could not be
+     * read says why; recorded only when sql.queryStore is on, which it is not by default). sqlDmv.errors
+     * (connection records and errors raised, counted by error number; why a transaction log cannot be
+     * reused; virtual log files; database mirroring and availability replica states) and sqlDmv.internals
+     * (spinlock activity, processor nodes, the plan cache by object type, row version space by database
+     * and memory brokers). Counters that count things (batch requests, lock waits) give the count in each
+     * interval. They are drawn only when asked for, and the busiest clerks, latch classes, pools and
+     * databases get lines of their own. http is HTTP.sys queues, total ASP.NET application queue depth and
+     * IIS requests blocked by bandwidth limits (current count and per-second rate), where recorded; it has
+     * one set of lines per app pool, named by the pool. Pools that were not running at some point of the
+     * window, or whose worker failure totals rose in it, come first, so the line limit keeps them. redis,
+     * mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log
+     * and extra counter readings of the recorder, as numbers only (counts, bytes, rates and 0/1 flags that
+     * are numbers); text such as names, addresses and messages is never returned. sqlLog has one line per
      * error or message number, sqlLog.<instance>.error.<number>.count and
      * sqlLog.<instance>.message.<number>.count (for example message 18264, a database backup), plus
      * startup, shutdown, slowio and health.<kind> counts; these counts are summed per bucket, not
@@ -4510,6 +4511,8 @@ declare namespace unravis {
     deadlocksState: string;
     deadlocksTotal: number;
     droppedRows?: number;
+    headBlockers?: SQLHeadBlocker[];
+    headBlockersState?: string;
     topStatements: BlackboxTopStatement[] | null;
     topStatementsState: string;
   };
@@ -4713,6 +4716,8 @@ declare namespace unravis {
     cpuUs: number;
     elapsedUs: number;
     execs: number;
+    longestInRange?: boolean;
+    longestUs?: number;
     planSeen: boolean;
     /**
      * [format date-time]
@@ -8050,6 +8055,21 @@ declare namespace unravis {
     db: number;
     late: boolean;
     never: boolean;
+  };
+  type SQLHeadBlocker = {
+    blocked: number;
+    /**
+     * [format date-time]
+     */
+    firstSeen: string;
+    /**
+     * [format date-time]
+     */
+    lastSeen: string;
+    maxDepth: number;
+    maxWaitMs: number;
+    readings: number;
+    session: number;
   };
   type SQLInfo = {
     corrupt: number;
