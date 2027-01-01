@@ -748,10 +748,9 @@ func (h *handler) unopenedLinks(ctx context.Context, only []string) []tracingRec
 	if err != nil {
 		return nil
 	}
+	// Without the saved list nothing says which links a pass would open, so only those with a recorded reason are named.
 	recents, err := h.history.List()
-	if err != nil {
-		return nil
-	}
+	known := err == nil
 	stored := make(map[string]bool, len(recents))
 	for _, rec := range recents {
 		stored[rec.ID] = rec.HasCredentials
@@ -768,11 +767,16 @@ func (h *handler) unopenedLinks(ctx context.Context, only []string) []tracingRec
 	h.reconn.mu.Lock()
 	defer h.reconn.mu.Unlock()
 	for _, l := range links {
-		if !wantedLink(l, only) || !stored[l.SavedConnectionID] || linkIsOpen(l, items) {
+		if !wantedLink(l, only) || (known && !stored[l.SavedConnectionID]) || linkIsOpen(l, items) {
 			continue
 		}
 		fail := outOfTime(l)
-		if f, ok := h.reconn.failed[linkKey(l)]; ok && time.Now().Before(f.until) {
+		f, ok := h.reconn.failed[linkKey(l)]
+		ok = ok && time.Now().Before(f.until)
+		if !known && !ok {
+			continue
+		}
+		if ok {
 			fail.Reason, fail.Action = f.reason, f.action
 		}
 		out = append(out, fail)
