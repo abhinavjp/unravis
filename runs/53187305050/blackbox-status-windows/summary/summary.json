@@ -1,0 +1,17 @@
+{
+ "summary": {
+  "states": 15449,
+  "pass": 15449,
+  "fail": 0,
+  "missing": 0
+ },
+ "protoSha256": "63cf4348a81d48ff89de699c0c126ca050cfdec38879d20c506045420363199b",
+ "builtCommit": "0bcd2229edd7d0e16cc8c9190dc44ed074214975",
+ "generatedAt": "2027-01-01T19:26:46.730Z",
+ "groups": [],
+ "onlyInPrototype": [],
+ "onlyInBuilt": [],
+ "missingSteps": [],
+ "byScreen": [],
+ "byFixture": []
+}
