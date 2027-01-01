@@ -39,6 +39,8 @@ type GHCheck struct {
 	Outcome     string    `json:"outcome"` // pass, fail, pending or none
 	Description string    `json:"description,omitempty"`
 	At          time.Time `json:"at,omitempty"`
+	// Suite is the check suite (one GitHub workflow run) a check run belongs to; 0 for a status.
+	Suite int64 `json:"suite,omitempty"`
 }
 
 // GHChecks is everything GitHub says about one commit.
@@ -338,8 +340,15 @@ func Compare(ctx context.Context, o CompareOptions) (*CompareReport, error) {
 		c := cache[row.SHA]
 		row.Check, row.Status = pick(c.Runs, row.Context), pick(c.Statuses, row.Context)
 		row.GitHub = combine(row.Check, row.Status)
+		cancelled := row.GitHub == OutcomeFail && onlyCancelled(c.Runs, row.Check, row.Status)
+		if cancelled {
+			row.GitHub = OutcomeNone
+		}
 		var note string
 		row.Verdict, note = verdictOf(row.Local, row.GitHub)
+		if cancelled && row.Verdict == VerdictLocalOnly {
+			note = "GitHub replaced the run with a newer one, so it reached no verdict"
+		}
 		if row.Check != nil && row.Status != nil && row.Check.Outcome != row.Status.Outcome {
 			note = strings.TrimSpace(note + " (the check run and the status of that name differ)")
 		}
@@ -383,6 +392,32 @@ func Compare(ctx context.Context, o CompareOptions) (*CompareReport, error) {
 	}
 	rep.GateMet = rep.Streak >= rep.Gate
 	return rep, nil
+}
+
+// onlyCancelled reports that the gate check is red only because a newer run replaced its own and
+// cancelled its jobs: none of them failed, so GitHub never judged the commit. A gate job that adds up
+// the others ends as "failure" in that case. A job GitHub stopped at its time limit also reads
+// "cancelled", so only a job marked superseded counts here.
+func onlyCancelled(runs []GHCheck, gate, status *GHCheck) bool {
+	if gate == nil || (status != nil && status.Outcome == OutcomeFail) {
+		return false
+	}
+	if gate.State != "failure" || gate.Suite == 0 {
+		return false
+	}
+	cancelled := false
+	for _, c := range runs {
+		if c.Suite != gate.Suite || c.Name == gate.Name {
+			continue
+		}
+		switch {
+		case c.State == StateSuperseded:
+			cancelled = true
+		case c.State == "cancelled" || c.Outcome == OutcomeFail:
+			return false
+		}
+	}
+	return cancelled
 }
 
 func rowTime(r CompareRow) time.Time {
@@ -510,16 +545,21 @@ func (g *GHCompareSource) Checks(ctx context.Context, repo, sha string) (GHCheck
 	}
 	var cr struct {
 		CheckRuns []struct {
+			ID          int64     `json:"id"`
 			Name        string    `json:"name"`
 			Status      string    `json:"status"`
 			Conclusion  string    `json:"conclusion"`
 			StartedAt   time.Time `json:"started_at"`
 			CompletedAt time.Time `json:"completed_at"`
+			CheckSuite  struct {
+				ID int64 `json:"id"`
+			} `json:"check_suite"`
 		} `json:"check_runs"`
 	}
 	if err := json.Unmarshal(out, &cr); err != nil {
 		return res, fmt.Errorf("check runs of %s: %w", shortSHA(sha), err)
 	}
+	var ids []int64 // check run ids, in the order of res.Runs
 	for _, c := range cr.CheckRuns {
 		state := c.Conclusion
 		if c.Status != "completed" {
@@ -529,8 +569,10 @@ func (g *GHCompareSource) Checks(ctx context.Context, repo, sha string) (GHCheck
 		if at.IsZero() {
 			at = c.StartedAt
 		}
-		res.Runs = append(res.Runs, GHCheck{Name: c.Name, State: state, Outcome: checkRunOutcome(c.Status, c.Conclusion), At: at})
+		ids = append(ids, c.ID)
+		res.Runs = append(res.Runs, GHCheck{Name: c.Name, State: state, Outcome: checkRunOutcome(c.Status, c.Conclusion), At: at, Suite: c.CheckSuite.ID})
 	}
+	g.markSuperseded(ctx, repo, res.Runs, ids)
 	out, err = g.run(ctx, "api", "repos/"+repo+"/commits/"+sha+"/statuses?per_page=100")
 	if err != nil {
 		return res, err
@@ -553,6 +595,54 @@ func (g *GHCompareSource) Checks(ctx context.Context, repo, sha string) (GHCheck
 		res.Statuses = append(res.Statuses, GHCheck{Name: s.Context, State: s.State, Outcome: statusOutcome(s.State), Description: s.Description, At: s.CreatedAt})
 	}
 	return res, nil
+}
+
+// markSuperseded turns "cancelled" into "superseded" for the jobs of a red workflow run whose own
+// annotations say a newer run of the same concurrency group replaced them. Only that positive
+// evidence counts: a timeout also reads "cancelled", and an unreadable annotation changes nothing.
+// A job with no annotation at all never started, so it follows the replaced jobs of its run.
+func (g *GHCompareSource) markSuperseded(ctx context.Context, repo string, runs []GHCheck, ids []int64) {
+	red := map[int64]bool{}
+	for _, c := range runs {
+		if c.State == "failure" {
+			red[c.Suite] = true
+		}
+	}
+	var silent []int
+	replacedIn := map[int64]bool{}
+	for i := range runs {
+		if runs[i].State != "cancelled" || !red[runs[i].Suite] {
+			continue
+		}
+		out, err := g.run(ctx, "api", fmt.Sprintf("repos/%s/check-runs/%d/annotations?per_page=100", repo, ids[i]))
+		if err != nil {
+			continue
+		}
+		var notes []struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(out, &notes) != nil {
+			continue
+		}
+		if len(notes) == 0 {
+			silent = append(silent, i)
+			continue
+		}
+		replaced, timedOut := false, false
+		for _, n := range notes {
+			replaced = replaced || strings.Contains(n.Message, "higher priority waiting request")
+			timedOut = timedOut || strings.Contains(n.Message, "exceeded the maximum execution time")
+		}
+		if replaced && !timedOut {
+			runs[i].State = StateSuperseded
+			replacedIn[runs[i].Suite] = true
+		}
+	}
+	for _, i := range silent {
+		if replacedIn[runs[i].Suite] {
+			runs[i].State = StateSuperseded
+		}
+	}
 }
 
 // FakeCompareSource serves canned answers (tests).
