@@ -496,3 +496,67 @@ func TestCompareStreakIsAlsoKeptPerBaseBranch(t *testing.T) {
 		t.Fatalf("by base %v overall %d", rep.StreakByBase, rep.Streak)
 	}
 }
+
+// A gate that is red only because a newer run replaced its jobs judged nothing. A timeout, which
+// GitHub also calls "cancelled", and any real failure still count.
+func TestCompareSupersededGitHubRunIsNotADisagreement(t *testing.T) {
+	job := func(name, state string, suite int64) GHCheck {
+		c := run(name, "completed", state)
+		c.Suite = suite
+		return c
+	}
+	for name, tc := range map[string]struct {
+		runs []GHCheck
+		want string
+	}{
+		"jobs replaced":         {[]GHCheck{job("quick-gate", "failure", 7), job("go", StateSuperseded, 7)}, VerdictLocalOnly},
+		"cancelled, no reason":  {[]GHCheck{job("quick-gate", "failure", 7), job("go", "cancelled", 7)}, VerdictDisagree},
+		"one replaced, one not": {[]GHCheck{job("quick-gate", "failure", 7), job("go", StateSuperseded, 7), job("web", "cancelled", 7)}, VerdictDisagree},
+		"a job failed too":      {[]GHCheck{job("quick-gate", "failure", 7), job("go", StateSuperseded, 7), job("web", "failure", 7)}, VerdictDisagree},
+		"gate failed by itself": {[]GHCheck{job("quick-gate", "failure", 7), job("go", "success", 7)}, VerdictDisagree},
+		"replaced in another":   {[]GHCheck{job("quick-gate", "failure", 7), job("go", StateSuperseded, 8)}, VerdictDisagree},
+	} {
+		idx := []IndexEntry{localPR(1, shaN(1), "success", 1)}
+		rep := compareOnly(t, idx, &FakeCompareSource{Results: map[string]GHChecks{shaN(1): {Runs: tc.runs}}}, 100)
+		if len(rep.Rows) != 1 || rep.Rows[0].Verdict != tc.want {
+			t.Errorf("%s: got %+v, want %s", name, rep.Rows, tc.want)
+		}
+	}
+}
+
+func TestGHCompareSourceMarksOnlyReplacedJobs(t *testing.T) {
+	notes := map[string]string{
+		"/check-runs/2/": `[{"message":"Canceling since a higher priority waiting request for x exists"}]`,
+		"/check-runs/5/": `[]`,
+		"/check-runs/3/": `[{"message":"The job has exceeded the maximum execution time of 5m0s"},{"message":"The operation was canceled."}]`,
+	}
+	g := &GHCompareSource{exec: func(_ context.Context, _ []string, args ...string) ([]byte, error) {
+		line := strings.Join(args, " ")
+		for k, v := range notes {
+			if strings.Contains(line, k) {
+				return []byte(v), nil
+			}
+		}
+		switch {
+		case strings.Contains(line, "/annotations"):
+			return nil, errors.New("no answer")
+		case strings.Contains(line, "/check-runs"):
+			job := func(id int, conclusion string) string {
+				return fmt.Sprintf(`{"id":%d,"name":"j%d","status":"completed","conclusion":%q,"check_suite":{"id":5}}`, id, id, conclusion)
+			}
+			return []byte(`{"check_runs":[` + job(1, "failure") + "," + job(2, "cancelled") + "," + job(3, "cancelled") + "," + job(4, "cancelled") + "," + job(5, "cancelled") + `]}`), nil
+		}
+		return []byte(`[]`), nil
+	}}
+	c, err := g.Checks(context.Background(), "o/r", shaN(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range c.Runs {
+		got = append(got, r.State)
+	}
+	if want := "failure superseded cancelled cancelled superseded"; strings.Join(got, " ") != want {
+		t.Fatalf("states %v, want %s", got, want)
+	}
+}
