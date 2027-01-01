@@ -5,7 +5,6 @@ package mcp
 import (
 	"encoding/binary"
 	"errors"
-	"os"
 	"syscall"
 	"unsafe"
 )
@@ -16,7 +15,7 @@ const (
 	errorInsufficientBuffer        = syscall.Errno(122)
 	afInet                         = 2
 	tcpTableOwnerPIDListener       = 3
-	tcpTableOwnerPIDAll            = 5
+	tcpRowOwnerPIDBytes            = 24
 )
 
 var procGetExtendedTCPTable = syscall.NewLazyDLL("iphlpapi.dll").NewProc("GetExtendedTcpTable")
@@ -39,39 +38,26 @@ func processAlive(pid int) bool {
 	return code == stillActive
 }
 
-// PortSharedWithOther reports whether another process listens on 127.0.0.1:port or still holds a live connection it accepted there. A
-// table that cannot be read counts as shared.
-func PortSharedWithOther(port int) bool {
-	used, ok := foreignUseOfPort(tcpTable(tcpTableOwnerPIDAll), port, os.Getpid())
-	return used || !ok
-}
-
-// tcpTable reads the IPv4 table of the given class, or nil.
-func tcpTable(class uintptr) []byte {
+// listenerOwners returns the processes listening on 127.0.0.1:port or
+// 0.0.0.0:port over IPv4. ok is false when the table could not be read.
+func listenerOwners(port int) (owners []int, ok bool) {
 	if procGetExtendedTCPTable.Find() != nil {
-		return nil
+		return nil, false
 	}
 	size := uint32(16 << 10)
 	var table []byte
 	for attempt := 0; attempt < 4; attempt++ {
 		table = make([]byte, size)
-		r, _, _ := procGetExtendedTCPTable.Call(uintptr(unsafe.Pointer(&table[0])), uintptr(unsafe.Pointer(&size)), 0, afInet, class, 0)
+		r, _, _ := procGetExtendedTCPTable.Call(uintptr(unsafe.Pointer(&table[0])), uintptr(unsafe.Pointer(&size)), 0, afInet, tcpTableOwnerPIDListener, 0)
 		if r == 0 {
 			break
 		}
 		if syscall.Errno(r) != errorInsufficientBuffer {
-			return nil
+			return nil, false
 		}
 		size += 4 << 10
 		table = nil
 	}
-	return table
-}
-
-// listenerOwners returns the processes listening on 127.0.0.1:port or
-// 0.0.0.0:port over IPv4. ok is false when the table could not be read.
-func listenerOwners(port int) (owners []int, ok bool) {
-	table := tcpTable(tcpTableOwnerPIDListener)
 	if len(table) < 4 {
 		return nil, false
 	}

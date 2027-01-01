@@ -252,8 +252,8 @@ func run(args []string, getenv func(string) string) error {
 		defer gate.release()
 		instanceNames = gate.names
 	}
-	// After an update restart the new copy may take the old copy's port, so the page that saw the update launched can come back to it
-	// (restarthandoff.go). The session is always new; the secret the old copy left only lets that page in. Any failure falls back to a new port.
+	// After an update restart the new copy answers on the old copy's port for a while, so the page that saw the update launched can be
+	// sent on to this one (restarthandoff.go). The session and the app's own port are always new; the secret the old copy left only lets that page in.
 	handoffEligible := restartHandoffEligible(f, interactive, getenv)
 	token, err := sessionToken(getenv)
 	if err != nil {
@@ -264,9 +264,9 @@ func run(args []string, getenv func(string) string) error {
 		return err
 	}
 	applog.RegisterSecret(returnSecret)
-	handedSecret, handoffListener := restartAddress(restartHandoffPath(getenv), handoffEligible, time.Now(), listenUnshared, time.Sleep)
+	handedSecret, handoffListener := restartAddress(restartHandoffPath(getenv), handoffEligible, time.Now(), listenTCP, time.Sleep)
 	if handoffListener != nil {
-		defer func() { _ = handoffListener.Close() }() // a no-op once the server has stopped; frees the port on an early return
+		defer func() { _ = handoffListener.Close() }() // a no-op once it was served and closed; frees the port on an early return
 	}
 	applyMemoryTuning()
 
@@ -291,9 +291,7 @@ func run(args []string, getenv func(string) string) error {
 	// Pipe mode opens the two pipes and, only with --loopback, the TCP listener; --pipe-only never has one.
 	var listener net.Listener
 	if !pipeMode || f.loopback {
-		if handoffListener != nil {
-			listener = handoffListener
-		} else if listener, err = listenTCP(f.port); err != nil {
+		if listener, err = listenTCP(f.port); err != nil {
 			return err
 		}
 	}
@@ -334,7 +332,7 @@ func run(args []string, getenv func(string) string) error {
 	}
 	// A page that sees an update launched from this copy gets this copy's return secret (never the one it was handed).
 	serverOptions = append(serverOptions, server.WithReturnSecret(returnSecret))
-	// This copy took the port of the one before the update: a page opened before it may come back to it. When one does, no page is opened.
+	// This copy also answers on the port of the one before the update: a page opened before it may come from there. When one does, no page is opened.
 	pageReturned := make(chan struct{})
 	if handoffListener != nil {
 		applog.RegisterSecret(handedSecret)
@@ -450,6 +448,9 @@ func run(args []string, getenv func(string) string) error {
 	if listener != nil {
 		stopServers = append(stopServers, httpServer)
 		go func() { serveDone <- httpServer.Serve(listener) }()
+		if handoffListener != nil {
+			defer serveOldAddress(handoffListener, served, listenerPort(listener), restartReturnLife)()
+		}
 		removeSession = writeSessionFile(getenv, listener, token)
 		defer removeSession()
 	}
@@ -491,7 +492,7 @@ func run(args []string, getenv func(string) string) error {
 
 	opened := false
 	if openBrowser && handoffListener != nil {
-		// An update restart on the same address: the page that started it reloads itself when it sees this copy. Open a page only if none does.
+		// An update restart that holds the old address: the page that started it comes to this copy by itself. Open a page only if none does.
 		link := launchLink(localURL, code)
 		lines := startupLines(localURL, code, codeLife, f.demo, false)
 		go openUnlessReturned(appCtx, pageReturned, time.After(restartReturnGrace), func() {

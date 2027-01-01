@@ -4,6 +4,7 @@
 // startApp() must be called once from App.svelte's script: it registers the effects and the mount work, which need a component.
 import { onMount, tick, untrack } from 'svelte';
 import { api, ApiError, hasSessionToken } from './api';
+import { loadCode } from './livenessCore';
 import { mongoAcceptedWords, type MongoChange } from './mongoChange';
 import { installClientErrorHandlers, reportNav } from './clientLog';
 import { createDrawerHistory } from './drawerHistory';
@@ -1045,7 +1046,7 @@ function showImportPopup(retryServerName: string | null) {
   if (sidePanel) { sidePanel = null; sidePanelReturnFocus = null; }
   // The popup opens at once under the short case code; the case's own title replaces it when the case is read.
   importPopup = { caseId: id, caseTitle: importPopup?.caseId === id ? importPopup.caseTitle : id.slice(0, 8), retryServerName };
-  void import('./cases').then(({ getCaseView }) => getCaseView(id)).then((view) => {
+  void loadCode(() => import('./cases')).then(({ getCaseView }) => getCaseView(id)).then((view) => {
     if (importPopup?.caseId === id && view.title) importPopup.caseTitle = view.title;
   }).catch(() => { /* the popup keeps the case code as its title */ });
 }

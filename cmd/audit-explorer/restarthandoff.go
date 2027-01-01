@@ -2,10 +2,10 @@ package main
 
 import (
 	"context"
-	"errors"
 	"io"
 	"log"
 	"net"
+	"net/http"
 	"time"
 
 	"api-audit-explorer/internal/mcp"
@@ -14,8 +14,9 @@ import (
 )
 
 // The restart after an update (docs/ui/update-restart-flow.md). The copy that starts the setup program writes its port and return secret to a short
-// record just before it launches; the copy that starts after the update takes the record, listens on the same port when it can, and opens
-// no second browser page when a page that holds the secret comes back to it. The session is always new. Anything unusual falls back to the
+// record just before it launches; the copy that starts after the update takes the record, answers on that port
+// for a few minutes when it can, only to send a page that holds the secret to its own new address, and then opens no second browser page. The
+// session and the address of the app are always new. Anything unusual falls back to the
 // old behaviour: a random port and a new page.
 
 // restartReturnGrace is how long a page opened before the update has to come back before the new copy opens a page of its own. A tab in the
@@ -84,28 +85,10 @@ func withRestartHandoff(launch server.Launcher, path string, port int, secret st
 // newReturnSecret makes the secret a page is given when an update is launched: as random as a session token, and never one.
 func newReturnSecret() (string, error) { return sessionToken(func(string) string { return "" }) }
 
-// listenUnshared listens on a port another program may have had for a moment. It refuses one where such a program still holds a connection it
-// accepted there: a browser could reuse that connection, and the program would then see what the page sends to this copy.
-func listenUnshared(port int) (net.Listener, error) {
-	return listenAlone(port, listenTCP, mcp.PortSharedWithOther)
-}
-
-func listenAlone(port int, listen func(int) (net.Listener, error), shared func(int) bool) (net.Listener, error) {
-	l, err := listen(port)
-	if err != nil {
-		return nil, err
-	}
-	if shared(port) { // asked once the port is ours: from here on nobody else can accept a connection on it
-		_ = l.Close()
-		return nil, errors.New("another program still holds a connection on the port")
-	}
-	return l, nil
-}
-
 // restartAddress takes the address of the copy before the update. When a record is waiting (interactive starts only, with no token or port
 // chosen by the person) and its port can be taken, it returns the listener open on that port and the secret the pages of that copy hold. In
-// every other case it returns nothing, and the caller listens as it always did. The record is always consumed. A port that is not free yet is
-// asked for again for a few seconds (wait sleeps between tries) before the copy gives up and takes another address.
+// every other case it returns nothing. The app itself never uses this listener (serveOldAddress). The record is always consumed. A port that is not free yet is
+// asked for again for a few seconds (wait sleeps between tries) before the copy gives up.
 func restartAddress(path string, eligible bool, now time.Time, listen func(int) (net.Listener, error), wait func(time.Duration)) (secret string, listener net.Listener) {
 	if path == "" {
 		return "", nil
@@ -128,8 +111,17 @@ func restartAddress(path string, eligible bool, now time.Time, listen func(int) 
 		}
 		wait(restartListenStep)
 	}
-	log.Printf("Update restart: port %d was taken, so this copy starts on a new address", rec.Port)
+	log.Printf("Update restart: port %d was taken, so the page open before the update cannot follow", rec.Port)
 	return "", nil
+}
+
+// serveOldAddress answers pages of the copy before the update on its old address until life is over, and returns what stops it sooner. The
+// app, served on next, does not depend on it.
+func serveOldAddress(l net.Listener, app http.Handler, next int, life time.Duration) (stop func()) {
+	old := newHTTPServer(server.OldAddressHandler(app, next))
+	go func() { _ = old.Serve(l) }()
+	timer := time.AfterFunc(life, func() { _ = old.Close() })
+	return func() { timer.Stop(); _ = old.Close() }
 }
 
 // openUnlessReturned runs open after grace, unless a page that was open before the update has come back by then (returned closes) or the

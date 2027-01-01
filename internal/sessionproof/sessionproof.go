@@ -95,9 +95,14 @@ func ReturnClientProof(secret string, port int, nonce string) string {
 }
 
 // ReturnServerProof is what the copy answers. salt is the copy's own fresh nonce when it has armed a launch code for this page, and ""
-// when the copy is the one that launched the update and is still running; the proof covers which of the two it is.
-func ReturnServerProof(secret string, port int, nonce, salt string) string {
-	return returnProof(returnServerLabel, secret, port, nonce, salt)
+// when the copy is the one that launched the update and is still running. next is the port the app is served on now (0 with no salt): the
+// page opens it only because this proof names it.
+func ReturnServerProof(secret string, port int, nonce, salt string, next int) string {
+	to := ""
+	if next != 0 {
+		to = strconv.Itoa(next)
+	}
+	return returnProof(returnServerLabel, secret, port, nonce, salt, to)
 }
 
 // ReturnLaunchCode is the single-use /launch code of one answered exchange. Both sides compute it and it is never sent in the answer, so a

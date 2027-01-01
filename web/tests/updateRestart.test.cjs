@@ -9,7 +9,7 @@ const { loadTypeScript } = require('./helpers/loadTs.cjs');
 // "opened in a new window". docs/ui/update-restart-flow.md has the whole flow.
 
 const root = path.join(__dirname, '..');
-const NEW_COPY = { open: '/launch?c=abc' };
+const NEW_COPY = { open: 'http://127.0.0.1:49999/launch?c=abc' };
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const netError = () => new TypeError('Failed to fetch');
 const launched = { status: 'available', latest: '1.3.0', current: '1.2.0', url: '', install: { state: 'launched', version: '1.3.0' } };
@@ -330,6 +330,49 @@ test('updatePhase: a page left behind by the restart says restarted, whatever th
   assert.equal(updatePhase(launched, false), 'installing');
   assert.equal(updatePhase(launched, false, true), 'restarted');
   assert.notEqual(chipState(launched, true).pip, 'busy', 'the top bar chip stops saying Updating');
+});
+
+test('no script is fetched from the old address while an update restart is expected, and again once it did not happen', async (t) => {
+  const { h, app } = held(t);
+  let fetched = 0;
+  const load = () => h.core.loadCode(async () => { fetched += 1; return 'code'; });
+  try {
+    assert.equal(await load(), 'code');
+    h.core.keepReturnSecret('s'.repeat(43)); // api.ts, from the launched reply
+    await assert.rejects(load());
+    await h.mod.startUpdateInstall();
+    await h.tick(6000);
+    await assert.rejects(load());
+    assert.equal(fetched, 1);
+    app.reply = { ...launched, install: { state: 'failed', version: '1.3.0', error: 'cancelled' } };
+    await h.tick(2000);
+    assert.equal(h.core.returnSecret(), '', 'a page that is not waiting holds no secret a script could read');
+    assert.equal(await load(), 'code');
+    h.core.holdSession(true); // launched, but without a secret
+    await assert.rejects(load());
+  } finally { h.done(); }
+});
+
+test('every dynamic import goes through loadCode', () => {
+  const files = fs.readdirSync(path.join(root, 'src'), { recursive: true }).filter((f) => /\.(ts|svelte)$/.test(f));
+  let seen = 0;
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(root, 'src', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    assert.doesNotMatch(text, /new (Shared)?Worker\(|importScripts|createElement\('script'/, file);
+    for (const match of text.matchAll(/\bimport\(/g)) {
+      if (/^import\('[^']+'\)\.[A-Za-z]/.test(text.slice(match.index)) && !/^import\('[^']+'\)\.(then|catch|finally)/.test(text.slice(match.index))) continue; // a type
+      seen += 1;
+      const before = text.slice(0, match.index);
+      const list = file === 'App.svelte' && before.lastIndexOf('const analysisViews = [') > before.lastIndexOf('] as const');
+      assert.ok(list || /(lazyComponent|loadCode)\(\(\) => $/.test(before), `${file}: ${text.slice(match.index, match.index + 60)}`);
+    }
+  }
+  assert.ok(seen > 20, 'the search still finds the imports');
+  const app = fs.readFileSync(path.join(root, 'src/App.svelte'), 'utf8');
+  assert.equal(app.match(/analysisViews/g).length, 3, 'the list is taken apart for lazyComponent and preloaded, nothing else');
+  assert.match(app, /of analysisViews\) void loadCode<unknown>\(importView\)/);
+  assert.match(app, /UpdatesPanel\.preload\(\)/, 'the Updates page is there before anything is launched');
+  assert.match(fs.readFileSync(path.join(root, 'src/lib/lazy.ts'), 'utf8'), /loadCode\(importer\)/);
 });
 
 test('wiring: the update window, the bar and the header read the restart state, and the page reports itself to the app', () => {

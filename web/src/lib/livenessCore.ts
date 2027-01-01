@@ -62,6 +62,26 @@ let held = false;
 export function holdSession(on: boolean): void { held = on; }
 export const sessionHeld = (): boolean => held;
 
+let secret = '';
+
+/**
+ * What this page recognises the app by after an update restart (returnProof.ts). It comes with the first reply that says "launched", is kept
+ * in memory only and is never sent. The app keeps one for as long as it runs, so a later value is not taken over the first. It is forgotten
+ * once the update turns out not to have happened; the next launched reply brings it again.
+ */
+export function keepReturnSecret(value: string): void { secret ||= value; }
+export function forgetReturnSecret(): void { secret = ''; }
+export const returnSecret = (): string => secret;
+
+/**
+ * Every part of the program that is fetched on first use goes through here. While the page waits for an update restart, another program may
+ * answer at its address, and a script from it would run inside this page and could read the secret: so nothing is fetched then. What was
+ * already loaded keeps working.
+ */
+export function loadCode<T>(importer: () => Promise<T>): Promise<T> {
+  return held || secret ? Promise.reject(new Error('Unravis is being updated.')) : importer();
+}
+
 /** Tells the rules that the light check is running (so a refused session is read as an earlier run even before any stop). */
 export function setLivenessWatching(on: boolean): void { watching = on; }
 
@@ -122,6 +142,7 @@ export function resetLiveness(): void {
   watching = false;
   expectUntil = 0;
   held = false;
+  secret = '';
   state.stopped = false;
   state.earlier = false;
   state.lastHeardAt = 0;

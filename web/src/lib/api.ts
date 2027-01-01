@@ -7,7 +7,7 @@ import { guardSignal, isAbortLike, READ_TIMEOUT_MS, TIMEOUT_CODE, timeoutMessage
 import { REQUEST_FAILED_MESSAGE } from './copy/requestFailedCopy';
 import { parseMongoChange, type MongoChange } from './mongoChange';
 import { UNREACHABLE_CODE, UNREACHABLE_MESSAGE } from './copy/unreachableCopy';
-import { noteAnswered, noteRefused, noteUnreachable, sessionHeld } from './livenessCore';
+import { keepReturnSecret, noteAnswered, noteRefused, noteUnreachable, returnSecret, sessionHeld } from './livenessCore';
 import { readReturnStatus, type ReturnProbe } from './updateLink';
 import { newReturnNonce, returnClientProof, returnLaunchCode, returnServerProof, sameProof } from './returnProof';
 import { rollupPath, type DailyResponse, type HourGridResponse, type RollupParams } from './rollup';
@@ -93,16 +93,12 @@ export function readSessionToken(): string {
 
 token = readSessionToken();
 
-/**
- * What this page recognises the app by after an update restart (returnProof.ts). It comes with the first reply that says "launched", stays
- * in this page's memory only and is never sent. The app keeps one for as long as it runs, so a later value is not taken over the first.
- */
-let returnSecret = '';
+/** Takes the return secret out of a "launched" reply (livenessCore.ts keeps it), so the screens never see it. */
 async function updateReply(read: Promise<UpdateCheckReply>): Promise<UpdateCheckReply> {
   const reply = await read;
   if (!reply?.returnSecret) return reply;
   const { returnSecret: secret, ...rest } = reply;
-  if (!returnSecret && rest.install?.state === 'launched') returnSecret = secret;
+  if (rest.install?.state === 'launched') keepReturnSecret(secret);
   return rest;
 }
 
@@ -291,12 +287,14 @@ export const api = {
   /**
    * The update-restart watch: asks whether the app is at this page's address. The page sends a nonce and a proof made with the return
    * secret, never the secret or its token, and trusts only an answer that proves the same (see returnProof.ts). 'back': the copy that
-   * launched the update still runs. `{ open }`: the copy that started after it; the link opens its new session, once. 'refused': something
+   * launched the update still runs. `{ open }`: the copy that started after it; the link opens its
+   * new session at its new address, once. 'refused': something
    * else answers here, or this page never got the secret. It reports nothing to the liveness rules: during a restart a lost connection or a
    * refusal is expected and is read by the caller, not by the request layer.
    */
   probeReturn: async (): Promise<ReturnProbe> => {
-    if (!returnSecret) return 'refused';
+    const secret = returnSecret();
+    if (!secret) return 'refused';
     try {
       const port = String(window.location.port);
       const nonce = newReturnNonce();
@@ -304,14 +302,15 @@ export const api = {
       const response = await fetch(base + '/ui/returned', {
         method: 'POST', credentials: 'same-origin', cache: 'no-store', signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nonce, proof: await returnClientProof(returnSecret, port, nonce) })
+        body: JSON.stringify({ nonce, proof: await returnClientProof(secret, port, nonce) })
       });
       const answer = readReturnStatus(response.status);
       if (answer === 'down') return 'down';
-      const body = answer === 'back' ? ((await response.json()) as { proof?: unknown; salt?: unknown }) : {};
+      const body = answer === 'back' ? ((await response.json()) as { proof?: unknown; salt?: unknown; port?: unknown }) : {};
       const salt = typeof body.salt === 'string' ? body.salt : '';
-      if (answer === 'back' && sameProof(body.proof, await returnServerProof(returnSecret, port, nonce, salt))) {
-        return salt ? { open: '/launch?c=' + (await returnLaunchCode(returnSecret, port, nonce, salt)) } : 'back';
+      const next = typeof body.port === 'number' ? String(body.port) : '';
+      if (answer === 'back' && sameProof(body.proof, await returnServerProof(secret, port, nonce, salt, next))) {
+        return salt ? { open: 'http://127.0.0.1:' + next + '/launch?c=' + (await returnLaunchCode(secret, port, nonce, salt)) } : 'back';
       }
       // Another run (401) or another program (a wrong proof) answers at this address: this page's token is of no use there.
       forgetSession();

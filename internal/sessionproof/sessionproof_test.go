@@ -47,11 +47,11 @@ const (
 
 func TestReturnProofVectorsAreFixedAndDistinct(t *testing.T) {
 	client := ReturnClientProof(vectorSecret, vectorPort, vectorNonce)
-	same := ReturnServerProof(vectorSecret, vectorPort, vectorNonce, "")
-	server := ReturnServerProof(vectorSecret, vectorPort, vectorNonce, vectorSalt)
+	same := ReturnServerProof(vectorSecret, vectorPort, vectorNonce, "", 0)
+	server := ReturnServerProof(vectorSecret, vectorPort, vectorNonce, vectorSalt, 49999)
 	code := ReturnLaunchCode(vectorSecret, vectorPort, vectorNonce, vectorSalt)
 	got := []string{client, same, server, code}
-	want := []string{"0f02f12d280c2c432d64155dfb8ced94b3940dd495262d42f37835c73a4bd0e8", "71ed281b4e8b9283763f813a18c4b49236893f846c7869411230f19be1e9b01f", "8f439c43d0155acec6d0f3f655c33568077869cf1be7755d9c0f501f476be3c6", "e3348fb4903809e348018d5a4ef382a20d441fd0284225d85f9e4762bc23663d"}
+	want := []string{"0f02f12d280c2c432d64155dfb8ced94b3940dd495262d42f37835c73a4bd0e8", "5d854e4e85d5fec7fd67913a9896330a8e7121311502a9eaa9ecda104e584745", "fef532b690ee2db1a22448951792f6213072f491c2e3e51212b497144ee3deb1", "e3348fb4903809e348018d5a4ef382a20d441fd0284225d85f9e4762bc23663d"}
 	for i := range want {
 		if got[i] != want[i] {
 			t.Errorf("vector %d = %s, want %s", i, got[i], want[i])

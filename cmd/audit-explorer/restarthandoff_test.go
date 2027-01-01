@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/restarthandoff"
+	"api-audit-explorer/internal/server"
+	"api-audit-explorer/internal/sessionproof"
 )
 
 var (
@@ -411,14 +414,48 @@ func TestEveryCopyMakesItsOwnSessionWhateverTheRecordHolds(t *testing.T) {
 	}
 }
 
-func TestListenAloneRefusesAPortWhereAnotherProgramKeptAConnection(t *testing.T) {
-	port := freePort(t)
-	if l, err := listenAlone(port, loopbackListen, func(int) bool { return true }); err == nil || l != nil {
-		t.Fatal("a browser could reuse that connection, so the port must not be taken")
-	}
-	l, err := listenAlone(port, loopbackListen, func(int) bool { return false })
+// The app is never served on the address of the copy before the update: a program that had it for a moment may have left a service worker,
+// cached files or open connections there.
+func TestTheOldAddressOnlySendsThePageOn(t *testing.T) {
+	l, err := loopbackListen(0)
 	if err != nil {
-		t.Fatalf("the refused try must have freed the port: %v", err)
+		t.Fatal(err)
 	}
-	_ = l.Close()
+	app := server.New(nil, nil, handoffSecret, true, server.WithReturningPages(handoffSecret, time.Now().Add(time.Minute), nil))
+	stop := serveOldAddress(l, app, 49999, time.Minute)
+	base := "http://" + l.Addr().String()
+	for _, path := range []string{"/", "/launch?c=x", "/api/version", "/assets/index.js"} {
+		res, err := http.Get(base + path) //nolint:noctx,gosec // a loopback test server
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusNotFound || !strings.Contains(res.Header.Get("Clear-Site-Data"), "storage") {
+			t.Errorf("%s: %d %q", path, res.StatusCode, res.Header.Get("Clear-Site-Data"))
+		}
+	}
+	nonce := strings.Repeat("ab", 32)
+	port := l.Addr().(*net.TCPAddr).Port
+	res, err := http.Post(base+"/api/ui/returned", "application/json", strings.NewReader(`{"nonce":"`+nonce+`","proof":"`+sessionproof.ReturnClientProof(handoffSecret, port, nonce)+`"}`)) //nolint:noctx,gosec // a loopback test server
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("a page with the secret got %d", res.StatusCode)
+	}
+	stop()
+	again, err := loopbackListen(port)
+	if err != nil {
+		t.Fatalf("the old address must be given up: %v", err)
+	}
+	_ = again.Close()
+
+	main, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(main), "listener = handoffListener") || !strings.Contains(string(main), "defer serveOldAddress(handoffListener, served, listenerPort(listener), restartReturnLife)()") {
+		t.Error("the app must listen on a port of its own and use the old one only to send pages on")
+	}
 }

@@ -81,29 +81,22 @@ func (h *handler) writeUpdate(w http.ResponseWriter, reply updateCheckReply) {
 	writeJSON(w, http.StatusOK, reply, 4096)
 }
 
-// pageReturnedAfterUpdate answers POST /api/ui/returned: a page that saw an update launched asks whether the app is at its address. It sends
-// a fresh nonce and a proof that it holds the return secret, never a token or the secret, because another program may hold the address now.
-// The copy that launched the update answers with its own proof (the setup is still running or was cancelled; the page's session is still
-// good). The copy that started after the update also answers with a salt and arms a launch code that only a holder of the secret can work out.
-// The route is public (no header) and keeps the host and origin checks; it takes POST with a JSON body only, and refuses a request that a
-// browser says came from another site.
-func (h *handler) pageReturnedAfterUpdate(w http.ResponseWriter, r *http.Request) {
-	// Only a request that fails counts against the limiter, and a valid proof never does: otherwise a local program flooding junk could make
-	// the real page's probes answer 429, which the page reads as "down". Checking the proof is one HMAC over a body capped at 4 KB, so
-	// every request can afford it; the limiter only turns a flood of failures into cheap 429 answers.
-	reject := func(status int, msg string) {
-		if !h.returns.allow() {
-			status, msg = http.StatusTooManyRequests, "Too many requests."
-		}
-		writeError(w, status, msg)
-	}
+// returnAsk is one well-formed question on POST /api/ui/returned: the port it arrived on, the page's nonce and its proof.
+type returnAsk struct {
+	port         int
+	nonce, proof string
+}
+
+// readReturnAsk reads the question, or answers the request itself. It takes POST with a JSON body only and refuses a request that a browser
+// says came from another site. The caller has checked host and origin.
+func (h *handler) readReturnAsk(w http.ResponseWriter, r *http.Request) (returnAsk, bool) {
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
-		reject(http.StatusForbidden, "Not for other sites.")
-		return
+		h.refuseReturn(w, http.StatusForbidden, "Not for other sites.")
+		return returnAsk{}, false
 	}
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
-		reject(http.StatusUnsupportedMediaType, "Expected JSON.")
-		return
+		h.refuseReturn(w, http.StatusUnsupportedMediaType, "Expected JSON.")
+		return returnAsk{}, false
 	}
 	local, _ := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
 	var body struct {
@@ -111,32 +104,85 @@ func (h *handler) pageReturnedAfterUpdate(w http.ResponseWriter, r *http.Request
 		Proof string `json:"proof"`
 	}
 	if local == nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body) != nil || !sessionproof.ValidNonce(body.Nonce) {
-		reject(http.StatusBadRequest, "Invalid request.")
-		return
+		h.refuseReturn(w, http.StatusBadRequest, "Invalid request.")
+		return returnAsk{}, false
 	}
-	salt := ""
-	secret := h.returnSecret
-	if !sessionproof.VerifyReturnClient(secret, local.Port, body.Nonce, body.Proof) {
-		secret = h.returning.secret
-		now := time.Now()
-		ok := now.Before(h.returning.until) && sessionproof.VerifyReturnClient(secret, local.Port, body.Nonce, body.Proof)
-		if ok {
-			var err error
-			if salt, err = sessionproof.NewNonce(); err != nil {
-				writeError(w, http.StatusInternalServerError, "Internal server error.")
-				return
-			}
-			code := sessionproof.ReturnLaunchCode(secret, local.Port, body.Nonce, salt)
-			applog.RegisterEphemeralSecret(code)
-			ok = h.returning.arm(body.Nonce, code, now.Add(returnCodeLife))
-		}
-		if !ok {
-			reject(http.StatusUnauthorized, "Invalid or missing session proof.")
-			return
-		}
+	return returnAsk{port: local.Port, nonce: body.Nonce, proof: body.Proof}, true
+}
+
+// refuseReturn answers a question that failed. Only these count against the limiter, and a valid proof never does: otherwise a local program
+// flooding junk could make the real page's probes answer 429, which the page reads as "down". Checking a proof is one HMAC over a body of at
+// most 4 KB, so every request can afford it; the limiter only turns a flood of failures into cheap 429 answers.
+func (h *handler) refuseReturn(w http.ResponseWriter, status int, msg string) {
+	if !h.returns.allow() {
+		status, msg = http.StatusTooManyRequests, "Too many requests."
 	}
+	writeError(w, status, msg)
+}
+
+func answerReturn(w http.ResponseWriter, secret string, ask returnAsk, salt string, next int) {
 	writeJSON(w, http.StatusOK, struct {
 		Proof string `json:"proof"`
 		Salt  string `json:"salt,omitempty"`
-	}{sessionproof.ReturnServerProof(secret, local.Port, body.Nonce, salt), salt}, 512)
+		Port  int    `json:"port,omitempty"`
+	}{sessionproof.ReturnServerProof(secret, ask.port, ask.nonce, salt, next), salt, next}, 512)
+}
+
+// pageReturnedAfterUpdate answers POST /api/ui/returned on the app's own address: a page that saw this copy launch an update asks whether it
+// is still here (the setup is still running or was cancelled, and the page's session is still good). The page sends a proof that it holds the
+// return secret, never a token or the secret, because another program may hold the address now. The route is public (no header).
+func (h *handler) pageReturnedAfterUpdate(w http.ResponseWriter, r *http.Request) {
+	ask, ok := h.readReturnAsk(w, r)
+	if !ok {
+		return
+	}
+	if !sessionproof.VerifyReturnClient(h.returnSecret, ask.port, ask.nonce, ask.proof) {
+		h.refuseReturn(w, http.StatusUnauthorized, "Invalid or missing session proof.")
+		return
+	}
+	answerReturn(w, h.returnSecret, ask, "", 0)
+}
+
+// OldAddressHandler is all that the copy which started after an update serves on the address of the one before it. That address was free for
+// a moment, so a browser may hold another program's service worker, cached files or open connections for it: nothing of the app is served
+// there. It answers POST /api/ui/returned for a page that holds the handed secret, with a salt and the port the app is on now (next), and arms
+// the launch code for it there. Every answer asks the browser to drop what it stored for the old address.
+func OldAddressHandler(app http.Handler, next int) http.Handler {
+	h, _ := app.(*handler)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		setSecurityHeaders(w)
+		w.Header().Set("Cache-Control", "no-store")
+		if h == nil || r.URL.Path != "/api/ui/returned" || r.Method != http.MethodPost {
+			w.Header().Set("Clear-Site-Data", `"cache", "storage"`)
+			http.NotFound(w, r)
+			return
+		}
+		// Not the cache here: a browser can take seconds to clear it, and the page waits for this answer.
+		w.Header().Set("Clear-Site-Data", `"storage"`)
+		if !allowedHost(r.Host) || !allowedOrigin(r.Header.Get("Origin"), r.Host) {
+			writeError(w, http.StatusForbidden, "Local request origin is not allowed.")
+			return
+		}
+		ask, ok := h.readReturnAsk(w, r)
+		if !ok {
+			return
+		}
+		now, secret := time.Now(), h.returning.secret
+		if !now.Before(h.returning.until) || !sessionproof.VerifyReturnClient(secret, ask.port, ask.nonce, ask.proof) {
+			h.refuseReturn(w, http.StatusUnauthorized, "Invalid or missing session proof.")
+			return
+		}
+		salt, err := sessionproof.NewNonce()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "Internal server error.")
+			return
+		}
+		code := sessionproof.ReturnLaunchCode(secret, ask.port, ask.nonce, salt)
+		applog.RegisterEphemeralSecret(code)
+		if !h.returning.arm(ask.nonce, code, now.Add(returnCodeLife)) {
+			h.refuseReturn(w, http.StatusUnauthorized, "Invalid or missing session proof.")
+			return
+		}
+		answerReturn(w, secret, ask, salt, next)
+	})
 }

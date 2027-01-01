@@ -1,6 +1,6 @@
 import { api } from './api';
 import { isUnreachableError } from './copy/unreachableCopy';
-import { expectRestart, holdSession, noteCheckUnreachable, sessionHeld } from './livenessCore';
+import { expectRestart, forgetReturnSecret, holdSession, noteCheckUnreachable, sessionHeld } from './livenessCore';
 import { updatePreviewNow } from './updateCheck';
 import type { UpdateCheckReply } from './types';
 import { visiblePoll } from './visibility';
@@ -74,6 +74,7 @@ function watchRestart(reply: UpdateCheckReply): void {
 function disarmRestart(): void {
   armed = false;
   launchedFrom = '';
+  forgetReturnSecret();
   holdSession(false);
   stopRecovery();
   restart.phase = 'none';

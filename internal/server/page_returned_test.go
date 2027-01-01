@@ -21,7 +21,8 @@ import (
 // secret and the tokens are never in the exchange, because another program may have had the address, or may be relaying it.
 
 const (
-	returnedPort = 8765
+	returnedPort = 8765 // the address the page knows
+	newPort      = 49999
 	ownSecret    = "own-return-secret-0123456789abcdef0123456789"
 	handedSecret = "handed-return-secret-0123456789abcdef0123456"
 )
@@ -30,18 +31,24 @@ func returnedHandler(told *atomic.Int32, until time.Time) http.Handler {
 	return New(audit.NewDemo(time.Now()), nil, testToken, true, WithReturnSecret(ownSecret), WithReturningPages(handedSecret, until, func() { told.Add(1) }))
 }
 
-type returnedAnswer struct{ Proof, Salt string }
+type returnedAnswer struct {
+	Proof, Salt string
+	Port        int
+}
+
+// oldAddress is what the new copy serves on the address the page knows.
+func oldAddress(h http.Handler) http.Handler { return OldAddressHandler(h, newPort) }
 
 // comeBack does what the page does with the handed secret and returns the launch code.
 func comeBack(t *testing.T, h http.Handler, nonce string) string {
 	t.Helper()
-	res := returnedRequest(t, h, nonce, sessionproof.ReturnClientProof(handedSecret, returnedPort, nonce), nil)
+	res := returnedRequest(t, oldAddress(h), nonce, sessionproof.ReturnClientProof(handedSecret, returnedPort, nonce), nil)
 	var out returnedAnswer
 	if err := json.Unmarshal(res.Body.Bytes(), &out); res.Code != http.StatusOK || err != nil {
 		t.Fatalf("got %d: %s", res.Code, res.Body.String())
 	}
-	if out.Salt == "" || out.Proof != sessionproof.ReturnServerProof(handedSecret, returnedPort, nonce, out.Salt) {
-		t.Fatalf("the answer must prove the copy and its salt: %+v", out)
+	if out.Salt == "" || out.Port != newPort || out.Proof != sessionproof.ReturnServerProof(handedSecret, returnedPort, nonce, out.Salt, newPort) {
+		t.Fatalf("the answer must prove the copy, its salt and its new port: %+v", out)
 	}
 	code := sessionproof.ReturnLaunchCode(handedSecret, returnedPort, nonce, out.Salt)
 	for _, hidden := range []string{code, testToken, handedSecret, ownSecret} {
@@ -102,7 +109,7 @@ func TestTheCopyThatLaunchedTheUpdateProvesItselfAndArmsNothing(t *testing.T) {
 	nonce := newReturnNonce(t)
 	res := returnedRequest(t, h, nonce, sessionproof.ReturnClientProof(ownSecret, returnedPort, nonce), nil)
 	var out returnedAnswer
-	if err := json.Unmarshal(res.Body.Bytes(), &out); err != nil || out.Salt != "" || out.Proof != sessionproof.ReturnServerProof(ownSecret, returnedPort, nonce, "") {
+	if err := json.Unmarshal(res.Body.Bytes(), &out); err != nil || out.Salt != "" || out.Proof != sessionproof.ReturnServerProof(ownSecret, returnedPort, nonce, "", 0) || out.Port != 0 {
 		t.Fatalf("%d %s", res.Code, res.Body.String())
 	}
 	if res := openLaunch(h, sessionproof.ReturnLaunchCode(ownSecret, returnedPort, nonce, "")); res.Code != http.StatusNotFound {
@@ -116,7 +123,7 @@ func TestARelayedOrReplayedProofGivesNothingUsable(t *testing.T) {
 	h := returnedHandler(&told, time.Now().Add(time.Minute))
 	nonce := newReturnNonce(t)
 	proof := sessionproof.ReturnClientProof(handedSecret, returnedPort, nonce)
-	res := returnedRequest(t, h, nonce, proof, nil)
+	res := returnedRequest(t, oldAddress(h), nonce, proof, nil)
 	var out returnedAnswer
 	_ = json.Unmarshal(res.Body.Bytes(), &out)
 	for _, guess := range []string{out.Proof, out.Salt, nonce, proof} {
@@ -127,7 +134,7 @@ func TestARelayedOrReplayedProofGivesNothingUsable(t *testing.T) {
 	if told.Load() != 0 {
 		t.Fatal("a relay must not stop the app opening its own page")
 	}
-	if res := returnedRequest(t, h, nonce, proof, nil); res.Code != http.StatusUnauthorized {
+	if res := returnedRequest(t, oldAddress(h), nonce, proof, nil); res.Code != http.StatusUnauthorized {
 		t.Fatalf("the same nonce again got %d, want 401", res.Code)
 	}
 	// The real page is not disturbed, and neither is a second tab.
@@ -155,7 +162,7 @@ func TestTheHandedSecretAndItsCodesRunOut(t *testing.T) {
 	var told atomic.Int32
 	h := returnedHandler(&told, time.Now().Add(-time.Second))
 	nonce := newReturnNonce(t)
-	if res := returnedRequest(t, h, nonce, sessionproof.ReturnClientProof(handedSecret, returnedPort, nonce), nil); res.Code != http.StatusUnauthorized {
+	if res := returnedRequest(t, oldAddress(h), nonce, sessionproof.ReturnClientProof(handedSecret, returnedPort, nonce), nil); res.Code != http.StatusUnauthorized {
 		t.Fatalf("after its time the secret got %d, want 401", res.Code)
 	}
 	var p returningPages
@@ -181,6 +188,39 @@ func TestOnlyALaunchedReplyCarriesTheReturnSecret(t *testing.T) {
 	}
 }
 
+func TestTheHandedSecretWorksOnlyOnTheOldAddressAndTheOldAddressServesNothingElse(t *testing.T) {
+	h := returnedHandler(new(atomic.Int32), time.Now().Add(time.Minute))
+	nonce := newReturnNonce(t)
+	if res := returnedRequest(t, h, nonce, sessionproof.ReturnClientProof(handedSecret, returnedPort, nonce), nil); res.Code != http.StatusUnauthorized {
+		t.Errorf("on the app's own address the handed secret got %d", res.Code)
+	}
+	old := oldAddress(h)
+	if res := returnedRequest(t, old, nonce, sessionproof.ReturnClientProof(ownSecret, returnedPort, nonce), nil); res.Code != http.StatusUnauthorized {
+		t.Errorf("on the old address the copy's own secret got %d", res.Code)
+	}
+	code := comeBack(t, h, newReturnNonce(t))
+	for _, path := range []string{"/", "/launch?c=" + code, "/api/version", "/api/update/status", "/assets/app.js", "/sw.js"} {
+		res := request(old, http.MethodGet, path, "", true)
+		if res.Code != http.StatusNotFound || res.Header().Get("Cache-Control") != "no-store" || res.Header().Get("Clear-Site-Data") != `"cache", "storage"` {
+			t.Errorf("%s: %d %v", path, res.Code, res.Header())
+		}
+	}
+	nonce = newReturnNonce(t)
+	proof := sessionproof.ReturnClientProof(handedSecret, returnedPort, nonce)
+	for name, mutate := range map[string]func(*http.Request){
+		"a rebound host":   func(r *http.Request) { r.Host = "evil.example:8765" },
+		"another origin":   func(r *http.Request) { r.Header.Set("Origin", "http://127.0.0.1:1") },
+		"a same-site page": func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "same-site") },
+	} {
+		if res := returnedRequest(t, old, nonce, proof, mutate); res.Code != http.StatusForbidden {
+			t.Errorf("%s: got %d", name, res.Code)
+		}
+	}
+	if res := returnedRequest(t, old, nonce, proof, nil); res.Code != http.StatusOK || res.Header().Get("Clear-Site-Data") != `"storage"` {
+		t.Errorf("the page: %d %v", res.Code, res.Header())
+	}
+}
+
 func TestPageReturnedRefusesAPageThatDoesNotHoldTheSessionAndStaysQuiet(t *testing.T) {
 	var told atomic.Int32
 	h := returnedHandler(&told, time.Now().Add(time.Minute))
@@ -189,12 +229,12 @@ func TestPageReturnedRefusesAPageThatDoesNotHoldTheSessionAndStaysQuiet(t *testi
 		"another secret":     sessionproof.ReturnClientProof("another-secret-0123456789abcdef012345678", returnedPort, nonce),
 		"the session token":  sessionproof.ReturnClientProof(testToken, returnedPort, nonce),
 		"another port":       sessionproof.ReturnClientProof(handedSecret, returnedPort+1, nonce),
-		"the server's proof": sessionproof.ReturnServerProof(handedSecret, returnedPort, nonce, ""),
+		"the server's proof": sessionproof.ReturnServerProof(handedSecret, returnedPort, nonce, "", 0),
 		"nothing":            "",
 		"not hex":            strings.Repeat("z", 64),
 	}
 	for name, proof := range cases {
-		if res := returnedRequest(t, h, nonce, proof, nil); res.Code != http.StatusUnauthorized {
+		if res := returnedRequest(t, oldAddress(h), nonce, proof, nil); res.Code != http.StatusUnauthorized {
 			t.Errorf("%s: got %d, want 401", name, res.Code)
 		}
 	}
@@ -239,7 +279,7 @@ func TestPageReturnedIsSafeUnderManyPagesAtOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			res := returnedRequest(t, h, nonce, sessionproof.ReturnClientProof(handedSecret, returnedPort, nonce), nil)
+			res := returnedRequest(t, oldAddress(h), nonce, sessionproof.ReturnClientProof(handedSecret, returnedPort, nonce), nil)
 			var out returnedAnswer
 			_ = json.Unmarshal(res.Body.Bytes(), &out)
 			if got := openLaunch(h, sessionproof.ReturnLaunchCode(handedSecret, returnedPort, nonce, out.Salt)); got.Code != http.StatusFound {
