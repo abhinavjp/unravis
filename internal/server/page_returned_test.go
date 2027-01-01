@@ -23,7 +23,7 @@ import (
 const (
 	returnedPort = 8765 // the address the page knows
 	newPort      = 49999
-	ownSecret    = "own-return-secret-0123456789abcdef0123456789"
+	ownSecret    = "own-return-secret-0123456789abcdef0123456789" //nolint:gosec // G101: a made-up test value
 	handedSecret = "handed-return-secret-0123456789abcdef0123456"
 )
 

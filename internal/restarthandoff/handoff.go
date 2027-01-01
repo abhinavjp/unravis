@@ -69,7 +69,7 @@ func Write(path string, port int, secret string, now time.Time, secure func(file
 	if port < 1 || port > 65535 || !mcp.ValidToken(secret) {
 		return errors.New("invalid restart handoff")
 	}
-	data, err := json.Marshal(Record{Port: port, Secret: secret, Expires: now.Add(Life).UTC()})
+	data, err := json.Marshal(Record{Port: port, Secret: secret, Expires: now.Add(Life).UTC()}) //nolint:gosec // G117: storing the one-time secret is the purpose; the file is owner-only and lives two minutes
 	if err != nil {
 		return err
 	}

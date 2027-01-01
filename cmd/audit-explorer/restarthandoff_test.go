@@ -425,7 +425,7 @@ func TestTheOldAddressOnlySendsThePageOn(t *testing.T) {
 	stop := serveOldAddress(l, app, 49999, time.Minute)
 	base := "http://" + l.Addr().String()
 	for _, path := range []string{"/", "/launch?c=x", "/api/version", "/assets/index.js"} {
-		res, err := http.Get(base + path) //nolint:noctx,gosec // a loopback test server
+		res, err := http.Get(base + path) //nolint:noctx // a loopback test server
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -436,7 +436,7 @@ func TestTheOldAddressOnlySendsThePageOn(t *testing.T) {
 	}
 	nonce := strings.Repeat("ab", 32)
 	port := l.Addr().(*net.TCPAddr).Port
-	res, err := http.Post(base+"/api/ui/returned", "application/json", strings.NewReader(`{"nonce":"`+nonce+`","proof":"`+sessionproof.ReturnClientProof(handoffSecret, port, nonce)+`"}`)) //nolint:noctx,gosec // a loopback test server
+	res, err := http.Post(base+"/api/ui/returned", "application/json", strings.NewReader(`{"nonce":"`+nonce+`","proof":"`+sessionproof.ReturnClientProof(handoffSecret, port, nonce)+`"}`)) //nolint:noctx // a loopback test server
 	if err != nil {
 		t.Fatal(err)
 	}
