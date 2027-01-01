@@ -331,7 +331,7 @@ func TestEveryCannotTellHasAReasonFromTheClosedSetAndNothingElseHasOne(t *testin
 func TestTheSuspectListIsTheEnginesOwn(t *testing.T) {
 	ids := IDs()
 	r := Run(input(nil))
-	if len(ids) != 17 || len(r.Suspects) != len(ids) || !slices.Contains(ids, "webRequests") {
+	if len(ids) != 19 || len(r.Suspects) != len(ids) || !slices.Contains(ids, "webRequests") {
 		t.Fatalf("%d ids, %d suspects: %v", len(ids), len(r.Suspects), ids)
 	}
 	for _, s := range r.Suspects {

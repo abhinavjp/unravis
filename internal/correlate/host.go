@@ -622,6 +622,11 @@ func (c *ctx) webRequests() Suspect {
 	if len(slowed) >= repeatReadings {
 		add(slowed)
 	}
+	if refusals := c.httpSysRefusals(); len(refusals) > 0 {
+		// The verdict stands on the HTTP.sys log only where it holds refusals.
+		s.Collections = append(s.Collections, refusals[0].Collection)
+		add(refusals)
+	}
 	if len(queued) >= repeatReadings {
 		s.Key, s.HostKey = deepPool, true
 	} else if len(s.Evidence) > 0 {

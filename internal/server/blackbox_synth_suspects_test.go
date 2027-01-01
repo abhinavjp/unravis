@@ -107,8 +107,12 @@ func TestSynthInvestigationJourneys(t *testing.T) {
 		if !s.EvidenceCut || s.EvidenceTotal <= len(s.Evidence) || len(s.Evidence) != correlate.MaxEvidence || !s.Evidence[0].T.Equal(rec.IISQueue.From) {
 			t.Errorf("webRequests lists %d of %d readings (cut %v), first at %s", len(s.Evidence), s.EvidenceTotal, s.EvidenceCut, s.Evidence[0].T)
 		}
-		if named := synthNamed(got); len(named) != 1 {
-			t.Errorf("named %v, want only webRequests", named)
+		// The same build-up raises the pool's .NET garbage collection to 21 %, so that suspect names the pool too.
+		if gc := got["dotnetGC"]; gc.Verdict != correlate.Named || gc.Key != synth.Pool {
+			t.Errorf("dotnetGC = %+v", gc)
+		}
+		if named := synthNamed(got); len(named) != 2 {
+			t.Errorf("named %v, want only webRequests and dotnetGC", named)
 		}
 		synthVerdicts(t, "IIS queue", got, correlate.RuledOut, append(append(host, sql...), "appPool", "crashDump")...)
 	})
