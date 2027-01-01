@@ -185,9 +185,31 @@
           "at": "2026-12-30T22:48:20.094Z",
           "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
           "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:15a345b"
+          ],
+          "rev": "15a345ba28f53a9745e052224e8f7bebb57ff27d",
+          "at": "2027-01-01T12:35:55.635Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:15a345b"
+          ],
+          "rev": "15a345ba28f53a9745e052224e8f7bebb57ff27d",
+          "at": "2027-01-01T12:35:55.979Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
         }
       ],
-      "updatedAt": "2026-12-30T22:48:20.094Z"
+      "updatedAt": "2027-01-01T12:35:55.979Z"
     },
     "review": {
       "status": "pending",
@@ -326,6 +348,18 @@
     },
     {
       "at": "2026-12-30T22:48:20.094Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2027-01-01T12:35:55.635Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2027-01-01T12:35:55.979Z",
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
