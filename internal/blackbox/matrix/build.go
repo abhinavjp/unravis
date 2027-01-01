@@ -430,7 +430,7 @@ func computeSQLKindDoors(kind string, doors doorLists, hasGroup func(string) boo
 	}
 	opsReader, salt := ops, via(doors.salt)
 	if kind == bbsql.KindQObject { // the group is listed there, but its rows are figures: the names come only with the series answer's topStatements (BL-1175)
-		opsReader = DoorState{State: "no", Reason: "the rows of this door are numbers and carry no object name; unravis blackbox series does"}
+		opsReader = DoorState{State: "not_applicable", Reason: "the rows of this door are numbers and carry no object name; unravis blackbox series does"}
 		salt = opsReader
 		chart = DoorState{State: "not_applicable", Reason: "names, not figures; the Top statements column waits for the Blackbox screen fidelity gate"}
 	}

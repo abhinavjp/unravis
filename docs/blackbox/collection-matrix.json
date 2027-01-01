@@ -3084,7 +3084,7 @@
           "reason": "via group sqlDmv.qhash"
         },
         "opsReader": {
-          "state": "no",
+          "state": "not_applicable",
           "reason": "the rows of this door are numbers and carry no object name; unravis blackbox series does"
         },
         "coverage": {
@@ -3092,7 +3092,7 @@
           "reason": "coverage reports by host sample group, not by this kind of collection"
         },
         "salt": {
-          "state": "no",
+          "state": "not_applicable",
           "reason": "the rows of this door are numbers and carry no object name; unravis blackbox series does"
         }
       },
@@ -3100,10 +3100,7 @@
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "opsReader",
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "sqlkind:qtext",
