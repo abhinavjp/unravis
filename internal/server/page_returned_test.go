@@ -253,6 +253,10 @@ func TestPageReturnedKeepsTheHostOriginMethodAndBodyChecks(t *testing.T) {
 			t.Errorf("%s: got %d, want %d", name, res.Code, want)
 		}
 	}
+	// The route by name: a bare post with no proof at all is turned away.
+	if res := request(h, http.MethodPost, "/api/ui/returned", "", false); res.Code == http.StatusOK {
+		t.Error("a post without a proof was answered")
+	}
 	check("a rebound host name", http.StatusForbidden, func(r *http.Request) { r.Host = "evil.example:8765" })
 	check("another origin", http.StatusForbidden, func(r *http.Request) { r.Header.Set("Origin", "http://evil.example") })
 	check("a cross-site fetch", http.StatusForbidden, func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") })
