@@ -8,6 +8,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
+// TestBL1175TopStatementLongestRun proves BL-1175: each top statement carries its longest single run.
 func TestBL1175TopStatementLongestRun(t *testing.T) {
 	t0 := time.Date(2026, 11, 3, 6, 0, 0, 0, time.UTC)
 	const a, b, c = "0x1A2B3C4D5E6F7081", "0x00000000DEADBEEF", "0x00000000000000C1"
