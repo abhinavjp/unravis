@@ -2,6 +2,8 @@
 .SYNOPSIS  Tests Housekeeping.ps1 (and the owner filter it adds to Clean-Scratch.ps1) on a throwaway tree. Touches nothing outside it. Exit 1 on any failure.
 #>
 $ErrorActionPreference = 'Stop'
+# A release running on this PC must not change what these checks see: they get a release folder of their own, with no lock held.
+$env:UNRAVIS_RELEASE_DATA = Join-Path ([IO.Path]::GetTempPath()) ('unravis-hk-release-' + [guid]::NewGuid().ToString('N'))
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $hk = Join-Path $here 'Housekeeping.ps1'
 . (Join-Path $here 'Clean-Scratch.ps1')
