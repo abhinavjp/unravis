@@ -6,6 +6,14 @@ What changed in the tools the Unravis MCP server offers, one section per contrac
 
 Format of a section, read by the test: a `## Contract N` heading, a `Tools:` line (the tools, in the order `tools/list` returns them) and a `Code mode adds:` line (the two tools a code-mode server adds after them), each name in backticks, then free text.
 
+## Contract 39
+
+BL-1069 and BL-1071 (GAP-52, GAP-58): adds the draft-only tool `ledger_draft` (a theory or a checklist line and the command that would keep it; nothing is saved). `cases_plan` also plans `sampler_set`, `sampler_clear` and `environments_set`. No tool writes.
+
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_facts`, `blackbox_get_suspects`, `blackbox_get_iis_routes`, `blackbox_get_happened`, `blackbox_get_diagnostics`, `blackbox_get_host_reading`, `blackbox_get_coverage`, `blackbox_get_history`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `blackbox_get_disks`, `blackbox_plan_disks`, `blackbox_get_captures`, `blackbox_probe_connections`, `blackbox_check_connection`, `blackbox_get_fix_script`, `blackbox_doctor`, `connections_list`, `connections_forget`, `connections_grant_script`, `connections_check_access`, `servers_list`, `servers_browse`, `servers_plan`, `servers_check`, `servers_config_history`, `cases_list`, `cases_show`, `cases_lanes`, `cases_timeline`, `cases_health`, `cases_resource`, `cases_plan`, `ledger_list`, `ledger_draft`, `hosts_list`, `discover_scan`, `audit_get_source_coverage`, `audit_get_patterns`, `audit_get_daily`, `audit_get_hourgrid`, `audit_get_endpoint_daily`, `audit_get_operations`, `audit_get_stall_minutes`, `audit_get_call_trace`, `update_status`, `audit_get_mongo_versions`, `ops_blackbox`, `ops_coverage`, `ops_case`, `ops_audit`, `ops_live`, `logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle`, `glossary_get`
+
+Code mode adds: `unravis_types`, `unravis_execute`
+
 ## Contract 38
 
 Adds the read-only tool `blackbox_probe_connections`: opt-in DNS, TLS, proxy and cloud metadata checks of the dependencies saved on the computer the tool runs on. No check runs by default, no host can be given, names are keyed hashes unless `showNames` is true. Azure scheduled events are on the command line only, because the first call switches that feature on.

@@ -28,9 +28,9 @@ Owner rule: whatever a person can do in the web UI must also be possible through
 | 3 | Add a source (file or connection) to a case | `POST /api/sources`, `POST /api/cases/{id}/sources` | none | none | none | L | the connection form holds a secret; a file-only path could go first |
 | 4 | Edit a source | `PUT /api/cases/{id}/sources/{sourceId}` | none | none | none | M | write, needs `--yes` |
 | 5 | Remove a source | `DELETE /api/sources/{id}`, `DELETE /api/cases/{id}/sources/{sourceId}` | none | none | none | M | destroys data; `--yes`; never MCP or Mod |
-| 6 | Set case environments | `GET/PUT /api/cases/{id}/environments` | none | none | none | S | small write |
+| 6 | Set case environments | `GET/PUT /api/cases/{id}/environments` | `unravis cases environments get, set` (built, BL-1069) | `cases_show`, `cases_plan` (plan only) | `unravis.cases_show`, `unravis.cases_plan` | none | small write; not live-verified |
 | 7 | List and read Mongo sources of a case | `GET /api/cases/{id}/mongo-sources` | none | none | none | S | read only, no secrets shown |
-| 8 | Case sampler (set, read, clear) | `GET/POST/DELETE /api/cases/{id}/sampler` | none | none | none | S | writes a setting |
+| 8 | Case sampler (set, read, clear) | `GET/POST/DELETE /api/cases/{id}/sampler` | `unravis cases sampler get, set, clear` (built, BL-1069) | `cases_show`, `cases_plan` (plan only) | `unravis.cases_show`, `unravis.cases_plan` | none | writes a setting; not live-verified |
 | 9 | Connections drawer: saved SQL/Mongo connections, remember, forget, test | `/api/connections/*`, `/api/sql-connections*`, `/api/probe/reachable` | none | none | none | **By design** | credentials; at most add a read-only "is it reachable" check (S) |
 | 10 | SQL grant scripts and access check | `GET /api/grant-scripts`, `POST /api/sql-connections/access` | none | none | none | S | script text is not a secret; access check uses a saved login |
 | **Importing** | | | | | | | |
@@ -48,7 +48,7 @@ Owner rule: whatever a person can do in the web UI must also be possible through
 | 21 | Case health panel and run | `GET /api/cases/{id}/health`, `POST .../health/run` | `unravis doctor` is about the app, not a case | none | none | S | read only |
 | 22 | Workspace and saved views | `/api/cases/{id}/workspace`, `/views*` | none | none | none | S | per-case UI state; low value for AI |
 | 23 | Checklist items | `/api/cases/{id}/checklist*` | none | none | none | S | small write |
-| 24 | Ledger (findings) per case and shared; copy, reuse | `/api/cases/{id}/ledger*`, `/api/ledger*` | `cases show --section theories` (one case), `unravis ledger list` (shared) (built, BL-1071 read part) | `cases_show`, `ledger_list` (built) | `unravis.cases_show`, `unravis.ledger_list` (built) | M | writes stay in the app; a person approves; not live-verified |
+| 24 | Ledger (findings) per case and shared; copy, reuse | `/api/cases/{id}/ledger*`, `/api/ledger*` | `cases show --section theories` (one case), `unravis ledger list, add, set, remove`, `cases theories`, `cases checklist` (built, BL-1071; reuse and copy are app only) | `cases_show`, `ledger_list`, `ledger_draft` (draft only) (built) | `unravis.cases_show`, `unravis.ledger_list` (built) | M | writes stay in the app; a person approves; not live-verified |
 | 25 | Export (preview, confirm, file) and case report | `/api/export*`, `/api/cases/{id}/export`, `/report` | none | none | none | L | writes a file with case data; scrub step must run; `--yes` |
 | **Analysis (read)** | | | | | | | |
 | 26 | Compare sources, groups, one API's timeline, compare timelines, guide | `POST /api/analyze` | `audit compare, groups, timeline, timelines compare, guide` (built) | `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_guide` (built) | same names in `unravis.*` (built) | none | read only. The route ledger still says `/api/analyze` is "ui-only, undecided": fix the ledger |

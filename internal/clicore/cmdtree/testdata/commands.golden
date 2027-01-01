@@ -12,10 +12,10 @@ unravis audit groups | --limit int, --offset int, --result-id string, --search s
 unravis audit guide | 
 unravis audit hourgrid | --end string, --slow-ms float64, --source stringArray, --start string, --zone string
 unravis audit operations | --limit int, --offset int, --result-id string, --sort string, --state string
-unravis audit patterns | --end string, --episode-gap-seconds int, --idle-gaps bool, --source stringArray, --stall-ms float64, --start string, --step-end string, --step-start string, --time-zone string
+unravis audit patterns | --end string, --episode-gap-seconds int, --idle-gaps bool, --source stringArray, --stall-ms float64, --start string, --step-end string, --step-start string, --time-zone string, --zone string
 unravis audit requests | --api-key string, --cursor string, --limit int, --max-bytes int64, --max-rows int, --order string, --result-id string, --state string, --zone string
 unravis audit slowest | --cursor string, --limit int, --max-bytes int64, --max-rows int, --min-ms float64, --result-id string, --zone string
-unravis audit stall-minutes | --around string, --end string, --pm int, --source stringArray, --stall-ms float64, --start string
+unravis audit stall-minutes | --around string, --end string, --pm int, --source stringArray, --stall-ms float64, --start string, --zone string
 unravis audit timeline | --api-key string, --result-id string, --zone string
 unravis audit timelines compare | --api-key stringArray, --result-id string, --zone string
 unravis audit timelines | 
@@ -45,18 +45,31 @@ unravis blackbox series | --compare-from string, --compare-to string, --end stri
 unravis blackbox status | --area string, --host string, --id string
 unravis blackbox suspects | --compare-end string, --compare-start string, --end string, --host string, --id string, --start string
 unravis blackbox | 
-unravis call trace | --case string, --record string, --source string, --window int
+unravis call trace | --case string, --record string, --source string, --window int, --zone string
 unravis call | 
 unravis capabilities | 
+unravis cases checklist add | --list string, --suspect string, --yes bool
+unravis cases checklist list | 
+unravis cases checklist remove | --yes bool
+unravis cases checklist set | --list string, --suspect string, --text string, --yes bool
+unravis cases checklist | 
 unravis cases close | --yes bool
 unravis cases create | --yes bool
+unravis cases environments get | 
+unravis cases environments set | --none bool, --yes bool
+unravis cases environments | 
 unravis cases health | 
 unravis cases lanes | --from string, --source stringArray, --to string
 unravis cases list | --archived bool, --offset int
 unravis cases reopen | --yes bool
 unravis cases resource | --episode stringArray, --from string, --to string
+unravis cases sampler clear | --yes bool
+unravis cases sampler get | 
+unravis cases sampler set | --interval int, --yes bool
+unravis cases sampler | 
 unravis cases show | --section stringSlice
 unravis cases suspects | --from string, --source stringArray, --to string
+unravis cases theories | 
 unravis cases timeline | --from string, --source stringArray, --to string
 unravis cases tracing | --from string, --source stringArray, --to string, --zoom string
 unravis cases verify | 
@@ -83,7 +96,10 @@ unravis hosts |
 unravis import check | --computer string, --type string, --year int
 unravis import run | --computer string, --type string, --year int, --yes bool
 unravis import | 
+unravis ledger add | --case string, --yes bool
 unravis ledger list | 
+unravis ledger remove | --case string, --yes bool
+unravis ledger set | --case string, --notes string, --settles string, --state string, --text string, --yes bool
 unravis ledger | 
 unravis logs list | --kind string
 unravis logs search | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --text string, --until string

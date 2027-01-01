@@ -31,7 +31,8 @@ var callTraceSpec = readSpec{op: "call.trace", use: "trace --source ID --record 
 	flags: []fieldFlag{{"source", "sourceId", "source id of the call (the SOURCE column of 'audit slowest')", kString, true},
 		{"record", "id", "record id of the call (the ID column of 'audit slowest'; the app must allow identifiers)", kString, true},
 		{"case", "caseId", "case id from 'cases list' whose imported events fill the lanes (unset: no case is read)", kString, false},
-		{"window", "windowMinutes", "minutes before and after the call that the lanes cover, 1 to 30 (unset: 2)", kInt, false}},
+		{"window", "windowMinutes", "minutes before and after the call that the lanes cover, 1 to 30 (unset: 2)", kInt, false},
+		{"zone", "zone", zoneLocalUsage, kString, false}},
 	table: callTraceTable}
 
 func (st *state) callCmd() *cobra.Command {

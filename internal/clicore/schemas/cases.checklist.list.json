@@ -1,0 +1,54 @@
+{
+  "operation": "cases.checklist.list",
+  "description": "The checklist lines of a case with their ids. The text is typed by a person. Reads only.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z2-7]{26}$",
+        "description": "The case id from cases.list"
+      }
+    },
+    "required": [
+      "id"
+    ]
+  },
+  "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "case": {
+        "type": "string"
+      },
+      "entries": {
+        "type": "array"
+      },
+      "truncated": {
+        "type": "boolean"
+      }
+    }
+  },
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "OWNER_BUSY",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "INTERNAL",
+    "CANCELED",
+    "TIMEOUT"
+  ],
+  "examples": [
+    {
+      "command": "unravis cases checklist list ge3dgmrtgq4tkmzrha2tomjxgi -o json"
+    }
+  ]
+}

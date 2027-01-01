@@ -403,6 +403,7 @@ func patternsTools() []map[string]any {
 		"episodeGapSeconds": map[string]any{"type": "integer", "minimum": 0, "maximum": int(audit.MaxInterval / time.Second), "description": "Stalls closer together than this many seconds are one episode. 0 or absent: 600."},
 		"idleGaps":          map[string]any{"type": "boolean", "description": "Also read every request in the window for the quiet-gap bands (audit create time by the gap before a request). Refused on a live source for a window over 24 hours or a broad scan."},
 		"timeZone":          textSchema("IANA time zone name (for example Europe/London) that cuts the days of the step change. Absent: UTC."),
+		"zone":              localZoneSchema,
 		"stepStart":         map[string]any{"type": "string", "format": "date-time", "description": "Start of the step-change window, RFC3339 with a zone. Give with stepEnd. This is the one extra window: it is its own, at most 120 days, whole days in timeZone, and is not limited by the seven-day window."},
 		"stepEnd":           map[string]any{"type": "string", "format": "date-time", "description": "End of the step-change window, RFC3339 with a zone. Give with stepStart."},
 	}, "sourceIds", "start", "end")

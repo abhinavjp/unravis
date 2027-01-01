@@ -89,7 +89,7 @@ var stallMinutesSpec = readSpec{op: opStallMinutes, use: "stall-minutes --source
 	example: "  unravis audit stall-minutes --source demo-east --start 2026-12-01T06:10:00Z --end 2026-12-01T06:40:00Z --pm 15\n  unravis audit stall-minutes --source demo-east --around 65f1a2b3c4d5e6f708192a3b --pm 10 -o json",
 	flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read; exactly one with --around)", kStrings, true}, {"start", "start", "start of the episode (RFC 3339); give with --end", kTime, false},
 		{"end", "end", "end of the episode (RFC 3339); give with --start", kTime, false}, {"around", "aroundRecordId", "instead of --start and --end: the record id of one call (the app must allow identifiers to list it)", kString, false},
-		{"pm", "padMinutes", "minutes read either side of the episode, 0 to 120 (unset: 15)", kInt, false}, {"stall-ms", "stallMs", "a request that has run this many milliseconds is slow (unset: 45000)", kFloat, false}},
+		{"pm", "padMinutes", "minutes read either side of the episode, 0 to 120 (unset: 15)", kInt, false}, {"stall-ms", "stallMs", "a request that has run this many milliseconds is slow (unset: 45000)", kFloat, false}, {"zone", "zone", zoneLocalUsage, kString, false}},
 	table: stallMinutesTable}
 
 func numText(v *float64) string {

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Local times on more audit reads",
+  "highlights": [
+    {
+      "label": "Assistants and command line",
+      "text": "Slow episodes, stall minutes and a single call's trace can now show local times beside the usual ones, when you name a time zone."
+    }
+  ]
+}
