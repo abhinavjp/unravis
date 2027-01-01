@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Suspects can name a slow web route",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "Find the cause can now name one web route that was slow or failing, where the per-route counts are switched on (off by default)."
+    }
+  ]
+}

@@ -20,7 +20,7 @@ func quietLog() *blackbox.IISLogGroup { return webLogOf(600, 0, 180) }
 func webLogOf(requests, refused uint64, p95 uint32) *blackbox.IISLogGroup {
 	return &blackbox.IISLogGroup{Sites: []blackbox.IISLogSite{{Name: "W3SVC1", SiteName: "shop",
 		IISLogCounts: &blackbox.IISLogCounts{Requests: requests, Status503: refused},
-		IISLogTimes:  &blackbox.IISLogTimes{Timed: requests, P95Ms: p95}}}}
+		IISLogTimes:  &blackbox.IISLogTimes{Timed: requests, P95Ms: p95}, Routes: &blackbox.IISLogRoutes{}}}}
 }
 
 // quietDisk is an hour of quick disk readings with an ordinary event before the incident (so the event log is known to be read),
@@ -331,7 +331,7 @@ func TestEveryCannotTellHasAReasonFromTheClosedSetAndNothingElseHasOne(t *testin
 func TestTheSuspectListIsTheEnginesOwn(t *testing.T) {
 	ids := IDs()
 	r := Run(input(nil))
-	if len(ids) != 16 || len(r.Suspects) != len(ids) || !slices.Contains(ids, "webRequests") {
+	if len(ids) != 17 || len(r.Suspects) != len(ids) || !slices.Contains(ids, "webRequests") {
 		t.Fatalf("%d ids, %d suspects: %v", len(ids), len(r.Suspects), ids)
 	}
 	for _, s := range r.Suspects {

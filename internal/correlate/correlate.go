@@ -277,7 +277,7 @@ func Run(in Input) Result {
 // suspects are the checks of one run, in the order they are judged.
 func (c *ctx) suspects() []func() Suspect {
 	return []func() Suspect{
-		c.hostCPU, c.hostMemory, c.hostDisk, c.network, c.webRequests, c.appPool, c.crashDump, c.serverChange,
+		c.hostCPU, c.hostMemory, c.hostDisk, c.network, c.webRequests, c.webRoutes, c.appPool, c.crashDump, c.serverChange,
 		c.sqlBlocking, c.sqlPlanChange, c.sqlQueryCost, c.sqlDeadlock, c.sqlLogin, c.sqlErrors, c.redis, c.mongo,
 	}
 }
