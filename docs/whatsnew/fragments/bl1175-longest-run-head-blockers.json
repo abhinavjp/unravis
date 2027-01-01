@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Longest SQL runs and head blockers",
+  "highlights": [
+    {
+      "label": "Command line",
+      "text": "The command line and AI tools now show each statement's longest single run, and which sessions held others up."
+    }
+  ]
+}

@@ -47,6 +47,11 @@ type bbTopStatement struct {
 	// the newest such first-seen time.
 	PlanSeen   bool       `json:"planSeen"`
 	PlanSeenAt *time.Time `json:"planSeenAt,omitempty"`
+	// LongestUs (BL-1175) is the longest single run among the statement's rows in the window, across its plans: SQL Server keeps
+	// it since that plan was cached, so it can be from before the window. LongestInRange is true when a reading in the window
+	// flagged that run as a new record, so it happened in the window. Absent for a recording without the figure.
+	LongestUs      uint64 `json:"longestUs,omitempty"`
+	LongestInRange bool   `json:"longestInRange,omitempty"`
 }
 
 type bbTopAcc struct {
@@ -55,6 +60,8 @@ type bbTopAcc struct {
 	plans                      []bbTopPlan // every distinct plan hash, in first-seen order
 	seenAt                     time.Time   // the newest "new plan seen" time; zero when none
 	measured                   bool        // a row with interval figures was read (a flip row, qPlanChange, carries none)
+	longest                    uint64      // the longest single run, microseconds; 0 when none was recorded
+	longestNew                 bool        // a reading flagged it as a new record
 }
 
 type bbTopPair struct{ query, plan string }
@@ -97,6 +104,11 @@ func bbTopStatements(samples []blackbox.SQLSample) ([]bbTopStatement, string) {
 			a.elapsed += q.ElapsedUs
 			a.reads += q.Reads
 			a.execs += q.Execs
+			if q.MaxElapsedUs > a.longest {
+				a.longest, a.longestNew = q.MaxElapsedUs, q.NewRecord
+			} else if q.MaxElapsedUs == a.longest {
+				a.longestNew = a.longestNew || q.NewRecord
+			}
 			a.measured = a.measured || !q.PlanChange || q.CPUUs != 0 || q.ElapsedUs != 0 || q.Reads != 0 || q.Execs != 0
 			if q.PlanHash == "" {
 				continue // an older recording or a SQL NULL: it adds to the statement and names no plan
@@ -142,7 +154,8 @@ func bbTopStatements(samples []blackbox.SQLSample) ([]bbTopStatement, string) {
 	}
 	out := make([]bbTopStatement, 0, len(list))
 	for r, a := range list {
-		row := bbTopStatement{Rank: r + 1, Hash: a.hash, CPUUs: a.cpu, ElapsedUs: a.elapsed, Reads: a.reads, Execs: a.execs, Plans: a.plans}
+		row := bbTopStatement{Rank: r + 1, Hash: a.hash, CPUUs: a.cpu, ElapsedUs: a.elapsed, Reads: a.reads, Execs: a.execs, Plans: a.plans,
+			LongestUs: a.longest, LongestInRange: a.longest > 0 && a.longestNew}
 		if n := len(a.plans); n > bbTopStatementPlans {
 			// The newest plans are kept, so the plan behind a "new plan seen" and the one before it are both listed.
 			row.Plans, row.PlansMore = a.plans[n-bbTopStatementPlans:], n-bbTopStatementPlans

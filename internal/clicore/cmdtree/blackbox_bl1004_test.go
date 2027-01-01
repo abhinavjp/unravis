@@ -67,7 +67,7 @@ func TestBL1004CLISeriesPrintsServerNumbers(t *testing.T) {
 		}
 	}
 	// rank 1: 2000 us of CPU is 2 ms, 3200 us of total time 3.2 ms, 90 disk reads, run 7 times, one plan, no new plan.
-	if want := []string{"1", "0x1A2B3C4D5E6F7081", "2", "3.2", "90", "7", "1", "(0xAAAA000000000001)", "-"}; strings.Join(rank1, " ") != strings.Join(want, " ") {
+	if want := []string{"1", "0x1A2B3C4D5E6F7081", "2", "3.2", "-", "90", "7", "1", "(0xAAAA000000000001)", "-"}; strings.Join(rank1, " ") != strings.Join(want, " ") {
 		t.Errorf("rank 1 row %q, want %q:\n%s", rank1, want, r.out)
 	}
 	if got := strings.Join(rank2, " "); !strings.HasSuffix(got, "2 (0xBBBB000000000002) yes 2026-11-23T10:10:00Z") {

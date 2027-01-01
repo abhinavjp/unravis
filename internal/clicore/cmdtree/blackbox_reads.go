@@ -90,7 +90,7 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		"Then, when a selected app pool or service had no figures in part of the window: KIND, NAME, STATE (not-running, unavailable or ambiguous) and SAMPLES (how many samples). " +
 		"Then one row per PROCESS with its PEAK CPU %. " +
 		"With --group sqlDmv, sqlDmv.health or sqlDmv.qhash, the Top statements table follows: the statements that used the most SQL Server time in this range (at most 20, ranked by the app from what each added in this range, never lifetime totals), one row each: RANK; STATEMENT, SQL Server's short code for this kind of statement (0x and 16 hexadecimal characters; it is not the statement's text, which is never shown, and procedure and function names are not recorded yet); " +
-		"CPU TIME MS, the processor time it used, and TOTAL TIME MS, how long SQL Server took in all to run it, both in milliseconds; DISK READS, pages read; TIMES RUN; PLANS SEEN, how many plan codes (ways to run it) were seen, with the first one; NEW PLAN, yes and the time when New plan seen: SQL Server used a different way to run this statement (often normal; worth a look when the statement also got slower), or - . " +
+		"CPU TIME MS, the processor time it used, and TOTAL TIME MS, how long SQL Server took in all to run it, both in milliseconds; LONGEST RUN MS, the longest single run SQL Server held for a plan of it since that plan was cached, with * when it happened in this range, or - when not recorded; DISK READS, pages read; TIMES RUN; PLANS SEEN, how many plan codes (ways to run it) were seen, with the first one; NEW PLAN, yes and the time when New plan seen: SQL Server used a different way to run this statement (often normal; worth a look when the statement also got slower), or - . With sqlDmv a Head blockers table follows: SESSION that held others up, BLOCKED (the most tasks at one reading), DEPTH (the deepest chain), LONGEST WAIT MS, READINGS, FIRST SEEN and LAST SEEN. " +
 		"A line under it says when no statement was heavy (SQL Server was read), when statements are not recorded for the range, or when some readings were cut so the totals are lower than the real ones. " +
 		"Then the Deadlocks: line: how many deadlock markers have an exact time (kind deadlock) and how many SQL Server counted in a reading (kind deadlock-seen, time approximate), or that there was no deadlock, that no deadlock was counted while only SQL Server's counter is read (so exact times are not recorded), or that deadlocks are not recorded; when the app kept only the newest 50 markers it says Showing the newest 50 of N deadlocks, N being every marker of the window. 'unravis blackbox events' lists the markers. " +
 		"--resolution takes raw (the default: every reading), auto (use it on a window longer than 2 hours: Unravis then reads the per-minute summaries, and every reading for a shorter window), minute, or a whole number of minutes 1 to 60 (minute is 1); anything else is refused with \"resolution: raw, auto, or 1 to 60 minutes\". The summaries are built by the recorder beside its hourly recordings (on unless blackbox.json says summaries.minute false). From the summaries a point is a whole number of minutes (the asked number, or more when the points do not fit the window), the window is widened to whole minutes, a short spike stays visible as the lowest and highest of its point, and a Resolution: line under the heading says how many hours came from stored summaries and names each hour that was worked out from the raw samples with the reason (missing, not-finished, damaged, stale, unordered, too-many-figures, too-large, source-damaged, source-newer, unreadable, slow-sampling: sampled every 30 s or slower, so no summary is kept, or over-quarter: its summary would take more than a quarter of the recording), so an answer is never silently different from --resolution raw. A second line lists what such an answer does not carry, and a Busiest processes table stands in for the per-process lines: the programs with the highest CPU reading (at most 8) and the most memory (at most 5) in the whole hours the window touches. " +
@@ -174,7 +174,8 @@ var (
 	bbTypeHeader        = []string{"BLACKBOX", "TYPE", "RECORDED", "FIRST", "LAST", "LAG", "GAPS", "STALE", "STATUS", "ROWS", "STATE"}
 	bbWhyHeader         = []string{"BLACKBOX", "WHAT", "STATE", "WHY"}
 	// bbTopHeader is the Top statements table (BL-1004): the words the web panel uses (spec REQ-042), times in milliseconds.
-	bbTopHeader = []string{"RANK", "STATEMENT", "CPU TIME MS", "TOTAL TIME MS", "DISK READS", "TIMES RUN", "PLANS SEEN", "NEW PLAN"}
+	bbHeadHeader = []string{"SESSION", "BLOCKED", "DEPTH", "LONGEST WAIT MS", "READINGS", "FIRST SEEN", "LAST SEEN"}
+	bbTopHeader  = []string{"RANK", "STATEMENT", "CPU TIME MS", "TOTAL TIME MS", "LONGEST RUN MS", "DISK READS", "TIMES RUN", "PLANS SEEN", "NEW PLAN"}
 	// bbServiceChangeHeader is the Service changes table of events (BL-1008 REQ-012).
 	bbServiceChangeHeader = []string{"TIME", "SERVICE", "CHANGED TO", "RESTART", "RECORD ID"}
 )
@@ -689,9 +690,11 @@ type bbSeriesSQL struct {
 		Plans     []struct {
 			QPlanHash string `json:"qPlanHash"`
 		} `json:"plans"`
-		PlansMore  int     `json:"plansMore"`
-		PlanSeen   bool    `json:"planSeen"`
-		PlanSeenAt bbStamp `json:"planSeenAt"`
+		PlansMore      int     `json:"plansMore"`
+		PlanSeen       bool    `json:"planSeen"`
+		PlanSeenAt     bbStamp `json:"planSeenAt"`
+		LongestUs      uint64  `json:"longestUs"`
+		LongestInRange bool    `json:"longestInRange"`
 	} `json:"topStatements"`
 	TopStatementsState  string `json:"topStatementsState"`
 	DeadlocksState      string `json:"deadlocksState"`
@@ -700,6 +703,16 @@ type bbSeriesSQL struct {
 	DeadlockMarkers     int    `json:"deadlockMarkers"`
 	DeadlockSeenMarkers int    `json:"deadlockSeenMarkers"`
 	DroppedRows         int    `json:"droppedRows"`
+	HeadBlockers        []struct {
+		Session   uint64  `json:"session"`
+		Blocked   uint64  `json:"blocked"`
+		MaxDepth  uint64  `json:"maxDepth"`
+		MaxWaitMs uint64  `json:"maxWaitMs"`
+		Readings  int     `json:"readings"`
+		FirstSeen bbStamp `json:"firstSeen"`
+		LastSeen  bbStamp `json:"lastSeen"`
+	} `json:"headBlockers"`
+	HeadBlockersState string `json:"headBlockersState"`
 }
 
 // The sentences of the states (spec REQ-043, the words the web panel uses).
@@ -716,6 +729,14 @@ var (
 		"not-recorded": "Deadlocks are not recorded for this range.",
 	}
 )
+
+var bbHeadStateWords = map[string]string{
+	"rows":         "Blocked and depth are the most seen at one reading. SQL Server reuses session numbers.",
+	"none":         "No task was blocked at any blocking reading in this range.",
+	"no-head":      "Tasks were blocked, but no reading could name the session at the head (the reading was cut, or the waits form a loop).",
+	"cut":          "Some readings were cut or not read, so head blockers can be missing.",
+	"not-recorded": "This answer holds no blocking reading. The group sqlDmv reads them.",
+}
 
 // bbMs prints microseconds as milliseconds, at most two decimals.
 func bbMs(us uint64) string { return num2(float64(us) / 1000) }
@@ -737,7 +758,14 @@ func bbSQLTopAndDeadlocks(w io.Writer, s *bbSeriesSQL) error {
 			if r.PlanSeen {
 				newPlan = strings.TrimSpace("yes " + r.PlanSeenAt.String())
 			}
-			rows[i] = []string{itoa(r.Rank), r.QHash, bbMs(r.CPUUs), bbMs(r.ElapsedUs), strconv.FormatUint(r.Reads, 10), strconv.FormatUint(r.Execs, 10), plans, newPlan}
+			longest := "-"
+			if r.LongestUs > 0 {
+				longest = bbMs(r.LongestUs)
+				if r.LongestInRange {
+					longest += " *"
+				}
+			}
+			rows[i] = []string{itoa(r.Rank), r.QHash, bbMs(r.CPUUs), bbMs(r.ElapsedUs), longest, strconv.FormatUint(r.Reads, 10), strconv.FormatUint(r.Execs, 10), plans, newPlan}
 		}
 		if err := clicore.WriteTable(w, bbTopHeader, rows); err != nil {
 			return err
@@ -750,8 +778,14 @@ func bbSQLTopAndDeadlocks(w io.Writer, s *bbSeriesSQL) error {
 	if s.DroppedRows > 0 {
 		notes = append(notes, itoa(s.DroppedRows)+" rows were left out because a statement or plan code was not in the shape SQL Server gives it.")
 	}
+	if len(s.TopStatements) > 0 {
+		notes = append(notes, "Longest run is the longest single run since SQL Server cached the plan; * marks one that happened in this range.")
+	}
 	notes = append(notes, "Statement text is never shown; procedure and function names are not recorded yet.")
 	if err := writeLine(w, strings.Join(notes, " ")); err != nil {
+		return err
+	}
+	if err := bbSQLHeadBlockers(w, s); err != nil {
 		return err
 	}
 	line := "\nDeadlocks:"
@@ -772,6 +806,31 @@ func bbSQLTopAndDeadlocks(w io.Writer, s *bbSeriesSQL) error {
 		line += " 'unravis blackbox events' lists them."
 	}
 	return writeLine(w, line)
+}
+
+// bbSQLHeadBlockers prints who held others up (BL-1175). An app that does not send the state prints nothing.
+func bbSQLHeadBlockers(w io.Writer, s *bbSeriesSQL) error {
+	say := bbHeadStateWords[s.HeadBlockersState]
+	if len(s.HeadBlockers) == 0 && say == "" {
+		return nil
+	}
+	if err := writeLine(w, "\nHead blockers (sessions that held others up in this range, the most tasks held up first):"); err != nil {
+		return err
+	}
+	if len(s.HeadBlockers) > 0 {
+		rows := make([][]string, len(s.HeadBlockers))
+		for i, r := range s.HeadBlockers {
+			rows[i] = []string{strconv.FormatUint(r.Session, 10), strconv.FormatUint(r.Blocked, 10), strconv.FormatUint(r.MaxDepth, 10),
+				strconv.FormatUint(r.MaxWaitMs, 10), itoa(r.Readings), r.FirstSeen.String(), r.LastSeen.String()}
+		}
+		if err := clicore.WriteTable(w, bbHeadHeader, rows); err != nil {
+			return err
+		}
+	}
+	if say == "" {
+		return nil
+	}
+	return writeLine(w, say)
 }
 
 func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
