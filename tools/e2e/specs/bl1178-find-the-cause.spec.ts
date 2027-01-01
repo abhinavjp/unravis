@@ -99,7 +99,7 @@ for (const size of SIZES) for (const scheme of THEMES) {
     // First time: the boxes hold the range shown, and nothing is answered before the person asks.
     await expect(cause.getByRole('heading', { name: 'When was it slow?' })).toBeVisible();
     await expect(cause).toContainText(phone ? 'Change the times.' : 'Drag across the slow part of a chart, or change the times.');
-    await expect(cause).toContainText('Unravis then checks 16 usual causes.');
+    await expect(cause).toContainText('Unravis then checks 20 usual causes.');
     await expect(cause.locator('[data-cause-from]')).toHaveValue(/^05:\d\d$/);
     await expect(cause.locator('[data-cause-to]')).toHaveValue(/^0[89]:\d\d$/);
     // A text box, as the approved prototype has it: the time is typed.
@@ -204,7 +204,7 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await expect(cause).not.toContainText(/all (is )?fine|healthy|no problem/i);
     await expect(cause).not.toContainText('Places to look, not proof.');
     const quiet = cause.locator('[data-cause-note="quiet"]');
-    await expect(quiet).toContainText('2 of 16 checks were read in full and showed nothing. 14 cannot tell.');
+    await expect(quiet).toContainText('2 of 20 checks were read in full and showed nothing. 18 cannot tell.');
     await expect(quiet.getByRole('button', { name: 'Use the whole range shown' })).toBeVisible();
     // Another server: the page offers no What to record button there.
     const sql = cause.locator('[data-cause-note="sql-off"]');
@@ -327,7 +327,7 @@ for (const size of SIZES) for (const scheme of THEMES) {
     const { cause } = await openCause(page, 'web-a');
     await check(cause, '07:35', '08:00');
     const loading = cause.locator('[data-cause-loading]');
-    await expect(loading).toHaveText('Checking 16 usual causes…');
+    await expect(loading).toHaveText('Checking 20 usual causes…');
     await expect(loading).toHaveAttribute('role', 'status');
     await shot(page, `reading-${tag}`);
     await cause.getByRole('button', { name: 'Stop', exact: true }).click();
@@ -363,7 +363,7 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await expect(note).toContainText('Part was unreadable.');
     await expect(note.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(cause.locator('[data-cause-fold="ruled"]')).toHaveCount(0);
-    await expect(cause.locator('[data-cause-note="quiet"]')).toContainText('0 of 16 checks were read in full and showed nothing. 16 cannot tell.');
+    await expect(cause.locator('[data-cause-note="quiet"]')).toContainText('0 of 20 checks were read in full and showed nothing. 20 cannot tell.');
     const fold = cause.locator('[data-cause-fold="cannot"]');
     await fold.locator('> summary').click();
     await expect(fold.locator('[data-cause-check-id="hostCpu"]')).toContainText('Processor: Part was unreadable.');
@@ -445,7 +445,7 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await expect(stopped).toContainText('To record again, press Start recording in Blackbox status.');
     await expect(stopped.getByRole('button', { name: 'Open Blackbox status' })).toBeVisible();
     await cause.locator('[data-cause-fold="cannot"] > summary').click();
-    await expect(cause.locator('[data-cause-fold="cannot"] li')).toHaveText(['–All 16 checks: The recorder was not running.']);
+    await expect(cause.locator('[data-cause-fold="cannot"] li')).toHaveText(['–All 20 checks: The recorder was not running.']);
     await title(cause).scrollIntoViewIfNeeded();
     await shot(page, `stopped-${tag}`);
     await stopped.getByRole('button', { name: 'Go to the last reading' }).click();
@@ -852,7 +852,7 @@ test('BL-1178: changed answer: a recorder that stopped part way through the chec
   await changeAnswer(page, (a) => { for (const s of a.suspects) cannot(s, 'no_data'); a.links = []; });
   await cause.locator('[data-cause-check]').click();
   await expect(title(cause)).toContainText('Nothing was recorded then');
-  await expect(cause.locator('[data-cause-fold="cannot"]')).toContainText('All 16 checks: The recorder was not running.');
+  await expect(cause.locator('[data-cause-fold="cannot"]')).toContainText('All 20 checks: The recorder was not running.');
   // Second review (R3): the same answer with a part of the recording unread. The readings may be in that part, so the page says the
   // part was unreadable and does not say the recorder was not running.
   await changeAnswer(page, (a) => { for (const s of a.suspects) cannot(s, 'no_data'); a.links = []; a.read.dropped = ['bb-20261020-07.ndjson']; });
