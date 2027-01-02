@@ -210,7 +210,8 @@ test('BL-AUD-076 IIS request logs: more than three websites fold behind Show mor
 
 // BL-800: the Routes fold. The demo recorder records no routes, so the first answer is the real "not recorded" one; the
 // table is drawn from an answer put in the server's place.
-test('BL-800 routes: off says how to switch recording on, and recorded routes are listed and re-ordered', async ({ page }) => {
+test('BL-800 routes: off says how to switch recording on, and recorded routes are listed and re-ordered', async ({ page, allow }) => {
+  allow(/status of 500.*iis-routes/, 'one read is made to fail, to click Try again');
   const { iis } = await openIisCharts(page);
   const routes = iis.getByTestId('bb-iisroutes');
   await routes.locator('summary').click();
