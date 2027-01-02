@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "item": "external3-bl-1008-p11",
+  "title": "BL-1008 P-11: the Windows services lane in the Blackbox charts",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-29T02:59:17.137Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-29T02:59:17.137Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-29T02:59:17.137Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-29T02:59:17.137Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-29T02:59:17.137Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:7f7b912"
+          ],
+          "rev": "7f7b91244990eca1badd6ce97d608aa68e59bc46",
+          "at": "2026-12-29T03:25:34.912Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:7f7b912"
+          ],
+          "rev": "7f7b91244990eca1badd6ce97d608aa68e59bc46",
+          "at": "2026-12-29T03:25:36.966Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:fec8f60"
+          ],
+          "rev": "fec8f60d3b4d848a7569ba728509d2ec88c857b6",
+          "at": "2026-12-29T05:12:45.900Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:fec8f60"
+          ],
+          "rev": "fec8f60d3b4d848a7569ba728509d2ec88c857b6",
+          "at": "2026-12-29T05:12:47.830Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:87a05b6"
+          ],
+          "rev": "87a05b68b38a6b3b43fb47b77917546588bf1b21",
+          "at": "2026-12-29T10:35:57.008Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:87a05b6"
+          ],
+          "rev": "87a05b68b38a6b3b43fb47b77917546588bf1b21",
+          "at": "2026-12-29T10:35:59.159Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:cb948eb"
+          ],
+          "rev": "cb948eb5f10d541904829b2729062e09e7346ebb",
+          "at": "2026-12-29T11:33:38.066Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:cb948eb"
+          ],
+          "rev": "cb948eb5f10d541904829b2729062e09e7346ebb",
+          "at": "2026-12-29T11:33:41.264Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-29T11:33:41.264Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-29T02:59:17.137Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-29T02:59:17.137Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-29T02:59:17.137Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1008 P-11: the Windows services lane in the Blackbox charts"
+    },
+    {
+      "at": "2026-12-29T02:59:17.137Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-29T02:59:17.137Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-29T02:59:17.137Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-29T02:59:17.137Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-29T02:59:17.137Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-29T02:59:17.137Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1008-p11\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-29T03:25:34.912Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-29T03:25:36.966Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-29T05:12:45.900Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-29T05:12:47.830Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-29T10:35:57.008Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-29T10:35:59.159Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-29T11:33:38.066Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-29T11:33:41.264Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external3/bl-1008-p11",
+    "thread": null,
+    "backlog": []
+  }
+}

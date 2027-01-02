@@ -639,8 +639,10 @@ for (const vp of VIEWPORTS) {
     // there is nothing to point at on a failed read, so the tutorial button is not offered either
     await expect(box.getByRole('button', { name: 'Start the tutorial: this screen' })).toHaveCount(0);
     // the same screen recovers on Try again
+    // In What happened the error is the Windows services card's (BL-1008 DEV-10): its heading and words are the alert, its one Try again
+    // sits under them, as the approved prototype draws it. Exactly one Try again is on the screen.
     refuse = false;
-    await alert.getByRole('button', { name: 'Try again' }).click();
+    await box.getByRole('button', { name: 'Try again', exact: true }).click();
     await expect(alert).toHaveCount(0);
     await expect(box.getByRole('heading', { name: 'Recorder notes' })).toBeVisible();
     await expect(box.getByText('Crash dump: w3wp.exe.4412.dmp')).toBeVisible();

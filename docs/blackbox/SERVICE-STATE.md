@@ -50,7 +50,11 @@ stop. It is left out while the service is not stopped. The recorder does not tur
 
 A default service that is not installed on a server is simply not shown there. When none of the watched services is installed
 and no names were added, the collector stays silent, writes nothing and no missing reading, and says once at recorder start:
-"none of the watched services is installed on this host". It checks again about every 30 minutes, so a service installed later
+"none of the watched services is installed on this host". Each reading also names the group in its `absent` list (the
+recorder's fixed list of groups that do not apply here). The chart route then lists `services` in its `notHere` answer (BL-1173),
+so the charts say "None of the watched services is installed on this server." rather than "Not recorded" (BL-1008f), and the
+coverage reads (`unravis blackbox coverage`, `unravis ops coverage`, MCP `blackbox_get_coverage`) say the type does not apply. A
+recording made before the `absent` list existed still reads "Not recorded". It checks again about every 30 minutes, so a service installed later
 is picked up. Names you added keep the group running: an added name that is not installed is listed as not found. On a
 system that is not Windows the collector does not apply.
 

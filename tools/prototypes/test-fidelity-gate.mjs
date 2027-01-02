@@ -1016,6 +1016,38 @@ test('an entry failure always has non-empty text', async () => {
   assert.equal(result.entryFailure, fallback);
 });
 
+// A gate's resolveStep hook (BL-1008 P-11): where a control's name depends on the screen width, the gate may hand the driver the control
+// to press. Its locator is used on both sides; nothing returned keeps the name lookup; a step inside a group is never resolved.
+test('resolveStep: a gate-found control is pressed on both sides, and the name lookup stays the default', async () => {
+  for (const side of ['proto', 'built']) {
+    const pressed = [], asked = [];
+    const control = (name) => ({ waitFor: async () => {}, count: async () => 1, click: async () => { pressed.push(name); },
+      evaluateAll: async (fn) => { pressed.push(name); return true; }, nth: () => control(name) });
+    const scope = { getByRole: (role, { name }) => control(name), locator: () => scope };
+    const page = { goto: async () => ({ ok: () => true }), evaluate: async () => -1, locator: () => scope };
+    const gate = { protoPath: 'x.html', hooks: {
+      containers: { proto: [], built: [] },
+      resolveStep: async (p, s, fixture, step, where) => { asked.push(step.name); assert.equal(s, side); assert.equal(where, scope); return step.name === 'Wide name' ? control('narrow control') : undefined; }
+    } };
+    const steps = [{ role: 'button', name: 'Wide name', action: 'click' }, { role: 'button', name: 'Plain', action: 'click' }];
+    const result = await runPath(page, side, {}, steps, { gate, builtUrl: 'http://localhost/', containerHints: new Map() });
+    assert.equal(result.missing, undefined, side + ': ' + result.message);
+    assert.deepEqual(pressed, ['narrow control', 'Plain'], side);
+    assert.deepEqual(asked, ['Wide name', 'Plain'], side);
+  }
+  // A step inside a group (an option of a select) is never handed to the hook.
+  const asked = [];
+  const option = { waitFor: async () => {}, evaluate: async () => 0, nth: () => option };
+  const select = { selectOption: async () => {}, nth: () => select, getByRole: () => option };
+  const scope = { getByRole: (role) => (role === 'combobox' ? select : option) };
+  const page = { goto: async () => ({ ok: () => true }), evaluate: async () => -1, locator: () => scope };
+  const gate = { protoPath: 'x.html', hooks: { containers: { proto: [], built: [] }, resolveStep: async (p, s, f, step) => { asked.push(step.name); } } };
+  const steps = [{ role: 'option', name: 'Two', group: { role: 'combobox', name: 'Pick' }, action: 'select' }];
+  const result = await runPath(page, 'built', {}, steps, { gate, builtUrl: 'http://localhost/', containerHints: new Map() });
+  assert.equal(result.missing, undefined, result.message);
+  assert.deepEqual(asked, []);
+});
+
 // DEV-20 (the "Check this PC" doctor buttons) and DEV-21 (what they push around, only after DEV-20 covered something).
 const doctorGate = { deviations: blackboxDeviations };
 const doctorState = () => ({ screenId: 'overview', fixture: { who: 'pc', data: 'real', prob: 'none', outcome: 'pass', drives: 'real', screen: 'status' }, viewport: '1440', theme: 'dark', path: [{ name: 'Open status: web' }] });

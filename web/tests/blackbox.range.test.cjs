@@ -96,6 +96,13 @@ test('two parts: target states add up by kind, name and state, and unread parts 
   assert.equal(got.groups[0].read, 4);
 });
 
+test('BL-1008f two parts: what does not apply on the server is the newest part\'s word', () => {
+  const [newest, , oldest] = loaded();
+  const part = (p, notHere) => ({ ...p, answer: { ...p.answer, ...(notHere ? { notHere } : {}) } });
+  assert.deepEqual(r.mergeAnswers([part(oldest, undefined), part(newest, ['services'])]).notHere, ['services']);
+  assert.equal(r.mergeAnswers([part(oldest, ['services']), part(newest, undefined)]).notHere, undefined, 'the newest reading decides');
+});
+
 test('the coverage strip names what is recorded, what is not and what is not loaded', () => {
   const { coverageSegments } = r;
   const got = coverageSegments(0, 100, 60, 20, [{ from: new Date(70).toISOString(), to: new Date(80).toISOString() }]);
