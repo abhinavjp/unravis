@@ -1034,7 +1034,7 @@
           {/if}
 
           {#if answer && !problem && iisShown && iis.present}
-            <IisLogCards {answer} host={item.facts?.host || item.name} zone={timeZone.zone} {log} bind:picks={iisPicks} {onOpenRecord} />
+            <IisLogCards id={item.id} {answer} host={item.facts?.host || item.name} zone={timeZone.zone} {log} bind:picks={iisPicks} {onOpenRecord} />
           {/if}
           {#if answer && !problem && (httpPools.present || httpPools.unreadable || httpNoIis(answer, httpPools))}
             <HttpPoolCards {answer} zone={timeZone.zone} {log} range={(preset === 'detail' || preset === 'custom' ? HTTP_RANGE_WORDS : PRESET_LABELS[preset].toLowerCase()) + (partial ? T.loadedPartOnly : '')} />

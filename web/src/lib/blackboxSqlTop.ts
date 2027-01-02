@@ -8,6 +8,10 @@ import { SQL_TOP_TEXT as T } from './copy/blackboxSqlTopCopy';
 export interface TopStatement {
   rank: number; qHash: string; cpuUs: number; elapsedUs: number; reads: number; execs: number;
   plans: string[]; plansMore: number; planSeen: boolean; planSeenAt?: string;
+  /** BL-1175: absent when not recorded. */
+  longestUs?: number; longestInRange?: boolean;
+  /** BL-1175: procedures or functions the statement is inside, only when the recorder reads them. */
+  objects?: string[]; objectsMore?: number;
 }
 export interface SqlTop {
   topStatements?: TopStatement[]; topStatementsState?: string; topJoined?: boolean;
@@ -22,6 +26,10 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const TOP_STATES = ['rows', 'none', 'not-recorded', 'cut', 'partly'];
 const DEADLOCK_STATES = ['rows', 'none', 'not-recorded', 'counter-only', 'partly'];
 
+/** A procedure or function by name; by its numbers when the recorder could not name it. Never guessed. */
+const objectName = (o: Record<string, unknown>): string =>
+  typeof o.name === 'string' && o.name ? o.name : 'object ' + num(o.objectId) + ' in database ' + num(o.databaseId);
+
 export function readSqlTop(v: Record<string, unknown>): SqlTop {
   const out: SqlTop = {};
   if (typeof v.topStatementsState === 'string' && TOP_STATES.includes(v.topStatementsState)) {
@@ -30,10 +38,13 @@ export function readSqlTop(v: Record<string, unknown>): SqlTop {
     out.topStatements = rows.flatMap((r) => {
       if (!isObj(r) || typeof r.qHash !== 'string' || !HASH.test(r.qHash)) return [];
       const plans = (Array.isArray(r.plans) ? r.plans : []).flatMap((p) => (isObj(p) && typeof p.qPlanHash === 'string' && HASH.test(p.qPlanHash) ? [p.qPlanHash] : []));
+      const objects = (Array.isArray(r.objects) ? r.objects : []).flatMap((o) => (isObj(o) ? [objectName(o)] : []));
       return [{
         rank: num(r.rank), qHash: r.qHash, cpuUs: num(r.cpuUs), elapsedUs: num(r.elapsedUs), reads: num(r.reads), execs: num(r.execs),
         plans, plansMore: num(r.plansMore), planSeen: r.planSeen === true,
-        ...(typeof r.planSeenAt === 'string' ? { planSeenAt: r.planSeenAt } : {})
+        ...(typeof r.planSeenAt === 'string' ? { planSeenAt: r.planSeenAt } : {}),
+        ...(num(r.longestUs) ? { longestUs: num(r.longestUs), longestInRange: r.longestInRange === true } : {}),
+        ...(objects.length ? { objects, objectsMore: num(r.objectsMore) } : {})
       }];
     }).slice(0, TOP_MAX);
   }
@@ -63,6 +74,8 @@ export function joinSqlTop(a: SqlTop, b: SqlTop): SqlTop {
     had.plans = [...new Set([...had.plans, ...r.plans])];
     had.plansMore = Math.max(had.plansMore, r.plansMore);
     had.planSeen = had.planSeen || r.planSeen;
+    if ((r.longestUs ?? 0) > (had.longestUs ?? 0)) { had.longestUs = r.longestUs; had.longestInRange = r.longestInRange; }
+    if (r.objects) { had.objects = r.objects; had.objectsMore = r.objectsMore; }
     if (r.planSeenAt && !(had.planSeenAt && had.planSeenAt >= r.planSeenAt)) had.planSeenAt = r.planSeenAt;
   }
   const top = [...byHash.values()].sort((x, y) => y.cpuUs - x.cpuUs || x.qHash.localeCompare(y.qHash)).slice(0, TOP_MAX).map((r, i) => ({ ...r, rank: i + 1 }));

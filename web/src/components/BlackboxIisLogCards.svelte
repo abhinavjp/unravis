@@ -8,13 +8,14 @@
     valueAt, windowWords, type IisShape, type IisSite, type IisStrip
   } from '../lib/blackboxIisLog';
   import { IIS_LOG_TEXT as T } from '../lib/copy/blackboxIisLogCopy';
+  import IisRoutes from './BlackboxIisRoutes.svelte';
 
   // The "IIS request logs" group of Open charts (BL-1002, BL-AUD-076), as the approved prototype draws it
   // (web/prototype/blackbox-charts-iislog-PROTOTYPE.html): one card per website, busiest first, three small strips drawn at
   // first (requests, failed requests, response time), everything else one tick away. It reads the same series answer as the
   // rest of the charts view: nothing is read here. A bucket with no reading is a hatched gap, never a zero.
-  let { answer, host, zone, log = false, picks = $bindable({}), onOpenRecord = null }: {
-    answer: SeriesAnswer; host: string; zone: string; log?: boolean; picks?: Record<string, string[]>; onOpenRecord?: (() => void) | null;
+  let { id, answer, host, zone, log = false, picks = $bindable({}), onOpenRecord = null }: {
+    id: string; answer: SeriesAnswer; host: string; zone: string; log?: boolean; picks?: Record<string, string[]>; onOpenRecord?: (() => void) | null;
   } = $props();
 
   const model = $derived(iisLogModel(answer));
@@ -362,6 +363,7 @@
       {#if helps.cap}<p class="help-p" role="note">{T.helpCap}</p>{/if}
     {/if}
   {/if}
+  <IisRoutes {id} start={answer.start} end={answer.end} />
   <details class="doors" data-testid="bb-iislog-doors"><summary>{T.doors}</summary>
     <p class="bbi-note"><b>{T.needs}</b> {T.needsText}</p>
     <p class="bbi-note"><b>{T.returns}</b> {T.returnsText}</p>

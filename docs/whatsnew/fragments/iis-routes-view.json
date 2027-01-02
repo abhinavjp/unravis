@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "See which pages were slow",
+  "highlights": [
+    {
+      "label": "Web routes",
+      "text": "Under IIS request logs in Open charts, a new list shows the slowest and most failing routes, once route recording is switched on."
+    },
+    {
+      "label": "Top statements",
+      "text": "Each statement now shows its longest single run, and its procedure name when the recorder reads names."
+    }
+  ]
+}

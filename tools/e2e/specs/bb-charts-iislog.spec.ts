@@ -207,3 +207,37 @@ test('BL-AUD-076 IIS request logs: more than three websites fold behind Show mor
   await more.click();
   await expect(iis.getByTestId('bb-iislog-card')).toHaveCount(5);
 });
+
+// BL-800: the Routes fold. The demo recorder records no routes, so the first answer is the real "not recorded" one; the
+// table is drawn from an answer put in the server's place.
+test('BL-800 routes: off says how to switch recording on, and recorded routes are listed and re-ordered', async ({ page, allow }) => {
+  allow(/status of 500.*iis-routes/, 'one read is made to fail, to click Try again');
+  const { iis } = await openIisCharts(page);
+  const routes = iis.getByTestId('bb-iisroutes');
+  await routes.locator('summary').click();
+  await expect(routes.getByTestId('bb-iisroutes-off')).toContainText('unravis-blackbox config set web.iisroutes on');
+
+  const asked: string[] = [];
+  await page.route(/\/api\/blackbox\/[^/]+\/iis-routes$/, async (route: Route) => {
+    asked.push(JSON.parse(route.request().postData() ?? '{}').sort);
+    await route.fulfill({ json: { recorded: true, partial: false, totalRoutes: 25, other: [{ site: 'W3SVC1', requests: 4 }],
+      routes: [{ site: 'W3SVC1', siteName: 'Default Web Site', method: 'GET', route: '/api/orders/{id}', requests: 1200, status4xx: 2, status5xx: 7, timed: 1200, over1s: 31, p95Ms: 1500, maxMs: 12000 }] } });
+  });
+  await routes.getByTestId('bb-iisroutes-sort').filter({ hasText: 'Most failures' }).click();
+  await expect(routes.getByRole('row').nth(1)).toContainText('GET /api/orders/{id}');
+  await expect(routes.getByRole('row').nth(1)).toContainText('1.5 s');
+  await expect(routes).toContainText('Showing 1 of 25 routes.');
+  await expect(routes).toContainText('4 requests matched no listed route.');
+  expect(asked).toEqual(['errors']);
+
+  // A read that fails shows why, and Try again reads it again.
+  await page.unroute(/\/api\/blackbox\/[^/]+\/iis-routes$/);
+  let fail = true;
+  await page.route(/\/api\/blackbox\/[^/]+\/iis-routes$/, async (route: Route) => {
+    if (fail) { fail = false; await route.fulfill({ status: 500, json: { error: 'test failure' } }); return; }
+    await route.continue();
+  });
+  await routes.getByTestId('bb-iisroutes-sort').filter({ hasText: 'Most requests' }).click();
+  await routes.getByTestId('bb-iisroutes-retry').click();
+  await expect(routes.getByTestId('bb-iisroutes-off')).toBeVisible();
+});
