@@ -885,3 +885,10 @@ test('BL-1178 P1 SQL Server is not said to be "not recorded" when a part of the 
   assert.match(panel, /const sql = \$derived\(a && !unrecorded \? causeSql\(a\) : ''\)/);
   assert.match(panel, /causeWhy\(s, sql === 'off', !!a\.unread\)/);
 });
+
+test('BL-1178 a page or call keeps its site, method and path; other keys are cut to the last part', () => {
+  const key = 'orders.example.com GET /api/orders/{id}';
+  const a = c.readCauseAnswer({ start: '2026-10-20T07:00:00Z', end: '2026-10-20T08:00:00Z', state: { state: 'ok' }, read: { dropped: [] }, links: [],
+    suspects: [sus('webRoutes', 'named', { key }), sus('crashDump', 'named', { key: 'C:\\dumps\\w3wp.dmp' })] });
+  assert.deepEqual(a.suspects.map((s) => s.key), [key, 'w3wp.dmp']);
+});

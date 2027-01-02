@@ -71,7 +71,9 @@ export function readCauseAnswer(v: unknown): CauseAnswer | null {
       evidence.push({ t: ms(e.t), key: safeText(e.key, 120), say: safeLine(e.say, 300) });
     }
     suspects.push({
-      id: s.id, title: safeLine(s.title, 160), verdict: s.verdict, why: safeLine(s.why, 600), reason: str(s.reason), key: safeText(s.key, 120),
+      id: s.id, title: safeLine(s.title, 160), verdict: s.verdict, why: safeLine(s.why, 600), reason: str(s.reason),
+      // The key of a page or call is "site METHOD /pattern": cutting it to its last part, as for a file path, loses which one.
+      key: s.id === 'webRoutes' ? safeLine(s.key, 120) : safeText(s.key, 120),
       firstSeen: Number.isFinite(first) ? first : null, afterOnsetSeconds: typeof s.afterOnsetSeconds === 'number' ? s.afterOnsetSeconds : null,
       evidence, evidenceTotal: typeof s.evidenceTotal === 'number' ? s.evidenceTotal : evidence.length, evidenceCut: s.evidenceCut === true
     });

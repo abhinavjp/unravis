@@ -942,3 +942,51 @@ test('BL-1620: changed answer: a log with no new line and a log that was not fou
   await expect(fold.locator('[data-cause-check-id="redis"]')).toContainText('Redis: Nothing new was written.');
   await expect(fold.locator('[data-cause-check-id="mongo"]')).toContainText('MongoDB: The log was not found.');
 });
+
+// The demo has no recording that names the four newest checks, so the route's answer is changed for each of the three verdicts.
+test('BL-1178: changed answer: the four newest checks read in plain words, named, ruled out and cannot tell', async ({ page }) => {
+  const newest = [
+    { id: 'webRoutes', key: 'orders.example.com GET /api/orders/{id}', title: 'One page or call was slow or failing', area: 'Web pages and calls', next: 'Ask the team that owns the app.', more: 'Page or call: orders.example.com GET /api/orders/{id}.', out: 'No page or call was often slow or failing.' },
+    { id: 'dotnetGC', key: 'w3wp', title: 'An app spent its time tidying memory', area: '.NET memory', next: 'Ask the team that owns the app.', more: 'It was w3wp.', out: 'Apps spent little time on it.' },
+    { id: 'sqlMemory', key: '', title: 'Database work waited for memory', area: 'Database memory', next: 'Ask your database admin.', more: '', out: 'No request waited for memory.' },
+    { id: 'dbLogs', key: '', title: 'Redis or MongoDB reported trouble', area: 'Redis and MongoDB logs', next: 'Read that log on the server.', more: '', out: 'The logs showed none of that.' }
+  ];
+  const ids = newest.map((n) => n.id);
+  let verdict = 'named';
+  await changeAnswer(page, (a) => {
+    const t = '2026-10-20T07:41:00Z';
+    for (const n of newest) {
+      const s = a.suspects.find((x) => x.id === n.id)!;
+      if (verdict === 'cannot_tell') cannot(s, 'no_data');
+      else if (verdict === 'ruled_out') Object.assign(s, { verdict, reason: undefined, evidence: [], evidenceTotal: 0, firstSeen: undefined });
+      else Object.assign(s, { verdict, reason: undefined, key: n.key || undefined, firstSeen: t, evidenceTotal: 1, evidenceCut: false, evidence: [{ t, collection: 'iisLog', key: n.key || undefined, say: 'Recorded for this test.' }] });
+    }
+    a.suspects = [...a.suspects.filter((s) => ids.includes(s.id)), ...a.suspects.filter((s) => !ids.includes(s.id))];
+  });
+  const { cause } = await openCause(page, 'web-c');
+
+  await check(cause, '07:35', '08:00');
+  await expect(title(cause)).toContainText('4 things stand out');
+  await cause.getByRole('button', { name: 'Show 2 more' }).click();
+  for (const n of newest) {
+    const card = cause.locator(`[data-cause-finding="${n.id}"]`);
+    await expect(card.locator('.inv-t')).toHaveText(n.title);
+    await expect(card).toContainText('Next: ' + n.next);
+    await card.locator(`[data-cause-details="${n.id}"]`).click();
+    if (n.more) await expect(card).toContainText(n.more);
+    await card.scrollIntoViewIfNeeded();
+    await shot(page, `newest-named-${n.id}`);
+  }
+
+  for (const [next, fold] of [['ruled_out', 'out'], ['cannot_tell', 'cannot']] as const) {
+    verdict = next;
+    await cause.locator('[data-cause-check]').click();
+    await expect(title(cause)).toContainText('Nothing stands out');
+    const list = cause.locator(`[data-cause-fold="${fold}"]`);
+    await expect(list).toBeVisible();
+    if (!await list.evaluate((d) => (d as HTMLDetailsElement).open)) await list.locator('summary').click();
+    for (const n of newest) await expect(list.locator('li').filter({ hasText: n.area + ':' })).toContainText(n.area + ': ' + (next === 'ruled_out' ? n.out : 'Not recorded: off, or not on this server.'));
+    await list.scrollIntoViewIfNeeded();
+    await shot(page, `newest-${fold}`);
+  }
+});
