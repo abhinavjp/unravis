@@ -539,7 +539,11 @@ func (h *handler) reconnectPass(ctx context.Context, budget time.Duration, only 
 	case h.reconn.gate <- struct{}{}:
 		defer func() { <-h.reconn.gate }()
 	case <-ctx.Done():
-		return h.currentReconnectFailures()
+		return h.unopenedLinks(ctx, only)
+	}
+	// Both cases above can be ready at once, and then the choice is random: no time is no time either way.
+	if ctx.Err() != nil {
+		return h.unopenedLinks(ctx, only)
 	}
 	h.promotePending()
 	links, err := h.links.List()
@@ -548,6 +552,9 @@ func (h *handler) reconnectPass(ctx context.Context, budget time.Duration, only 
 	}
 	items, err := h.repo.Sources(ctx)
 	if err != nil {
+		if ctx.Err() != nil {
+			return h.unopenedLinks(ctx, only)
+		}
 		return nil
 	}
 	missing := make([]sourcelinks.Link, 0, len(links))
@@ -734,9 +741,25 @@ func (h *handler) recordFailures(links []sourcelinks.Link, why reconnectFail, co
 	return out
 }
 
-// currentReconnectFailures is what the pass in progress has found so far.
-func (h *handler) currentReconnectFailures() []tracingReconnectFail {
+// unopenedLinks is the answer of a pass that has no time left to open anything: every wanted link that a pass would open and that is
+// not open, with the reason a pass has already recorded for it, or else that there was no time. It opens and records nothing.
+func (h *handler) unopenedLinks(ctx context.Context, only []string) []tracingReconnectFail {
 	links, err := h.links.List()
+	if err != nil {
+		return nil
+	}
+	// Without the saved list nothing says which links a pass would open, so only those with a recorded reason are named.
+	recents, err := h.history.List()
+	known := err == nil
+	stored := make(map[string]bool, len(recents))
+	for _, rec := range recents {
+		stored[rec.ID] = rec.HasCredentials
+	}
+	// ctx has ended; listing what is already open must still answer, or an open database would be reported as not open.
+	// The key keeper's sources are asked for over a pipe, so the listing has a short limit of its own.
+	listCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer stop()
+	items, err := h.repo.Sources(listCtx)
 	if err != nil {
 		return nil
 	}
@@ -744,9 +767,19 @@ func (h *handler) currentReconnectFailures() []tracingReconnectFail {
 	h.reconn.mu.Lock()
 	defer h.reconn.mu.Unlock()
 	for _, l := range links {
-		if f, ok := h.reconn.failed[linkKey(l)]; ok && time.Now().Before(f.until) {
-			out = append(out, tracingReconnectFail{Name: l.Database, Reason: f.reason, Action: f.action})
+		if !wantedLink(l, only) || (known && !stored[l.SavedConnectionID]) || linkIsOpen(l, items) {
+			continue
 		}
+		fail := outOfTime(l)
+		f, ok := h.reconn.failed[linkKey(l)]
+		ok = ok && time.Now().Before(f.until)
+		if !known && !ok {
+			continue
+		}
+		if ok {
+			fail.Reason, fail.Action = f.reason, f.action
+		}
+		out = append(out, fail)
 	}
 	return out
 }

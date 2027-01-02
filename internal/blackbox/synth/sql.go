@@ -257,6 +257,7 @@ func (b *builder) hourKinds(put func(string, any), t time.Time) {
 		dead = append(dead, bbsql.HealthEvent{Kind: bbsql.HealthDeadlock, T: d})
 	}
 	put("deadlocks", dead)
+	put(bbsql.KindQObject, []bbsql.QObject{{Hash: PlanQuery, DatabaseID: 5, ObjectID: 1205579333, Name: "GetPriceList"}, {Hash: SpikeQuery, DatabaseID: 5, ObjectID: 1221579390}})
 	put("querystore", bbsql.QueryStore{DatabaseID: 5, Outcome: bbsql.QueryStoreRead, State: u8(2), UsedMB: i64(400), MaxMB: i64(1000), Plans: []bbsql.QueryStorePlan{
 		{QHash: PlanQuery, PlanID: 71, PlanCount: 2, Execs: 300, AvgUs: 9000, MaxUs: LongestRunUs, CPUAvgUs: 4000, CPUMaxUs: 900000, LastExec: t.Unix() - 30},
 	}})

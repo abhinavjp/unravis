@@ -114,12 +114,12 @@ func (h *handler) updateCheck(w http.ResponseWriter, r *http.Request) {
 	if demo {
 		if reply, ok := updateCheckDemoReply(r.URL.Query().Get("preview")); ok {
 			h.event(r, "update_check", "status", reply.Status)
-			writeJSON(w, http.StatusOK, reply, 4096)
+			h.writeUpdate(w, reply)
 			return
 		}
 	}
 	if u == nil {
-		writeJSON(w, http.StatusOK, noUpdater(), 4096)
+		h.writeUpdate(w, noUpdater())
 		return
 	}
 	state := updateCheckStateFor(h)
@@ -136,7 +136,7 @@ func (h *handler) updateCheck(w http.ResponseWriter, r *http.Request) {
 		reply = u.CheckNow(r.Context())
 	}
 	h.event(r, "update_check", "status", reply.Status)
-	writeJSON(w, http.StatusOK, reply, 4096)
+	h.writeUpdate(w, reply)
 }
 
 // updateStatus answers GET /api/update/status.
@@ -144,15 +144,15 @@ func (h *handler) updateStatus(w http.ResponseWriter, r *http.Request) {
 	u, demo := h.updaterAndDemo()
 	if demo {
 		if reply, ok := updateCheckDemoReply(r.URL.Query().Get("preview")); ok {
-			writeJSON(w, http.StatusOK, reply, 4096)
+			h.writeUpdate(w, reply)
 			return
 		}
 	}
 	if u == nil {
-		writeJSON(w, http.StatusOK, noUpdater(), 4096)
+		h.writeUpdate(w, noUpdater())
 		return
 	}
-	writeJSON(w, http.StatusOK, u.Status(), 4096)
+	h.writeUpdate(w, u.Status())
 }
 
 // updatePresence answers POST /api/ui/presence: the page says a person is using it. It changes nothing and returns nothing.
@@ -171,7 +171,7 @@ func (h *handler) updateResultDismiss(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u.DismissResult()
-	writeJSON(w, http.StatusOK, u.Status(), 4096)
+	h.writeUpdate(w, u.Status())
 }
 
 // updateSettingsPut answers PUT /api/update/settings.
@@ -197,7 +197,7 @@ func (h *handler) updateSettingsPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.event(r, "update_settings", "auto", saved.Auto, "interval_minutes", saved.IntervalMinutes)
-	writeJSON(w, http.StatusOK, u.Status(), 4096)
+	h.writeUpdate(w, u.Status())
 }
 
 // updateDownload answers POST /api/update/download: starts the download of the verified update. It returns at once; the status
@@ -216,7 +216,7 @@ func (h *handler) updateStep(w http.ResponseWriter, r *http.Request, event, demo
 	if demo {
 		if reply, ok := updateCheckDemoReply(r.URL.Query().Get("preview")); ok && reply.Status == "available" {
 			reply.Install = &InstallInfo{State: demoState, Version: reply.Latest, Done: 100 << 20, Total: 100 << 20}
-			writeJSON(w, http.StatusOK, reply, 4096)
+			h.writeUpdate(w, reply)
 			return
 		}
 	}
@@ -230,5 +230,5 @@ func (h *handler) updateStep(w http.ResponseWriter, r *http.Request, event, demo
 		return
 	}
 	h.event(r, event, "ok", true)
-	writeJSON(w, http.StatusOK, u.Status(), 4096)
+	h.writeUpdate(w, u.Status())
 }

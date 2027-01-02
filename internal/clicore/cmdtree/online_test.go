@@ -852,3 +852,18 @@ func TestRangeFlagsAndZoneReachTheOwner(t *testing.T) {
 		t.Errorf("a bad range: %+v", r)
 	}
 }
+
+// BL-1065: --zone on patterns and stall-minutes reaches the owner and adds local times.
+func TestZoneOnPatternsAndStallMinutesCommands(t *testing.T) {
+	o := newOwner(t, nil)
+	end := time.Now().UTC().Truncate(time.Second)
+	window := []string{"--source", "demo-east", "--start", end.Add(-15 * time.Minute).Format(time.RFC3339), "--end", end.Format(time.RFC3339), "--zone", "Europe/Paris", "--json"}
+	for _, verb := range []string{"patterns", "stall-minutes"} {
+		if r := o.run(append([]string{"audit", verb}, window...)...); r.code != 0 || !strings.Contains(r.out, "Local") {
+			t.Errorf("%s: %+v", verb, r)
+		}
+	}
+	if (&state{}).callCmd().Commands()[0].Flags().Lookup("zone") == nil {
+		t.Error("call trace has no --zone")
+	}
+}

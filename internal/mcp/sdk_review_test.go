@@ -36,7 +36,12 @@ func survives(w *wire, line string) (first map[string]any, alive bool) {
 		if sameID(m["id"], "after") {
 			if first == nil {
 				// The SDK handles requests concurrently: the answer to the line can follow the ping's.
-				first, _ = w.next(200 * time.Millisecond)
+				// A line with an id is answered: wait for it, or its late answer is read as the next line's (seen on a slow runner).
+				wait := 200 * time.Millisecond
+				if strings.Contains(strings.ToLower(line), `"id"`) {
+					wait = 5 * time.Second
+				}
+				first, _ = w.next(wait)
 			}
 			return first, true
 		}
@@ -416,7 +421,7 @@ func TestSDKServerVersionAndHints(t *testing.T) {
 		t.Fatalf("serverInfo %v", info)
 	}
 	list := resultOf(t, w.request("tools/list", ""))["tools"].([]any)
-	if len(list) != 71 {
+	if len(list) != 72 {
 		t.Fatalf("%d tools", len(list))
 	}
 	for _, item := range list {

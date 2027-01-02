@@ -297,11 +297,11 @@ func (p *Poller) pollText(context.Context) error {
 // A free slot takes a request within seconds, so a longer wait means that the machine is full.
 const yieldAfter = 2 * time.Minute
 
-// keepFor is how long a run may go on before it makes room for work no open pull request waits for (a push, a scheduled
-// run). Stopping at once for those left almost no pull request with a result to compare with GitHub
-// (docs/ci/COMPARE-DIFFERENCES.md, BL-1370). It counts from the start of the run and not from the request: a newer push
-// replaces the waiting one, so its wait may never get long.
-const keepFor = 45 * time.Minute
+// keepFor is how long the run of a finished pull request may go on before it makes room for waiting work. A merge is the
+// usual way a pull request closes, and its result is what the comparison with GitHub counts, so a merge does not cancel a
+// run; only one that is past the slowest full run seen (72 minutes, BL-1370) stops. It counts from the start of the run
+// and not from the request: a newer push replaces the waiting one, so its wait may never get long.
+const keepFor = 90 * time.Minute
 
 // yieldFinished stops the run of a pull request that is no longer open when a request of something still wanted
 // has waited long enough (BL-1270). It runs at every look, not only when the list of pull requests changed: the work that
@@ -324,7 +324,7 @@ func (p *Poller) yieldFinished(context.Context) error {
 			full = full || r.Full() && (r.Kind != KindPR || !p.closed[r.Number] || r.Rerun)
 		}
 	}
-	var waiting, other *Request
+	var waiting, urgent *Request
 	var stoppable []*Request // runs of finished pull requests, in no order
 	for i := range rs {
 		r := &rs[i]
@@ -337,18 +337,18 @@ func (p *Poller) yieldFinished(context.Context) error {
 			stoppable = append(stoppable, r)
 		case r.State == StateQueued && !finished && !busy[r.Key()] && (!full || !r.Full()) && now.Sub(later(r.EnqueuedAt, r.DeferUntil)) >= yieldAfter:
 			// a request behind a run of the same key or behind a full run, or one that was put off, could not take the free slot yet
-			if r.Kind != KindPR && !r.Rerun {
-				if other == nil {
-					other = r
+			if r.Rerun {
+				if urgent == nil {
+					urgent = r
 				}
-			} else if waiting == nil {
+			} else if waiting == nil || waiting.Kind != KindPR && r.Kind == KindPR {
 				waiting = r
 			}
 		}
 	}
-	var least time.Duration // how long a run must have had
-	if waiting == nil {
-		waiting, least = other, keepFor
+	least := keepFor // how long a run must have had
+	if urgent != nil {
+		waiting, least = urgent, 0 // a person asked for this one, so it does not wait for the old result
 	}
 	if waiting == nil {
 		return nil

@@ -4,7 +4,7 @@
   import type { TestState } from '../../lib/serversFlow.svelte';
   import { visiblePoll } from '../../lib/visibility';
 
-  let { test, folderCount }: { test?: TestState; folderCount: number } = $props();
+  let { test, folderCount, limited = false }: { test?: TestState; folderCount: number; limited?: boolean } = $props();
   let secs = $state(0);
   $effect(() => {
     if (test?.state !== 'running') return;
@@ -34,7 +34,7 @@
     </li>
   {/each}
 </ul>
-{#if test?.state === 'running' && secs >= 5}
+{#if test?.state === 'running' && secs >= 5 && !limited}
   <p class="sv-sub wait">{T.reachWaiting} {secs} {T.reachSecondsSoFar}.</p>
 {/if}
 {#if details.length}

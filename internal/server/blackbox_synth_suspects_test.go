@@ -65,8 +65,12 @@ func TestSynthInvestigationJourneys(t *testing.T) {
 		if s.Verdict != correlate.Named || len(s.Evidence) == 0 || s.Evidence[0].Collection != "redis" || !strings.Contains(s.Evidence[0].Say, "0.8 s") && !strings.Contains(s.Evidence[0].Say, "0.9 s") {
 			t.Fatalf("redis = %+v", s)
 		}
-		if named := synthNamed(got); len(named) != 1 {
-			t.Errorf("named %v, want only redis", named)
+		// The same stall writes one slow disk line to the Redis log, so the log suspect names Redis too.
+		if logs := got["dbLogs"]; logs.Verdict != correlate.Named || logs.Key != "Redis" {
+			t.Errorf("dbLogs = %+v", logs)
+		}
+		if named := synthNamed(got); len(named) != 2 {
+			t.Errorf("named %v, want only redis and dbLogs", named)
 		}
 		synthVerdicts(t, "Redis stall", got, correlate.RuledOut, append(host, sql...)...)
 		// The running-operations read of MongoDB does not say that it ran, so a quiet MongoDB is never ruled out.
@@ -107,8 +111,12 @@ func TestSynthInvestigationJourneys(t *testing.T) {
 		if !s.EvidenceCut || s.EvidenceTotal <= len(s.Evidence) || len(s.Evidence) != correlate.MaxEvidence || !s.Evidence[0].T.Equal(rec.IISQueue.From) {
 			t.Errorf("webRequests lists %d of %d readings (cut %v), first at %s", len(s.Evidence), s.EvidenceTotal, s.EvidenceCut, s.Evidence[0].T)
 		}
-		if named := synthNamed(got); len(named) != 1 {
-			t.Errorf("named %v, want only webRequests", named)
+		// The same build-up raises the pool's .NET garbage collection to 21 %, so that suspect names the pool too.
+		if gc := got["dotnetGC"]; gc.Verdict != correlate.Named || gc.Key != synth.Pool {
+			t.Errorf("dotnetGC = %+v", gc)
+		}
+		if named := synthNamed(got); len(named) != 2 {
+			t.Errorf("named %v, want only webRequests and dotnetGC", named)
 		}
 		synthVerdicts(t, "IIS queue", got, correlate.RuledOut, append(append(host, sql...), "appPool", "crashDump")...)
 	})

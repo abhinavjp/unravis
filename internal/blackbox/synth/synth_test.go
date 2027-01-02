@@ -72,7 +72,7 @@ func TestSynthRecordingHoldsEveryRegisteredCollection(t *testing.T) {
 		t.Errorf("SQL read report: %+v", srep)
 	}
 	read := map[string]int{}
-	for _, s := range sql {
+	for _, s := range append(sql, srep.Objects...) { // the objects of the statements come back as a table of their own (BL-1175)
 		read[s.Kind]++
 	}
 	for k := range bbsql.SampleKinds {

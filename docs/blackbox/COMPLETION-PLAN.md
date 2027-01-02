@@ -47,10 +47,11 @@ on-demand captures, not recorder collections, so the total falls with them. An a
 `unravis-blackbox capture defender` or `unravis-blackbox capture network`; every door reads the saved results. Still owed: a run on a
 real Windows server, elevated, with Defender on (the Windows tests are written and have not run).
 
-## Investigation stages (27 open: 9 collection classes, 3 stages)
+## Investigation stages (31 open: 9 collection classes with 3 stages, and the object names with 4)
 
 | Work | Covers | Owner | Next action | Depends on | Recovery |
 |---|---|---|---|---|---|
 | Investigation: correlate and name a suspect | BL-1172 | Factory queue | Plain chart names for the blocking and plan lines, then a live read | Screen check, then SQL Server | `unravis ops suspects` on a recording |
+| Procedure and function names of the top statements (`sqlkind:qobject`) | BL-1175 | Factory queue | Built, off by default; then the screen column, a doctor line and the use in suspects | Security review, then SQL Server, then the screen check | `unravis blackbox series --group sqlDmv.qhash` on a Deep recording with names on |
 | Diagnosis: doctor for every class | BL-1173 | Factory queue, rest in BL-1177 | Prove the per-class states on live data | A recording with the classes in it | `unravis blackbox doctor` |
 | Recovery: show the fix on every door | BL-1174 | Factory queue | The status screen part; command line and AI tools show the fix and run nothing (decision D6) | Prototype pipeline for the screen | Copy-paste lines from the doctor |

@@ -94,11 +94,21 @@ func trimDir(ctx context.Context, dir string, limit int64, now time.Time) (int64
 		if err := ctx.Err(); err != nil {
 			return freed, err
 		}
+		if usedSince(f.path, cutoff) {
+			continue // a run read it after the walk listed it
+		}
 		if removeFile(f.path) {
 			freed += f.size
 		}
 	}
 	return freed, nil
+}
+
+// usedSince reports whether the file was refreshed at or after cutoff. Listing tens of thousands of files and
+// removing them takes minutes, and a run that starts meanwhile refreshes the entries it reads.
+func usedSince(p string, cutoff time.Time) bool {
+	info, err := os.Stat(p)
+	return err == nil && !info.ModTime().Before(cutoff)
 }
 
 // removeFile deletes a file, clearing a read-only mark first when that is what stands in the way.

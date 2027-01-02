@@ -195,10 +195,12 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               SQL settings: sql.profile <standard|everything|deep> (how many
               SQL checks run), sql.extras <add|remove> <check-id> (one more
               check), sql.queryText <on|off> (keep statement text; only
-              with the deep profile) and sql.queryStore <on|off> (read the
+              with the deep profile), sql.queryStore <on|off> (read the
               heaviest plans of each database's Query Store: numbers only,
               no text and no database name. The recorder's login needs a
-              user in each database it should read).
+              user in each database it should read) and
+              sql.objectNames <on|off> (deep profile only: also keep the name
+              of the procedure or function each heavy statement belongs to).
               Examples: config set sql.profile everything
                         config set sql.extras add locks
                         config set sql.queryText on

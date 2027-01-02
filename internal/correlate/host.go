@@ -156,8 +156,12 @@ func (c *ctx) hostMemory() Suspect {
 			s.Evidence = append(s.Evidence, Evidence{T: peak.T.UTC(), Collection: "host", Say: fmt.Sprintf("Highest committed memory: %.0f%%.", *peak.MemCommitPct), Weight: *peak.MemCommitPct})
 		}
 	}
+	if taken := c.ballooned(); len(taken) > 0 {
+		s.Collections = append(s.Collections, taken[0].Collection)
+		s.Evidence = append(s.Evidence, taken...)
+	}
 	return decide(s, through && loud == 0,
-		"Committed memory came close to the limit. The key is the process whose private memory grew most in the incident window.",
+		"Committed memory came close to the limit, or the virtual machine host took memory back. The key, when there is one, is the process whose private memory grew most in the incident window.",
 		"Committed memory stayed well under the limit for the whole incident window.",
 		"Committed memory was not read through the whole window, or was high without reaching the mark (this needs memCommitPct, which older recorders do not write).", reason)
 }
@@ -536,7 +540,7 @@ func webLog(x blackbox.Sample) webLogReading {
 	return r
 }
 
-// webRequests names a build-up of web requests from what IIS itself counted: requests waiting in a pool's queue (the http group),
+// webRequests names a build-up of web requests from what IIS, HTTP.sys and the application counted: requests waiting in a pool's queue (the http group),
 // and 503 answers and slow answers in the request logs (the iisLog group). Either group names it; it is ruled out only when both
 // were read through the incident window and both were quiet.
 func (c *ctx) webRequests() Suspect {
@@ -622,6 +626,15 @@ func (c *ctx) webRequests() Suspect {
 	if len(slowed) >= repeatReadings {
 		add(slowed)
 	}
+	if refusals := c.httpSysRefusals(); len(refusals) > 0 {
+		// The verdict stands on the HTTP.sys log only where it holds refusals.
+		s.Collections = append(s.Collections, refusals[0].Collection)
+		add(refusals)
+	}
+	if app := c.appQueues(); len(app) > 0 {
+		s.Collections = append(s.Collections, app[0].Collection)
+		add(app)
+	}
 	if len(queued) >= repeatReadings {
 		s.Key, s.HostKey = deepPool, true
 	} else if len(s.Evidence) > 0 {
@@ -652,7 +665,7 @@ func (c *ctx) webRequests() Suspect {
 		unread, reason = "The IIS request logs were not read in full (a backlog, unreadable lines or no time-taken column), so slow or refused requests cannot be ruled out.", ReasonPartial
 	}
 	return decide(s, queueRead && logRead && logWhole && queueLoud == 0 && slowLoud == 0 && refused < webRefused,
-		"IIS itself counted requests waiting in a queue, answered 503 or answered slowly in the incident window. The key is the pool with the deepest queue, or else the site.",
+		"IIS, HTTP.sys or the application itself counted requests waiting in a queue, refused or answered slowly in the incident window. The key is the pool with the deepest queue, or else the first thing counted.",
 		"The request queues and the IIS request logs were read through the whole incident window: no queue built up, few requests were refused and answers stayed quick.",
 		unread, reason)
 }

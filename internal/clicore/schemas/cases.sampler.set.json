@@ -1,0 +1,90 @@
+{
+  "operation": "cases.sampler.set",
+  "description": "Start recording this PC into an open case (apply false is a dry run that prints the notice apply confirms).",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z2-7]{26}$",
+        "description": "The case id from cases.list"
+      },
+      "interval": {
+        "type": "integer",
+        "enum": [
+          5,
+          15,
+          30,
+          60
+        ],
+        "description": "Seconds between samples"
+      },
+      "apply": {
+        "type": "boolean",
+        "description": "true does it; false or missing is a dry run that changes nothing"
+      }
+    },
+    "required": [
+      "id",
+      "interval"
+    ]
+  },
+  "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "action": {
+        "type": "string"
+      },
+      "applied": {
+        "type": "boolean"
+      },
+      "case": {
+        "type": "string"
+      },
+      "itemId": {
+        "type": "string"
+      },
+      "fields": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "environments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "intervalSec": {
+        "type": "integer"
+      },
+      "notice": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "OWNER_BUSY",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "INTERNAL",
+    "CANCELED",
+    "TIMEOUT"
+  ],
+  "examples": [
+    {
+      "command": "unravis cases sampler set ge3dgmrtgq4tkmzrha2tomjxgi --interval 15 --yes -o json"
+    }
+  ]
+}

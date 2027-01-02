@@ -66,6 +66,9 @@ func TestQuietReadingsRuleOut(t *testing.T) {
 		s.HTTP = &blackbox.HTTPGroup{Pools: []blackbox.AppPoolWAS{{Pool: "api", Recycles: f(3), WorkerFailures: f(0)}},
 			Queues: []blackbox.HTTPQueue{{Pool: "api", CurrentQueueSize: f(0)}}}
 		s.IISLog = quietLog()
+		s.CLR = &blackbox.CLRGroup{Targets: []blackbox.CLRTarget{{Target: "api", PctTimeInGC: f(1)}}}
+		s.SQLHost = &blackbox.SQLHostGroup{Instances: []blackbox.SQLHostInstance{{Instance: "MSSQLSERVER", MemoryGrantsPending: f(0)}}}
+		s.RedisLog = &blackbox.DBLogGroup{}
 		s.Dumps = &blackbox.DumpsGroup{}
 		s.SQLLog = &blackbox.SQLLogGroup{Errors: []blackbox.SQLLogEvent{{Kind: "error", Number: 8957, Severity: 10, Count: 1, T: s.T}}}
 		s.Redis = &blackbox.RedisGroup{State: blackbox.RedisOK}
@@ -269,4 +272,46 @@ func TestNoLinkAcrossDifferentMinutesAndRuledOutIsListed(t *testing.T) {
 	// An event exactly at the incident end belongs to the next window.
 	in.Rows = []RowEvent{{T: at(60), Kind: "redisSlow", Key: "KEYS", Ms: 900}}
 	want(t, Run(in), "redis", CannotTell, "")
+}
+
+// BL-1178: a suspect that names a query by fingerprint says which procedure it belongs to, only where the recorder read names,
+// and marks the sentence as the host's words.
+func TestBL1178SuspectNamesTheProcedureOfItsQuery(t *testing.T) {
+	c := &ctx{in: Input{Objects: []blackbox.SQLSample{
+		{Objects: []bbsql.QObject{{Hash: "aa", Name: "dbo.Old"}}},
+		{Objects: []bbsql.QObject{{Hash: "aa", Name: "dbo.PayRun"}, {Hash: "bb"}}},
+	}}}
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	got := c.objectOf("aa", at)
+	if len(got) != 1 || got[0].Say != "The same query belongs to dbo.PayRun." || !got[0].HostSay || !got[0].T.Equal(at) {
+		t.Fatalf("evidence %+v", got)
+	}
+	if c.objectOf("bb", at) != nil || c.objectOf("cc", at) != nil {
+		t.Fatal("a fingerprint without a name must add nothing")
+	}
+}
+
+// BL-1178: the name reaches the blocking and plan-change suspects through Run, beside the other links and within the evidence cap.
+func TestBL1178BlockingHeadIsNamedByItsProcedure(t *testing.T) {
+	in := input(nil)
+	head := "0x00AABBCCDDEEFF11"
+	for m := 30; m <= 60; m++ {
+		in.SQL = append(in.SQL,
+			blackbox.SQLSample{T: at(m), Kind: "blocking", Blocking: bbsql.ChainDepth([]bbsql.Blocking{{SPID: 60, Blocker: 55, WaitMs: 40000, BlockerQHash: &head}})},
+			blackbox.SQLSample{T: at(m), Kind: "qhash", QHashes: []bbsql.QHash{{Hash: head, MaxElapsedUs: 41_000_000, PlanChange: m == 34, Plans: 2}}})
+	}
+	in.Objects = []blackbox.SQLSample{{Objects: []bbsql.QObject{{Hash: head, Name: "dbo.PayRun"}}}}
+	r := Run(in)
+	for _, id := range []string{"sqlBlocking", "sqlPlanChange"} {
+		s := want(t, r, id, Named, head)
+		var named int
+		for _, e := range s.Evidence {
+			if e.HostSay && e.Say == "The same query belongs to dbo.PayRun." {
+				named++
+			}
+		}
+		if named != 1 || len(s.Evidence) > MaxEvidence {
+			t.Errorf("%s: named %d of %d: %+v", id, named, len(s.Evidence), s.Evidence)
+		}
+	}
 }

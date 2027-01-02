@@ -290,6 +290,9 @@ var toolShapes = map[string]shape{
 		stable:    []string{"count", "hosts", "note"},
 		hint:      "the host map is capped at 200 hosts already",
 	},
+	"ledger_draft": {
+		stable: []string{"kind", "applied", "command", "note"},
+	},
 	"ledger_list": {
 		rows:      "entries",
 		untrusted: []string{"entries[].text", "entries[].notes", "entries[].settlingObservation", "entries[].state", "entries[].strongBlockedBy[]"},

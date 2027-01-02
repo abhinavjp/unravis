@@ -212,6 +212,7 @@ func runSQLServiceLoopWith(ctx context.Context, o sqlRunOptions, hooks sqlLoopHo
 	r.EnabledExtras = sqlEnabledExtras(o.Config)
 	r.QueryTextMaxChars = sqlQueryTextChars(o.Config)
 	r.QueryStore = o.Config.SQLQueryStore()
+	r.ObjectNames = o.Config.SQLObjectNames()
 	r.MinFreePercent, r.KeepHours, r.MaxBytes = sqlDiskBounds(o.Config)
 	r.FreePercent = sqlFreePercent
 	if hooks.runRunner != nil {

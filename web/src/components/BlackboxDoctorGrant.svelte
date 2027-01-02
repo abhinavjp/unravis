@@ -11,9 +11,17 @@
   let { step, script, onAck, onSignIn, onGuide }: { step: Step; script: string; onAck: (on: boolean) => void; onSignIn?: () => void; onGuide?: () => void } = $props();
   let noteCopied = $state(false);
   let manual = $state(false);
+  /** What a screen reader hears after a press of the note link (the prototype's announcement). */
+  let said = $state('');
+  let noteBox = $state<HTMLTextAreaElement>();
   async function copyNote() {
     const text = T.grantNote(script);
-    try { await navigator.clipboard.writeText(text); noteCopied = true; manual = false; } catch { manual = true; noteCopied = false; }
+    // The line is emptied first, so a second press with the same answer is read out again.
+    said = '';
+    try { await navigator.clipboard.writeText(text); noteCopied = true; manual = false; setTimeout(() => { said = T.copiedSay; }, 40); } catch {
+      manual = true; noteCopied = false; setTimeout(() => { said = T.copyFailed; }, 40);
+      queueMicrotask(() => { noteBox?.focus(); noteBox?.select(); });
+    }
   }
   const shown = $derived(script.split('\n').filter((l) => !l.startsWith('--')).join('\n'));
 </script>
@@ -33,7 +41,8 @@
     <p class="dc-see"><b>{T.whenItWorked}</b> {T.grantWorked}</p>
     <p class="dc-see"><b>{T.grantCannot.split('. ')[0]}.</b> {T.grantCannot.slice(T.grantCannot.indexOf('. ') + 2)}
       {#if script}<button type="button" class="dc-link" data-act="doctor-grant-note" data-key="dc-grant-note" onclick={copyNote}>{noteCopied ? T.grantCopiedNote : T.grantCopyNote}</button>{/if}</p>
-    {#if manual}<textarea class="dc-script" readonly rows="6" aria-label={T.grantCopyNote}>{T.grantNote(script)}</textarea>{/if}
+    <span class="dc-sr" role="status" data-grant-said>{said}</span>
+    {#if manual}<textarea class="dc-script" readonly rows="6" aria-label={T.grantCopyNote} bind:this={noteBox}>{T.grantNote(script)}</textarea>{/if}
     {#if step.acked}
       <p class="dc-see"><b>{T.grantAcked}</b> <button type="button" class="dc-link" data-act="doctor-grant-undo" data-key="dc-grant-undo" onclick={() => onAck(false)}>{T.grantUndo}</button></p>
     {:else if step.unknown}
@@ -43,6 +52,7 @@
 </div>
 
 <style>
+  .dc-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .dc-grant { display: grid; gap: 8px; }
   .dc-st { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .dc-st b { font-size: 15px; font-weight: 600; }

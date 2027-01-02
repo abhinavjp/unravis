@@ -1,19 +1,19 @@
 {
   "slug": "blackbox-status",
-  "prototypeSha256": "313ccb3c8fce959231791a768426282db96f3d3636d89ee464cca1c6ca105cb2",
-  "builtTreeHash": "49257e1bc01bc610452c50ab8bb7297be564726c0567c4607943a6d5a646162e",
-  "generatedAt": "2026-12-31T08:36:13.531Z",
+  "prototypeSha256": "63cf4348a81d48ff89de699c0c126ca050cfdec38879d20c506045420363199b",
+  "builtTreeHash": "672c2cd025e9692f32e7d3940965d9220c11fd296fe1a31724bd70e3eabdf86d",
+  "generatedAt": "2027-01-02T04:44:20.222Z",
   "gate": {
-    "states": 15722,
-    "pass": 15722,
+    "states": 15449,
+    "pass": 15449,
     "fail": 0,
     "missing": 0,
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
     "verdictsMatches": 0,
-    "verdictsStructural": 15722,
-    "verdictsTotal": 15722,
+    "verdictsStructural": 15449,
+    "verdictsTotal": 15449,
     "reviewScopeApproved": true
   },
   "deviations": [
@@ -39,13 +39,13 @@
       "id": "DEV-20",
       "note": "The \"Check this PC\" doctor buttons. The new doctor adds four buttons to the built status screen that the status prototype never drew: \"Find out why\" next to Open charts in the headline of the overview, \"Check this PC\" in the footer of the overview, \"Not sure why? Check this PC\" on the SQL Server screen, and \"Not sure why it stopped? Check this PC\" on the recorder screen when the recorder is not running. Only these four names, as a button and as a line of text, are covered; any other new or changed button or line is still a FAIL. Approved by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A): \"record the Check this PC buttons as approved differences (deviations), same pattern as the 12 approved for the doctor; re-baseline under BL-1110 due 19 Dec\". The prototype is to be redrawn under BL-1110 by 19 Dec 2026, and this entry goes away then.",
       "approved": true,
-      "states": 2990
+      "states": 2827
     },
     {
       "id": "DEV-21",
       "note": "What the DEV-20 buttons push around, only in screens where one of those four buttons is shown. The extra button makes the button row wrap onto two lines, so the boxes around it change size: the button row, the headline and its two text boxes, the footer row and pop-up body, the detail box, and the \"quiet\" link buttons beside it (display, size and alignment). The screenshot is also different in those screens, because it shows the extra button. Only sizes and the row layout are covered. Colours, fonts and the order of controls are never covered, and a size entry that the evidence shows also happens in screens without a doctor button (for example the 12 px \"Show more\" fold, the restart wizard boxes, and a few headline and detail heights) is left as a FAIL, except that the exact pairs a doctor button causes are covered: a \"quiet\" button compared with its neighbour after the numbering shifts by one (font size 13 or 14 px, line height 19.5 or 21 px, any other value stays a FAIL), and the taller dialog needing its own scroll area (nested scroll areas 0 to 1, nothing else). The detail box and pop-up body sizes no longer carry a list of excluded sizes (978x714, 978x462, 358x3331, 358x4014): those came from earlier evidence of the same sizes in screens without a doctor button, which `after: DEV-20` already prevents. Approved together with DEV-20 by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A); decided by Opus within that approval. Re-baseline under BL-1110 due 19 Dec 2026. At 390 px the Open status button is 148 px wide beside the doctor button 'Find out why' (the prototype draws it 303 px wide, alone). Approved by nachi on 14 Dec 2026 18:24 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM36tHUmC6ZhfqGgei7W2mkv): approved.",
       "approved": true,
-      "states": 2794
+      "states": 2631
     },
     {
       "id": "DEV-21b",
@@ -132,6 +132,18 @@
       "states": 52
     },
     {
+      "id": "DEV-29",
+      "note": "The check command in the note for the server admin (BL-AUD-086). The app adds three lines before \"Thank you.\": \"To find out what is wrong, open PowerShell as administrator on <server> and run:\", \"    unravis-blackbox doctor\" and \"It only reads and changes nothing. Please send me what it prints.\" The prototype note ends after the list of problems. The owner chose this on 25 Dec 2026 07:51 UTC (cmsg_01DwkXosespyiK2P96Piv7XHJiFEh9xUoYPyXztNwcjZCi, \"Add the check command\"), answering which way the note for another server’s admin should go. The same note is copied on this PC’s SQL \"Ask a SQL server admin\" step, so it is covered there too. Only those three lines, only in states that pressed \"Copy a note for the server admin\".",
+      "approved": true,
+      "states": 42
+    },
+    {
+      "id": "DEV-29b",
+      "note": "What DEV-29 does to the picture, only in a state where DEV-29 already covers a difference: the note box shows the new lines where the prototype’s note ends, so the pixels inside the note box differ. Checked by eye on Windows run 51831639491 (the changed box is the note, nothing else). Approved with DEV-29 (cmsg_01DwkXosespyiK2P96Piv7XHJiFEh9xUoYPyXztNwcjZCi).",
+      "approved": true,
+      "states": 0
+    },
+    {
       "id": "LIM-2",
       "note": "NOT EXERCISED: another server whose Blackbox reports a Redis/MongoDB problem, or a made-up data set. A remote Blackbox sends no Redis or MongoDB facts, so the test cannot make the built app show them. Covered instead by fast checks that run in seconds: the Go test TestStatusDocHasNoRedisOrMongo (fails the day a recorder starts sending those facts, which turns this limit into a normal comparison) and the web test in blackbox.status.areas.test.cjs (this PC’s SQL, Redis or MongoDB trouble never paints another server’s card, and Redis and MongoDB stay \"Not known from here\"). Decided by Opus under nachi’s \"Opus decides\" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2).",
       "approved": true,
@@ -141,7 +153,7 @@
       "id": "LIM-3",
       "note": "NOT EXERCISED: \"service not running\" followed by a changed answer. (1) \"Fixed\": the test stub cannot make the recorder start between two readings. (2) \"Another problem\": the prototype then shows a \"Run it as administrator\" step with \"Windows said access is denied.\" Unravis only re-reads the recorder after \"I did it, check again\"; it cannot see what PowerShell printed, so the built guide stays on \"Start the Blackbox service\" and says the service is still not running. Only the \"same problem\" answer is compared. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved, plus a backlog item: an access-denied hint on the start step.",
       "approved": true,
-      "states": 1575
+      "states": 1302
     },
     {
       "id": "LIM-4",
@@ -150,7 +162,7 @@
       "states": 12
     }
   ],
-  "reportDir": "D:/Scratch/bl1381/out35",
+  "reportDir": "D:/Scratch/bl1381/out42",
   "packets": {
     "count": 17,
     "withHubJob": 5,

@@ -56,15 +56,19 @@ export class ServersFlow {
 
   constructor(env: Env) { this.env = env; }
 
+  /** Machines whose current call is waiting out that limit, so their row can say why. */
+  rateWaiting = $state<Record<string, boolean>>({});
+
   /** Runs one call, waiting while the app says there were too many tries in a minute. The limit itself stays as it is. */
-  private async paced<T>(call: () => Promise<T>, wanted: () => boolean): Promise<T> {
+  private async paced<T>(call: () => Promise<T>, wanted: () => boolean, machine?: string): Promise<T> {
     const sleep = this.env.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
     for (let tries = 1; ; tries++) {
       try {
         return await call();
       } catch (e) {
         if (failureOf(e).reason !== 'rate' || tries >= RATE_TRIES) throw e;
-        await sleep(RATE_WAIT_MS);
+        if (machine) this.rateWaiting[machine] = true;
+        try { await sleep(RATE_WAIT_MS); } finally { if (machine) delete this.rateWaiting[machine]; }
         if (this.disposed || !wanted()) throw e;
       }
     }
@@ -469,7 +473,7 @@ export class ServersFlow {
     if (this.disposed || discoveries[machine]?.state === 'running') return;
     this.discoveries[machine] = { state: 'running' };
     try {
-      const discovery = await this.paced(() => serversApi.sources(server.id, machine), () => this.discoveries === discoveries);
+      const discovery = await this.paced(() => serversApi.sources(server.id, machine), () => this.discoveries === discoveries, machine);
       if (this.disposed || this.discoveries !== discoveries) return;
       this.discoveries[machine] = { state: 'done', discovery };
       if (discovery.found) this.remember((m) => recordPatterns(m, server.id, machine, patternsFrom(discovery)));
@@ -489,7 +493,7 @@ export class ServersFlow {
     if (this.disposed || tests[machine]?.state === 'running') return;
     this.tests[machine] = { state: 'running' };
     try {
-      const raw = await this.paced(() => serversApi.test(server.id, machine), () => this.tests === tests);
+      const raw = await this.paced(() => serversApi.test(server.id, machine), () => this.tests === tests, machine);
       const result = raw.folders ? raw : { ...raw, folders: [] };
       if (this.disposed || this.tests !== tests) return;
       this.tests[machine] = { state: 'done', result };

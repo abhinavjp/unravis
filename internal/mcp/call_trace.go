@@ -397,6 +397,7 @@ func callTraceTools() []map[string]any {
 		"sourceId":      map[string]any{"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$", "description": "Source id of the call, as audit_get_slowest or audit_get_requests return it (audit_list_sources lists the sources)."},
 		"id":            map[string]any{"type": "string", "minLength": 1, "maxLength": ctMaxIDLen, "description": "Record id of the call (the id field of a row of audit_get_slowest or audit_get_requests; the person must have allowed identifiers for it to be shown)."},
 		"caseId":        map[string]any{"type": "string", "pattern": "^[a-z2-7]{26}$", "description": "Case id from cases_list: the case whose imported events fill the lanes. Leave out to read no case."},
+		"zone":          localZoneSchema,
 		"windowMinutes": map[string]any{"type": "integer", "minimum": 1, "maximum": ctMaxMin, "description": "Minutes before and after the call that the lanes cover; default 2, at most 30."},
 	}, "sourceId", "id")
 	return []map[string]any{{"name": "audit_get_call_trace", "description": desc, "inputSchema": schema,

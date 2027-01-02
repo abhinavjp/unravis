@@ -246,7 +246,9 @@ The first picture is the dialog when it opens. The second is the same dialog wit
 | Suspects | `unravis cases suspects` | `cases_timeline` |
 | Resource panel | `unravis cases resource` | `cases_resource` |
 | The checklist and the written theories | `unravis cases show CASE --section checklist --section theories` | `cases_show` with those sections |
-| The shared findings ledger (theories saved for reuse) | `unravis ledger list` | `ledger_list` |
+| The shared findings ledger (theories saved for reuse) | `unravis ledger list`, `ledger add`, `set`, `remove` (`--case` for one case) | `ledger_list`, `ledger_draft` (drafts only) |
+| Case theories and checklist | `unravis cases theories`, `cases checklist list`, `add`, `set`, `remove` | `cases_show`, `ledger_draft` (drafts only) |
+| Case environments and sampler | `unravis cases environments get`, `set`, `cases sampler get`, `set`, `clear` | `cases_show`, `cases_plan` (plans only) |
 | Saved health results and file check state | `unravis cases health`, `unravis cases verify` | `cases_health` |
 
 The checklist and theories hold text you typed, so they come back only when you name them; secrets in them are masked and the records behind a theory are only counted.

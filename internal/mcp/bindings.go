@@ -238,6 +238,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"terms": array(of(glossary.Term{}))}
 	case "hosts_list":
 		return map[string]any{"hosts": array(of(HostMapEntry{}))}
+	case "ledger_draft":
+		return map[string]any{}
 	case "ledger_list":
 		return map[string]any{"entries": array(of(LedgerEntry{}))}
 	case "cases_health":

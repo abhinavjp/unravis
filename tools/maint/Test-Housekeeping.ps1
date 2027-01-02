@@ -2,6 +2,8 @@
 .SYNOPSIS  Tests Housekeeping.ps1 (and the owner filter it adds to Clean-Scratch.ps1) on a throwaway tree. Touches nothing outside it. Exit 1 on any failure.
 #>
 $ErrorActionPreference = 'Stop'
+# A release running on this PC must not change what these checks see: they get a release folder of their own, with no lock held.
+$env:UNRAVIS_RELEASE_DATA = Join-Path ([IO.Path]::GetTempPath()) ('unravis-hk-release-' + [guid]::NewGuid().ToString('N'))
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $hk = Join-Path $here 'Housekeeping.ps1'
 . (Join-Path $here 'Clean-Scratch.ps1')
@@ -346,6 +348,23 @@ try {
         Check (-not (Test-Path (Join-Path $bigGo '3f\x-d'))) 'go cache: go clean -cache with GOCACHE set to the location empties it'
         Check ($env:GOCACHE -eq $envBefore) 'go cache: GOCACHE is restored after the call'
     } else { Write-Host 'skip  go clean path (go is not installed)' }
+
+    # a release between two builds has no go process: its lock alone stops the clean
+    $relDir = Join-Path $base 'release-data'
+    New-Item -ItemType Directory -Force -Path $relDir | Out-Null
+    $savedRel = $env:UNRAVIS_RELEASE_DATA
+    $env:UNRAVIS_RELEASE_DATA = $relDir
+    try {
+        foreach ($n in 'release.lock', 'run.lock') {
+            New-FakeCache $big 8
+            $held = [IO.File]::Open((Join-Path $relDir $n), 'OpenOrCreate', 'ReadWrite', 'None')
+            try { $g = Invoke-GoCacheClean -DoApply $true -LimitGB $lim -Running @() -Locations @([pscustomobject]@{ Label = 'pkg-big'; Path = $big }) -UseGo $false 6>$null }
+            finally { $held.Dispose() }
+            Check ((Test-Path (Join-Path $big '3f\x-d')) -and (($g.Locations | Where-Object Label -eq 'pkg-big').Status -eq 'busy') -and $g.FreedBytes -eq 0) "go cache: nothing is cleaned while a release holds $n"
+        }
+        $g = Invoke-GoCacheClean -DoApply $true -LimitGB $lim -Running @() -Locations @([pscustomobject]@{ Label = 'pkg-big'; Path = $big }) -UseGo $false 6>$null
+        Check (-not (Test-Path (Join-Path $big '3f\x-d'))) 'go cache: lock files nobody holds do not stop the clean'
+    } finally { $env:UNRAVIS_RELEASE_DATA = $savedRel }
 
     New-FakeCache $big 8
     $goBusy = @('C:\Program Files\Go\bin\go.exe test ./...')

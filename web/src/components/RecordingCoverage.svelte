@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { api } from '../lib/api';
   import { app } from '../lib/appState.svelte';
+  import { loadCode } from '../lib/livenessCore';
   import type { BlackboxItem } from '../lib/blackbox';
   import WindowPicker from '../lib/components/WindowPicker.svelte';
   import { COVERAGE_TEXT as T } from '../lib/copy/coverageScreenCopy';
@@ -104,7 +105,7 @@
       let windows = caseWindows(app.savedWindows);
       if (!windows) windows = await api.caseWorkspace(caseId).then((w) => caseWindows((w as { windows?: unknown } | null)?.windows), () => null);
       if (windows) {
-        const title = await import('../lib/cases').then(({ getCaseView }) => getCaseView(caseId)).then((v) => v.title ?? '', () => '');
+        const title = await loadCode(() => import('../lib/cases')).then(({ getCaseView }) => getCaseView(caseId)).then((v) => v.title ?? '', () => '');
         fromCase = { id: caseId, title, ...windows };
       } else caseWithout = true;
     }
@@ -127,6 +128,7 @@
   function last24() {
     chosen = false;
     setWindows({ incident: lastDay(latest()), reference: null });
+    note = T.last24Set;
   }
 
   async function copyCommand() {
@@ -182,11 +184,13 @@
           <div class="cov-row"><strong>{T.incident}</strong>
             <WindowPicker label={T.incident} bind:start={incStart} bind:end={incEnd} quickRanges={quick} disabled={busy} onchange={pick} />
           </div>
-          <div class="cov-row"><strong>{T.reference}</strong>
+          <div class="cov-row">
             {#if refStart}
+              <strong>{T.reference}</strong>
               <WindowPicker label={T.reference} bind:start={refStart} bind:end={refEnd} quickRanges={quick} disabled={busy} onchange={pick} />
               <button type="button" class="quiet-button" disabled={busy} aria-label={T.removeReference} onclick={removeReference}>{T.remove}</button>
             {:else}
+              <span><strong>{T.reference}</strong> <span class="cov-hint">{T.noReference}</span></span>
               <button type="button" class="secondary-button" disabled={busy} onclick={addReference}>{T.addReference}</button>
             {/if}
           </div>
@@ -242,7 +246,7 @@
         </table>
       </div>
       {#if row.copy && columns.some((c) => c.result?.clampedToPull)}<p class="cov-hint">{T.copyWindow(stamp(row.copy.pulledThrough, now))}</p>{/if}
-      <p class="cov-hint">{T.notRecordedHint}{#if comparison?.kinds.some((k) => k.state === 'not-recorded')}{' '}{T.referenceHint}{/if}</p>
+      {#if [investigation, comparison].some((w) => w?.kinds.some((k) => k.state === 'not-recorded'))}<p class="cov-hint">{T.notRecordedHint}{#if comparison?.kinds.some((k) => k.state === 'not-recorded')}{' '}{T.referenceHint}{/if}</p>{/if}
       {#if comparison}<p class="cov-hint" id="cov-ref-help" hidden={!referenceHelp}>{T.referenceHint}</p>{/if}
       {#if gaps}
         <div class="cov-box cov-gaps">

@@ -256,6 +256,9 @@
     },
     "warnings": {
       "type": "array"
+    },
+    "zone": {
+      "type": "string"
     }
   },
   "required": [
