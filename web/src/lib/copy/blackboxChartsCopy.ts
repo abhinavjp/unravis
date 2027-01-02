@@ -111,7 +111,7 @@ export const BBC_TEXT = {
   viewCharts: 'Charts',
   viewChartsHint: 'Draw the counters you pick as lines over time.',
   viewHappened: 'What happened',
-  viewHappenedHint: 'Crash dumps, restarts, Windows events and how well the recording went in this time range.',
+  viewHappenedHint: 'Crash dumps, restarts, Windows events, Windows services and how well the recording went in this time range.',
   viewLatest: 'Latest compared',
   viewLatestHint: 'Shows where each picked counter is now, between its own lowest and highest in this time range.',
   viewEverything: 'Everything',

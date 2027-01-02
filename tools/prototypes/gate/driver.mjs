@@ -112,7 +112,9 @@ export async function runPath(page, side, fixture, steps, { gate, builtUrl, cont
     const config = hint && hooks.containers[side].find(({ key }) => key === hint);
     const scope = config ? containerScope(page, config) : (await selectContainer(page, gate, side))?.scope ?? page.locator('body');
     const group = step.group && byName(scope, step.group).nth(step.group.occurrence ?? 0);
-    const item = byName(group || scope, step).nth(step.occurrence ?? 0);
+    // A gate may find a control another way where its name depends on the screen width (a name cut to fit, marks that join when the
+    // bar is narrow): the same hook runs on both sides, so both press the same thing. It returns a locator, or nothing to keep the name.
+    const item = (!group && await hooks.resolveStep?.(page, side, fixture, step, scope)) || byName(group || scope, step).nth(step.occurrence ?? 0);
     try {
       if (side === 'proto' && step.action === 'observe') {
         if (!await item.count()) throw new Error('Prototype role and name did not match');

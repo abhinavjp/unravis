@@ -8,6 +8,7 @@ import { readSqlTop } from './blackboxSqlTop';
 import { SERIES_BODY_CAP } from './binaryBody';
 import { readCpuPoints, readSqlCards } from './blackboxSqlChecks';
 import { SQL_DMV_GROUP, sqlDmvLine, type SeriesSql } from './blackboxSqlNames';
+import { readServiceChanges, readServiceNotes, serviceLabel, type ServiceChangeEntry, type ServiceNotesEntry } from './blackboxServices';
 
 export type SeriesUnit = 'pct' | 'bytes' | 'bytesPerSec' | 'ms' | 'sec' | 'perSec' | 'count';
 /** [bucket start in ms, average, lowest, highest, first?, last?]. */
@@ -58,6 +59,10 @@ export interface SeriesAnswer {
   read: { files: number; samples: number; torn: number; dropped: string[] | null; missing: string[] | null };
   /** What the SQL service's part of the answer rests on. Absent from an older server. */
   sql?: SeriesSql;
+  /** The changes of the watched Windows services, oldest first, at most 100 (BL-1008), and whether more were seen. Absent when none. */
+  serviceChanges?: ServiceChangeEntry[]; serviceChangesTruncated?: boolean;
+  /** The watched names the newest services reading says were not found, or left out by the 16-row cap. Absent when both are empty. */
+  serviceNotes?: ServiceNotesEntry;
 }
 export interface SeriesRequest { start: string; end: string; points?: number; width?: number; shape?: 'm4'; /** Also the five SQL Server cards (sql.checks). */ sqlChecks?: boolean; /** The per-minute summaries on a window over 2 hours, and only the stored ones (blackboxSummaryFirst.ts). */ resolution?: 'auto'; storedOnly?: boolean; /** Also the slow Redis command, latency spike and MongoDB operation lists (blackboxRows.ts). */ rows?: boolean }
 
@@ -109,6 +114,8 @@ export function readSeriesAnswer(v: unknown): SeriesAnswer | null {
     hostBreaks: (isArr(v.hostBreaks) ? v.hostBreaks : []).filter(isGap),
     markers: (isArr(v.markers) ? v.markers : []).filter((m): m is SeriesMarker => isObj(m) && typeof m.t === 'string' && typeof m.kind === 'string'), truncated: v.truncated === true,
     sql: readSql(v.sql),
+    ...(readServiceChanges(v.serviceChanges)?.length ? { serviceChanges: readServiceChanges(v.serviceChanges), serviceChangesTruncated: v.serviceChangesTruncated === true } : {}),
+    ...(readServiceNotes(v.serviceNotes) ? { serviceNotes: readServiceNotes(v.serviceNotes) } : {}),
     read: {
       files: typeof read.files === 'number' ? read.files : 0, samples: typeof read.samples === 'number' ? read.samples : 0,
       torn: typeof read.torn === 'number' ? read.torn : 0,
@@ -356,8 +363,10 @@ export function seriesName(key: string): { name: string; where: string; group: s
     return { name: 'Salt minion ' + (own(words, field) ?? field), where, group };
   }
   if (group === 'services') {
-    const name = field === 'state' ? 'Service state (1 stopped, 4 running)' : field === 'restarts' ? 'Service restarts' : field === 'exitCode' ? 'Service last exit code' : field;
-    return { name, where, group };
+    // The Windows services lane of What happened draws the state as words (blackboxServices.ts). A line picked here is drawn with
+    // Windows' numbers, so its name sends the reader to the words.
+    const name = field === 'state' ? "State (Windows' number; What happened shows the word)" : field === 'restarts' ? 'Times it came up again since the recorder started' : field;
+    return { name, where: where ? serviceLabel(where) : where, group };
   }
   if (group === 'volumes') return { name: field === 'p' ? 'Free space (percent)' : field === 'f' ? 'Free space' : field, where: where ? 'drive ' + where : '', group };
   if (group === 'facts' && field === 'count') return { name: (own(FACT_SETS, where) ?? where) + ' (number of entries)', where: '', group };

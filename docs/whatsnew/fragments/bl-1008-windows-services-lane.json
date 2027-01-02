@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "headline": "Charts show your Windows services",
+  "highlights": [
+    {
+      "label": "Charts",
+      "text": "You can now see when a Windows service stopped, paused or came back, without reading event logs. In the Blackbox charts, What happened has a Windows services card: one bar per watched service with its state written in it, a mark where it changed, the stop code Windows kept, and plain notes for gaps, services that could not be read, added names not found on the server and names left out over 16."
+    },
+    {
+      "label": "Command line and AI tools",
+      "text": "The same services read the same way outside the app. The series command of the Blackbox command line now writes notes on services not found and left out, and prints each state as its word; the events command has a Service changes table. The recording reader of the ops commands names the services, their states and those two lists. The AI tools and Code mode return the list of changes, whether it was cut, and the notes."
+    }
+  ],
+  "changes": [
+    "Charts > What happened: the Windows services card (counts, status line, bars, change and restart marks, notes, legend, All changes table, command line fold) and \"Only changed services\" in the tool row (on a phone, at the top of the card).",
+    "Charts > What happened: when a range holds more than 100 service changes, the card lists the newest 100, says so and counts \"at least\".",
+    "Command line: `unravis blackbox series --group services` prints the state lines with their words and the notes \"Added, not found on this host\" and \"Left out (more than 16 matched)\"; `unravis blackbox events` has a \"Service changes\" table.",
+    "Command line: `unravis ops blackbox --group services` (and the AI tools' ops reader with group `services`) prints the service names, states and the `notFound` and `leftOut` lists without `--include-text`.",
+    "AI tools and Code mode: the series answer (group `services`) and the events answer return `serviceChanges`, `serviceChangesTruncated` and `serviceNotes`.",
+    "The chart picker names the services lines \"State (Windows' number; What happened shows the word)\" and \"Times it came up again since the recorder started\" instead of \"Service state (1 stopped, 4 running)\" and \"Service last exit code\"."
+  ]
+}
