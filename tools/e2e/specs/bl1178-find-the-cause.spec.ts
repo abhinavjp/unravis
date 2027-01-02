@@ -978,7 +978,7 @@ test('BL-1178: changed answer: the four newest checks read in plain words, named
     await shot(page, `newest-named-${n.id}`);
   }
 
-  for (const [next, fold] of [['ruled_out', 'out'], ['cannot_tell', 'cannot']] as const) {
+  for (const [next, fold] of [['ruled_out', 'ruled'], ['cannot_tell', 'cannot']] as const) {
     verdict = next;
     await cause.locator('[data-cause-check]').click();
     await expect(title(cause)).toContainText('Nothing stands out');
