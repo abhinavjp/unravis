@@ -10,7 +10,8 @@
 //          opened   a roll pull request was opened (and, with --wait-minutes, merged once its required checks passed: state merged)
 //          waiting  a roll pull request is open and its required checks are still running
 //          merged   the roll pull request was merged (its required checks passed)
-//        An open roll pull request that conflicts with <base> and holds only what this tool wrote is replaced (its branch is deleted).
+//        The one open roll pull request of this rc that conflicts with <base>, has no failed check and holds only what this tool wrote is
+//        replaced (its branch is deleted), at most MAX_REPLACED times per rc.
 //          failed   a required check failed, a push or pull request could not be made, or a roll pull request is open over 3 hours
 //          refused  a person closed a roll pull request for this rc without merging it: a person decides (delete its branch to allow again)
 //          blocked  the roll cannot reach every promised item (a designated blocker, an item whose rc tag cannot be edited)
@@ -232,11 +233,17 @@ export function verifyContent(deps, { head, oid, base }) {
 /**
  * A roll pull request that conflicts with <base> can never merge, and its content is recomputed from the tip anyway: delete its branch
  * (GitHub then closes it) so the caller opens a fresh one. Only when verifyContent says the head is exactly what this automation wrote; the
- * lease deletes that commit and no other. Anything else is left to settle, which says why a person looks.
+ * lease deletes that commit and no other. Anything else is left to settle, which says why a person looks: a closed pull request, a failed
+ * check, or an rc whose roll was already closed unmerged MAX_REPLACED times (the red-check and stuck alarms must not be reset for ever).
  */
-function dropConflicting(deps, { repo, pr, base }) {
-  const view = ghJson(deps.gh(['pr', 'view', String(pr.number), '--repo', repo, '--json', 'mergeable,headRefName,headRefOid']));
-  if (view?.mergeable !== 'CONFLICTING') return false;
+const MAX_REPLACED = 3;
+function dropConflicting(deps, { repo, pr, base, prefix }) {
+  if (!String(pr.headRefName).startsWith(prefix)) return false;
+  const view = ghJson(deps.gh(['pr', 'view', String(pr.number), '--repo', repo, '--json', 'state,mergeable,headRefName,headRefOid']));
+  if (view?.state !== 'OPEN' || view.mergeable !== 'CONFLICTING') return false;
+  if (checksOf(deps, repo, pr.number).state === 'fail') return false;
+  const closed = ghJson(deps.gh(['pr', 'list', '--repo', repo, '--state', 'closed', '--base', base, '--limit', '100', '--json', 'headRefName,mergedAt']));
+  if (!Array.isArray(closed) || closed.filter((p) => String(p.headRefName).startsWith(prefix) && !p.mergedAt).length >= MAX_REPLACED) return false;
   const head = String(view.headRefName), oid = String(view.headRefOid ?? '');
   if (verifyContent(deps, { head, oid, base })) return false;
   return deps.git(['push', '--quiet', `--force-with-lease=refs/heads/${head}:${oid}`, 'origin', `:refs/heads/${head}`]).code === 0;
@@ -280,7 +287,7 @@ export function ensure(opts, deps) {
   const open = ghJson(deps.gh(['pr', 'list', '--repo', repo, '--state', 'open', '--base', base, '--limit', '100', '--json', 'number,headRefName,createdAt,url']));
   if (!Array.isArray(open)) return { state: 'failed', reason: 'gh pr list failed' };
   const mine = open.filter((p) => String(p.headRefName).startsWith(BRANCH_PREFIX)).sort((a, b) => a.number - b.number);
-  if (mine.length && !dropConflicting(deps, { repo, pr: mine[0], base })) return settle(deps, { repo, pr: mine[0], waitMs, now0, base });
+  if (mine.length && !(mine.length === 1 && dropConflicting(deps, { repo, pr: mine[0], base, prefix }))) return settle(deps, { repo, pr: mine[0], waitMs, now0, base });
   // 2. A person closed one for this rc without merging: respected until its branch is deleted.
   const closed = ghJson(deps.gh(['pr', 'list', '--repo', repo, '--state', 'closed', '--base', base, '--limit', '100', '--json', 'number,headRefName,mergedAt,url']));
   if (!Array.isArray(closed)) return { state: 'failed', reason: 'gh pr list (closed) failed' };

@@ -166,7 +166,7 @@ function fakeGh(s) {
       git(s.merger, 'fetch', '-q', 'origin');
       const files = pr.files ?? git(s.merger, 'diff', '--name-only', `origin/develop...origin/${pr.headRefName}`).split('\n').filter(Boolean);
       const headRefOid = git(s.merger, 'rev-parse', `origin/${pr.headRefName}`);
-      return { code: 0, out: JSON.stringify({ mergeable: st.mergeable ?? 'MERGEABLE', headRefName: pr.headRefName, headRefOid, files: files.map((f) => ({ path: f })) }), err: '' };
+      return { code: 0, out: JSON.stringify({ state: pr.state.toUpperCase(), mergeable: st.mergeable ?? 'MERGEABLE', headRefName: pr.headRefName, headRefOid, files: files.map((f) => ({ path: f })) }), err: '' };
     }
     if (args[0] === 'pr' && args[1] === 'checks') {
       if (st.onChecks) { const f = st.onChecks; st.onChecks = null; f(Number(args[2])); }
@@ -289,6 +289,16 @@ test('e2e: a roll pull request that conflicts with develop is replaced by a fres
     fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^(.*BL-2\b.*)$/mu, '$1 (edited on develop)'));
     git(s.merger, 'commit', '-qam', 'edit BL-2'); git(s.merger, 'push', '-q', 'origin', 'HEAD:develop');
     fake.st.mergeable = 'CONFLICTING';
+    // A failed check is not hidden by replacing the pull request.
+    fake.st.checks[a.pr] = 'fail';
+    assert.match(ensure(opts(), deps).reason, /required check failed/);
+    assert.equal(fake.st.prs.length, 1);
+    fake.st.checks[a.pr] = 'pending';
+    // Replaced often enough: a person looks.
+    for (let n = 1; n <= 3; n += 1) fake.st.prs.push({ number: n, headRefName: `${a.branch}-old${n}`, state: 'closed' });
+    assert.notEqual(ensure(opts(), deps).state, 'opened');
+    assert.notEqual(git(s.merger, 'ls-remote', '--heads', 'origin', a.branch), '');
+    fake.st.prs.splice(1);
     const b = ensure(opts(), deps);
     assert.equal(b.state, 'opened', JSON.stringify(b)); assert.notEqual(b.branch, a.branch);
     assert.equal(git(s.merger, 'ls-remote', '--heads', 'origin', a.branch), '', 'the old branch is deleted');
