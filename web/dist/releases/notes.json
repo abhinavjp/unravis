@@ -2,6 +2,134 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.127",
+      "date": "2027-01-02",
+      "headline": "Local times on more audit reads",
+      "highlights": [
+        {
+          "label": "Assistants and command line",
+          "text": "Slow episodes, stall minutes and a single call's trace can now show local times beside the usual ones, when you name a time zone."
+        },
+        {
+          "label": "Cases",
+          "text": "Case sampler and environments can be read and set from the command line, with a dry run first."
+        },
+        {
+          "label": "Ledger",
+          "text": "Ledger theories and checklist lines can be changed from the command line. AI tools can only draft them."
+        },
+        {
+          "label": "Command line",
+          "text": "The command line and AI tools now show each statement's longest single run, and which sessions held others up."
+        },
+        {
+          "label": "SQL Server",
+          "text": "You can find the code behind a slow statement faster: the command line and AI tools can show its procedure or function name. This is off until you turn it on for a server that uses the deep SQL setting."
+        },
+        {
+          "label": "Recorder snapshot",
+          "text": "Take a snapshot now asks Windows for approval first, so it no longer fails when Unravis is not run as administrator. If you say no, nothing is changed."
+        },
+        {
+          "label": "Blackbox",
+          "text": "On the Coverage screen, an empty comparison period now says None, and Last 24 hours tells you that the window was set."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The line that explains Not recorded now shows only when something was not recorded."
+        },
+        {
+          "label": "Blackbox",
+          "text": "In Check this PC, the step that tells the recorder the SQL Server port now says it saves this one number and does not touch SQL Server."
+        },
+        {
+          "label": "Blackbox",
+          "text": "If you close Check this PC while a change is still running, the Blackbox panel now tells you when the command ran, so you know to open the check again and confirm it worked."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When Check this PC finds the same problem three checks in a row, it now offers to save a bundle for support: after you approve it in Windows, the recorder puts the last 2 hours of its own notes into one zip, and the screen says where it is."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The note you can copy for the admin of another server now also asks them to run the recorder's own check there and send you what it prints, so they can find out what is wrong."
+        },
+        {
+          "label": "Web routes",
+          "text": "Under IIS request logs in Open charts, a new list shows the slowest and most failing routes, once route recording is switched on."
+        },
+        {
+          "label": "Top statements",
+          "text": "Each statement now shows its longest single run, and its procedure name when the recorder reads names."
+        },
+        {
+          "label": "Database encryption",
+          "text": "The CA file hint now says the file must be on a local disk of this PC, not on a network drive."
+        },
+        {
+          "label": "IIS request logs",
+          "text": "When a site's log cannot be read, the card now also names a linked log folder as a possible cause, and What to check says how to look for one."
+        },
+        {
+          "label": "Databases",
+          "text": "When reconnecting runs out of time, every saved database that is still not open is now listed, so it no longer looks connected."
+        },
+        {
+          "label": "Servers",
+          "text": "With several machines, the reach step now counts how many are checked, and a row that is waiting for the connection limit says so."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Find the cause now also counts requests queued inside ASP.NET or .NET, garbage collection in .NET processes, and memory a virtual machine host took back."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Find the cause now says when the Redis or MongoDB log counted running out of memory, a failed save, a restart, an election or a slow disk."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Find the cause now also checks .NET garbage collection, requests waiting for SQL Server memory, and requests that HTTP.sys refused before IIS saw them."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Where procedure names are switched on (off by default), a blocking, plan change or query cost suspect now says which procedure the query belongs to."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Find the cause can now name one web route that was slow or failing, where the per-route counts are switched on (off by default)."
+        },
+        {
+          "label": "Updates",
+          "text": "After Unravis updates, the open tab comes back on the new version by itself, so you do not have to close it and open it again."
+        }
+      ],
+      "changes": [
+        "When the browser blocks copying, a screen reader now hears that the text could not be copied and is selected, so you can copy it by hand. This works for the commands and for the note to the SQL administrator.",
+        "Check this PC no longer offers a snapshot for support, which could not save anything without administrator rights. It offers the support bundle instead.",
+        "factory: start external2-bl-aud-086-r2",
+        "factory: sync gates for external2-bl-aud-086-r2",
+        "factory: start external3-ws3-r5-words",
+        "factory: sync gates for external3-ws3-r5-words",
+        "Home Stretch: a merge no longer cancels the local run of that pull request",
+        "Factory: re-run a red check once when Home Stretch passed the same commit; fix the flaky test behind PR 1722",
+        "Factory: bound the thread link taken from a pull request body; count a flaky re-run against the pass limit",
+        "factory: sync gates for bl-1069-1071-parity-writes",
+        "factory: sync gates for bl-1065-zone-rest",
+        "factory: sync gates for project-thread-sioc6f",
+        "Coverage screen: add the What's new note and cite the prototype approval",
+        "Fix five tests that failed on a loaded PC, and a reconnect answer that lost databases",
+        "Reconnect: name the unopened databases when time ends while listing sources",
+        "Reconnect: keep recorded reasons when the saved list cannot be read",
+        "What's new note for the reconnect answer",
+        "factory: sync gates for project-thread-b69ldd",
+        "Housekeeping: leave the Go build cache alone while a release is running",
+        "Housekeeping tests: use their own release folder, so a running release cannot turn them red",
+        "Rolling scope: replace a roll pull request that conflicts with develop",
+        "Rolling scope: do not replace a red or repeatedly replaced roll pull request",
+        "Roll rc.127 scope forward: 154 unfinished item(s) to rc.128"
+      ]
+    },
+    {
       "version": "0.1.0-rc.126",
       "date": "2027-01-01",
       "headline": "The recorder writes much less to disk",
