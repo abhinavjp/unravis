@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "product": "unravis",
+  "version": "0.1.0-rc.127",
+  "channel": "rc",
+  "published": "2027-01-02T08:17:05Z",
+  "expires": "2027-07-01T08:17:05Z",
+  "seq": 10301,
+  "commit": "a25260234962f95a0f36db18ff91d43c5ea36d6d",
+  "assets": {
+    "app": {
+      "name": "unravis-v0.1.0-rc.127-windows-x64.zip",
+      "sha256": "a630dd9e5ab85a3c8bb55931c5bcc30d329d8538c3e08248e239afd4cd8bddd8",
+      "size": 22910167
+    },
+    "blackbox": {
+      "name": "unravis-blackbox-v0.1.0-rc.127-windows-x64.zip",
+      "sha256": "4ef5eb378aeb343738c3173c00eae43ea3ac787e2bdfb8cd46753b79ce8972e0",
+      "size": 7743268
+    },
+    "lite": {
+      "name": "unravis-lite-v0.1.0-rc.127-windows-x64.zip",
+      "sha256": "549331ab029c2da0310e50e137afe0c8fefadf1cb0acd24a7ea966dbf36497f4",
+      "size": 15075953
+    },
+    "setup": {
+      "name": "unravis-setup-v0.1.0-rc.127-windows-x64.exe",
+      "sha256": "afb6a3c3ea714f9320617242297f7b7abf01d1c92465e6990a2beef0495a6ed8",
+      "size": 156909568
+    }
+  },
+  "blackboxExeSha256": "98f49ff1d994859dfc1c59e0edec4e8e3d11e1e926872dc527c0532e47febc6e"
+}
