@@ -16,6 +16,7 @@ const (
 	gcQuietPct       = 10.0
 	grantsWaiting    = 1.0 // requests waiting for memory to run
 	httpErrRefusedBy = "HTTP.sys"
+	balloonMinBytes  = 512 << 20 // memory the virtual machine host took back
 )
 
 // dotnetGC names a .NET process that spent much of its time collecting garbage.
@@ -29,6 +30,13 @@ func (c *ctx) dotnetGC() Suspect {
 			for _, t := range x.CLR.Targets {
 				if t.PctTimeInGC != nil && (!ok || *t.PctTimeInGC > v) {
 					v, key, ok = *t.PctTimeInGC, t.Target, true
+				}
+			}
+		}
+		if x.NetCore != nil {
+			for _, t := range x.NetCore.Rows {
+				if t.PctTimeInGC != nil && (!ok || *t.PctTimeInGC > v) {
+					v, key, ok = *t.PctTimeInGC, t.Name, true
 				}
 			}
 		}
@@ -141,6 +149,73 @@ func (c *ctx) httpSysRefusals() []Evidence {
 			Say: fmt.Sprintf("%s refused %d requests with 503 since the reading before; they never reached IIS.", httpErrRefusedBy, x.HTTPErr.Status), Weight: float64(x.HTTPErr.Status)})
 	}
 	if float64(total) < webRefused {
+		return nil
+	}
+	return out
+}
+
+// appQueues are the readings in which the web application itself held requests back: ASP.NET's and .NET's request queues and
+// the thread pool queue, in several readings, and requests ASP.NET rejected. They stand beside IIS's own queues.
+func (c *ctx) appQueues() []Evidence {
+	var queued, rejected []Evidence
+	var was *float64
+	var refused float64
+	for _, x := range c.in.Samples {
+		t, in := x.T.UTC(), c.inIncident(x.T)
+		if a := x.ASPNET; a != nil {
+			if n := a.RequestsRejected; n != nil {
+				if was != nil && in && *n > *was {
+					refused += *n - *was
+					rejected = append(rejected, Evidence{T: t, Collection: "aspnet", Say: fmt.Sprintf("ASP.NET rejected %.0f requests since the reading before.", *n-*was), Weight: *n - *was})
+				}
+				was = n
+			}
+			if q := a.RequestsQueued; q != nil && in && *q >= webQueueDepth {
+				queued = append(queued, Evidence{T: t, Collection: "aspnet", Say: fmt.Sprintf("%.0f requests were queued inside ASP.NET.", *q), Weight: *q})
+			}
+		}
+		if x.NetCore == nil || !in {
+			continue
+		}
+		name, depth := "", 0.0
+		for _, r := range x.NetCore.Rows {
+			for _, q := range []*float64{r.RequestsQueued, r.ThreadQueueLength} {
+				if q != nil && *q > depth {
+					name, depth = r.Name, *q
+				}
+			}
+		}
+		if depth >= webQueueDepth {
+			queued = append(queued, Evidence{T: t, Collection: "netCore", Key: name, HostKey: true, Say: fmt.Sprintf("%.0f requests or work items were queued inside a .NET process.", depth), Weight: depth})
+		}
+	}
+	var out []Evidence
+	if len(queued) >= repeatReadings {
+		out = queued
+	}
+	if refused >= webRefused {
+		out = append(out, rejected...)
+	}
+	return out
+}
+
+// ballooned are the readings in which the virtual machine host had taken memory back from this machine, at least twice as much
+// as in the comparison window.
+func (c *ctx) ballooned() []Evidence {
+	value := func(x blackbox.Sample) (float64, bool) {
+		if x.VM == nil || x.VM.BalloonBytes == nil {
+			return 0, false
+		}
+		return float64(*x.VM.BalloonBytes), true
+	}
+	mark := c.mark(balloonMinBytes, 2, value)
+	var out []Evidence
+	for _, x := range c.in.Samples {
+		if v, ok := value(x); ok && c.inIncident(x.T) && v >= mark {
+			out = append(out, Evidence{T: x.T.UTC(), Collection: "vm", Say: fmt.Sprintf("The virtual machine host had taken %.0f MB of memory back.", v/(1<<20)), Weight: v})
+		}
+	}
+	if len(out) < repeatReadings {
 		return nil
 	}
 	return out
