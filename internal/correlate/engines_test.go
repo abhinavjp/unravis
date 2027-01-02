@@ -54,3 +54,33 @@ func TestBL1172DatabaseLogSuspect(t *testing.T) {
 	want(t, Run(read(0)), "dbLogs", RuledOut, "")
 	want(t, Run(input(nil)), "dbLogs", CannotTell, "")
 }
+
+// BL-1172: ASP.NET and .NET queues name web requests, .NET processes' garbage collection names dotnetGC, and memory taken back
+// by the virtual machine host names memory.
+func TestBL1172AppQueuesAndBalloon(t *testing.T) {
+	r := Run(input(func(m int, s *blackbox.Sample) {
+		rej := 0.0
+		if m >= 40 {
+			rej = float64(m-39) * 5
+		}
+		s.ASPNET = &blackbox.ASPNETGroup{RequestsRejected: f(rej), RequestsQueued: f(0)}
+		var q, gc, balloon = 0.0, 1.0, uint64(0)
+		if m >= 40 {
+			q, gc, balloon = 45, 30, 2<<30
+		}
+		s.NetCore = &blackbox.NetCoreGroup{Rows: []blackbox.NetCoreRow{{Name: "payroll", ThreadQueueLength: f(q), PctTimeInGC: f(gc)}}}
+		s.VM = &blackbox.VMGroup{BalloonBytes: &balloon}
+	}))
+	want(t, r, "webRequests", Named, "payroll")
+	want(t, r, "dotnetGC", Named, "payroll")
+	mem := want(t, r, "hostMemory", Named, "")
+	if mem.Evidence[0].Collection != "vm" {
+		t.Errorf("evidence %+v", mem.Evidence)
+	}
+	quiet := Run(input(func(m int, s *blackbox.Sample) {
+		balloon := uint64(0)
+		s.MemCommitPct, s.VM = f(40), &blackbox.VMGroup{BalloonBytes: &balloon}
+		s.ASPNET = &blackbox.ASPNETGroup{RequestsRejected: f(900), RequestsQueued: f(0)}
+	}))
+	want(t, quiet, "hostMemory", RuledOut, "")
+}
