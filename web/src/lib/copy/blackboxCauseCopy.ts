@@ -106,14 +106,17 @@ export const CAUSE_PLAIN: Record<string, string> = {
   appPool: 'A website worker failed or restarted', crashDump: 'A crash file was saved', serverChange: 'Something changed on the server',
   sqlBlocking: 'Database work was held up', sqlPlanChange: 'A query began running differently', sqlQueryCost: 'One query used far more processor',
   sqlDeadlock: 'Queries blocked each other for good', sqlLogin: 'Many database sign-ins failed', sqlErrors: 'The database logged serious errors',
-  redis: 'Redis was slow', mongo: 'MongoDB was slow', webRequests: 'Web requests were slow'
+  redis: 'Redis was slow', mongo: 'MongoDB was slow', webRequests: 'Web requests were slow',
+  webRoutes: 'One page or call was slow or failing', dotnetGC: 'An app spent its time tidying memory', sqlMemory: 'Database work waited for memory',
+  dbLogs: 'Redis or MongoDB reported trouble'
 };
 
 /** The short name of a check in the Cannot tell and Ruled out folds. */
 export const CAUSE_AREA: Record<string, string> = {
   hostCpu: 'Processor', hostMemory: 'Memory', hostDisk: 'Disks', network: 'Network', appPool: 'Website workers', crashDump: 'Crash files',
   serverChange: 'Server changes', sqlBlocking: 'Held-up database work', sqlPlanChange: 'Changed queries', sqlQueryCost: 'Costly queries',
-  sqlDeadlock: 'Deadlocks', sqlLogin: 'Failed database sign-ins', sqlErrors: 'Database error log', redis: 'Redis', mongo: 'MongoDB', webRequests: 'Web speed'
+  sqlDeadlock: 'Deadlocks', sqlLogin: 'Failed database sign-ins', sqlErrors: 'Database error log', redis: 'Redis', mongo: 'MongoDB', webRequests: 'Web speed',
+  webRoutes: 'Web pages and calls', dotnetGC: '.NET memory', sqlMemory: 'Database memory', dbLogs: 'Redis and MongoDB logs'
 };
 
 /** What to do next, one action per check. An empty text means the doorway (CAUSE_DOOR) is the next step. */
@@ -121,18 +124,21 @@ export const CAUSE_NEXT: Record<string, string> = {
   hostCpu: 'Open Busiest programs.', hostMemory: 'Look at the program named in Details.', hostDisk: 'Check backups and scans.', network: 'Ask your network team.',
   appPool: 'Check for a crash or deploy.', crashDump: 'Give the crash file to the program’s owner.', serverChange: 'See what changed.',
   sqlBlocking: ASK_DBA, sqlPlanChange: ASK_DBA, sqlQueryCost: ASK_DBA, sqlDeadlock: 'Ask your database admin for the deadlock report.',
-  sqlLogin: 'Check for a wrong password in an app.', sqlErrors: 'Look up the number in the SQL error log.', redis: ASK_APP, mongo: ASK_APP, webRequests: ''
+  sqlLogin: 'Check for a wrong password in an app.', sqlErrors: 'Look up the number in the SQL error log.', redis: ASK_APP, mongo: ASK_APP, webRequests: '',
+  webRoutes: ASK_APP, dotnetGC: ASK_APP, sqlMemory: ASK_DBA, dbLogs: 'Read that log on the server.'
 };
 
 /** The doorway from a finding to Server details: 'logs' opens it with the files list open, 'details' as it opens today. */
-export const CAUSE_DOOR: Record<string, 'logs' | 'details'> = { webRequests: 'logs', appPool: 'logs', crashDump: 'logs', serverChange: 'details' };
+export const CAUSE_DOOR: Record<string, 'logs' | 'details'> = { webRequests: 'logs', webRoutes: 'logs', dbLogs: 'logs', appPool: 'logs', crashDump: 'logs', serverChange: 'details' };
 
 /** Why a check was ruled out, in a few words. The engine's full reason is the tooltip. */
 export const CAUSE_OUT: Record<string, string> = {
   hostCpu: 'It stayed well below busy.', hostMemory: 'It stayed well under the limit.', hostDisk: 'Reads and writes stayed quick.', network: 'Little data was sent again.',
   appPool: 'No failure or restart was counted.', serverChange: 'The hourly readings show no change.', sqlBlocking: 'No task waited 5 seconds or more.',
   sqlPlanChange: 'No query began running differently.', sqlQueryCost: 'None used far more than before.', sqlDeadlock: 'None were recorded.',
-  webRequests: 'Requests were answered quickly.'
+  webRequests: 'Requests were answered quickly.',
+  webRoutes: 'No page or call was often slow or failing.', dotnetGC: 'Apps spent little time on it.', sqlMemory: 'No request waited for memory.',
+  dbLogs: 'The logs showed none of that.'
 };
 
 /** Why a check cannot tell, by the engine's reason code. An unknown code shows the engine's own words. */
@@ -180,7 +186,9 @@ export const CAUSE_MORE: Record<string, (key: string) => string> = {
   hostDisk: (k) => k ? k + ' moved the most data then.' : '',
   hostCpu: (k) => k ? k + ' was the busiest program.' : '',
   hostMemory: (k) => k ? k + ' grew the most.' : '',
-  appPool: () => 'It is the group of websites named above.'
+  appPool: () => 'It is the group of websites named above.',
+  webRoutes: (k) => k ? 'Page or call: ' + k + '.' : '',
+  dotnetGC: (k) => k ? 'It was ' + k + '.' : ''
 };
 
 /** The engine's sentences that have a plainer form on screen. */
