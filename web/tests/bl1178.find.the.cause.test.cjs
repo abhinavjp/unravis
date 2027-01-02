@@ -12,7 +12,7 @@ const { CauseRun } = loadTypeScript('src/lib/blackboxCauseRun.svelte.ts');
 const copy = loadTypeScript('src/lib/copy/blackboxCauseCopy.ts');
 const T = copy.CAUSE_TEXT;
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
-const engine = ['correlate.go', 'host.go', 'apps.go'].map((f) => read('../internal/correlate/' + f)).join('\n');
+const engine = ['correlate.go', 'host.go', 'apps.go', 'routes.go', 'engines.go', 'dblogs.go'].map((f) => read('../internal/correlate/' + f)).join('\n');
 const engineIds = [...engine.matchAll(/Suspect\{ID: "([A-Za-z]+)"/g)].map((m) => m[1]);
 
 const at = (hm) => '2026-12-25T' + hm + ':00Z';
@@ -27,8 +27,8 @@ const answer = (suspects, more = {}) => c.readCauseAnswer({
 const every = (verdict, reason) => engineIds.map((id) => sus(id, verdict, reason ? { reason } : {}));
 
 test('BL-1178 the page has plain words for every check of the engine, and says the engine\'s count', () => {
-  assert.equal(engineIds.length, 16);
-  assert.equal(new Set(engineIds).size, 16);
+  assert.equal(engineIds.length, 20);
+  assert.equal(new Set(engineIds).size, 20);
   assert.equal(c.CAUSE_COUNT, engineIds.length);
   for (const map of ['CAUSE_PLAIN', 'CAUSE_AREA', 'CAUSE_NEXT']) assert.deepEqual(Object.keys(copy[map]).sort(), [...engineIds].sort(), map);
   for (const map of ['CAUSE_OUT', 'CAUSE_DOOR', 'CAUSE_FACT', 'CAUSE_MORE', 'CAUSE_QUIET']) for (const id of Object.keys(copy[map])) assert.ok(engineIds.includes(id), map + ' ' + id);
@@ -38,8 +38,8 @@ test('BL-1178 the page has plain words for every check of the engine, and says t
   assert.equal('mongo' in copy.CAUSE_OUT, false);
   // A finding whose next step is empty has a doorway instead.
   for (const [id, next] of Object.entries(copy.CAUSE_NEXT)) if (!next) assert.ok(copy.CAUSE_DOOR[id], id);
-  assert.equal(T.thenChecks(c.CAUSE_COUNT), 'Unravis then checks 16 usual causes.');
-  assert.equal(T.checking(c.CAUSE_COUNT), 'Checking 16 usual causes…');
+  assert.equal(T.thenChecks(c.CAUSE_COUNT), 'Unravis then checks 20 usual causes.');
+  assert.equal(T.checking(c.CAUSE_COUNT), 'Checking 20 usual causes…');
 });
 
 test('BL-1178 the SQL checks and the reason codes are the engine\'s own lists', () => {
@@ -175,7 +175,7 @@ test('BL-1178 SQL not recorded, SQL not allowed, a part unread and nothing recor
   // "Nothing stands out" counts what was read in full and what cannot tell; it never says all is fine.
   const quiet = answer(engineIds.map((id, i) => (i < 11 ? sus(id, 'ruled_out') : sus(id, 'cannot_tell', { reason: 'no_data' }))));
   const g = c.causeGroups(quiet);
-  assert.equal(T.readInFull(g.ruled.length, quiet.suspects.length, g.cannot.length), '11 of 16 checks were read in full and showed nothing. 5 cannot tell.');
+  assert.equal(T.readInFull(g.ruled.length, quiet.suspects.length, g.cannot.length), '11 of 20 checks were read in full and showed nothing. 9 cannot tell.');
   assert.doesNotMatch(Object.values(T).filter((v) => typeof v === 'string').join(' '), /all (is )?fine|healthy|no problems?\b/i);
 
   assert.equal(answer([]).unread, false);
@@ -884,4 +884,11 @@ test('BL-1178 P1 SQL Server is not said to be "not recorded" when a part of the 
   const panel = read('src/components/BlackboxCause.svelte');
   assert.match(panel, /const sql = \$derived\(a && !unrecorded \? causeSql\(a\) : ''\)/);
   assert.match(panel, /causeWhy\(s, sql === 'off', !!a\.unread\)/);
+});
+
+test('BL-1178 a page or call keeps its site, method and path; other keys are cut to the last part', () => {
+  const key = 'orders.example.com GET /api/orders/{id}';
+  const a = c.readCauseAnswer({ start: '2026-10-20T07:00:00Z', end: '2026-10-20T08:00:00Z', state: { state: 'ok' }, read: { dropped: [] }, links: [],
+    suspects: [sus('webRoutes', 'named', { key }), sus('crashDump', 'named', { key: 'C:\\dumps\\w3wp.dmp' })] });
+  assert.deepEqual(a.suspects.map((s) => s.key), [key, 'w3wp.dmp']);
 });
