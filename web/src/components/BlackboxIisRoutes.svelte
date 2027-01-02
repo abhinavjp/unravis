@@ -35,12 +35,12 @@
   <summary>{T.title}</summary>
   <p class="note">{T.lead}</p>
   <div class="sorts" role="group" aria-label={T.sortLabel}>
-    {#each IIS_ROUTE_SORTS as by (by)}<button type="button" aria-pressed={sort === by} onclick={() => { sort = by; }}>{T.sort[by]}</button>{/each}
+    {#each IIS_ROUTE_SORTS as by (by)}<button type="button" data-testid="bb-iisroutes-sort" data-sort={by} aria-pressed={sort === by} onclick={() => { sort = by; }}>{T.sort[by]}</button>{/each}
   </div>
   {#if span.cut}<p class="note">{T.lastDay}</p>{/if}
   {#if reading}<p class="note" role="status">{T.reading}</p>
   {:else if problem}<p class="note bad" role="alert">{T.failed} {problem}</p>
-    <div><button type="button" class="secondary-button" onclick={() => { tries += 1; }}>{T.retry}</button></div>
+    <div><button type="button" class="secondary-button" data-testid="bb-iisroutes-retry" onclick={() => { tries += 1; }}>{T.retry}</button></div>
   {:else if answer && !answer.recorded}<p class="note" data-testid="bb-iisroutes-off">{T.off} <code>{T.command}</code></p>
   {:else if answer}
     {#if answer.partial}<p class="note">{T.partial}</p>{/if}
