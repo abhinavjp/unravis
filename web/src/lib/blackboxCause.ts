@@ -30,7 +30,7 @@ const STOPS_BEFORE = 'stale';
 const NOT_CLEAR = 'inconclusive';
 
 /** How many usual causes the engine checks, said before the first answer. An answer says its own count. A test holds it to the engine's list. */
-export const CAUSE_COUNT = 20;
+export const CAUSE_COUNT = 16;
 /** The longest time one check takes (the route's own limit); a longer one is not sent. */
 export const MAX_WINDOW_MS = 24 * 3_600_000;
 /** Over this long the page says to pick only the slow part. */

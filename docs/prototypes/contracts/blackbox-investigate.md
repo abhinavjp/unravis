@@ -50,7 +50,3 @@ Fidelity (PIPELINE.md step 13): not run yet. There is no gate module under `tool
 
 Built by: `web/src/components/BlackboxCause.svelte`, `web/src/lib/blackboxCause.ts`, `web/src/lib/blackboxCauseRun.svelte.ts`, `web/src/lib/copy/blackboxCauseCopy.ts`, hosted by `web/src/components/BlackboxCharts.svelte`; the doorway opens `web/src/components/ServerDetails.svelte`. Route: `POST /api/blackbox/{id}/suspects` (`internal/server/blackbox_suspects.go`), the same answer as `unravis blackbox suspects` and the MCP tool `blackbox_get_suspects`.
 Tests: `web/tests/bl1178.find.the.cause.test.cjs`, `tools/e2e/specs/bl1178-find-the-cause.spec.ts`.
-
-## Changes after approval
-
-- 2 January 2027: the engine now makes 20 checks (four were added under BL-1178), so the two sentences that name the number say 20 instead of 16, here and in the prototype. A minor, reversible wording change to complete an existing capability, made under the owner's standing authority of 26 December 2026. Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L
