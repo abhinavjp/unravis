@@ -150,6 +150,8 @@ function fakeGh(s) {
     const val = (f) => args[args.indexOf(f) + 1];
     if (args[0] === 'pr' && args[1] === 'list') {
       const want = val('--state'), head = args.includes('--head') ? val('--head') : null;
+      // As GitHub does: deleting the head branch of an open pull request closes it.
+      for (const p of st.prs) if (p.state === 'open' && !git(s.merger, 'ls-remote', '--heads', 'origin', p.headRefName)) p.state = 'closed';
       const rows = st.prs.filter((p) => (want === 'open' ? p.state === 'open' : p.state !== 'open') && (!head || p.headRefName === head));
       return { code: 0, out: JSON.stringify(rows.map((p) => ({ number: p.number, headRefName: p.headRefName, createdAt: p.createdAt, url: p.url, mergedAt: p.mergedAt ?? null }))), err: '' };
     }
@@ -164,7 +166,7 @@ function fakeGh(s) {
       git(s.merger, 'fetch', '-q', 'origin');
       const files = pr.files ?? git(s.merger, 'diff', '--name-only', `origin/develop...origin/${pr.headRefName}`).split('\n').filter(Boolean);
       const headRefOid = git(s.merger, 'rev-parse', `origin/${pr.headRefName}`);
-      return { code: 0, out: JSON.stringify({ headRefName: pr.headRefName, headRefOid, files: files.map((f) => ({ path: f })) }), err: '' };
+      return { code: 0, out: JSON.stringify({ mergeable: st.mergeable ?? 'MERGEABLE', headRefName: pr.headRefName, headRefOid, files: files.map((f) => ({ path: f })) }), err: '' };
     }
     if (args[0] === 'pr' && args[1] === 'checks') {
       if (st.onChecks) { const f = st.onChecks; st.onChecks = null; f(Number(args[2])); }
@@ -274,6 +276,29 @@ test('e2e: red required check fails and stays open for a person; stuck over 3 ho
     assert.equal(ensure(opts(), deps).state, 'failed');
     fake.st.prs.find((p) => p.number === again.pr).state = 'merged';
     assert.equal(ensure(opts(), deps).state, 'clean');
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test('e2e: a roll pull request that conflicts with develop is replaced by a fresh one; a changed head is left for a person', () => {
+  const s = scratch(); const clock = { t: Date.parse('2026-12-20T10:00:00Z') }; const fake = fakeGh(s); const deps = rollDeps(s, fake, clock);
+  try {
+    const a = ensure(opts(), deps);
+    // develop changes a line the roll also changed.
+    git(s.merger, 'fetch', '-q', 'origin'); git(s.merger, 'checkout', '-q', '-B', 'develop', 'origin/develop');
+    const f = path.join(s.merger, 'docs', 'BACKLOG.md');
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^(.*BL-2\b.*)$/mu, '$1 (edited on develop)'));
+    git(s.merger, 'commit', '-qam', 'edit BL-2'); git(s.merger, 'push', '-q', 'origin', 'HEAD:develop');
+    fake.st.mergeable = 'CONFLICTING';
+    const b = ensure(opts(), deps);
+    assert.equal(b.state, 'opened', JSON.stringify(b)); assert.notEqual(b.branch, a.branch);
+    assert.equal(git(s.merger, 'ls-remote', '--heads', 'origin', a.branch), '', 'the old branch is deleted');
+    assert.deepEqual(fake.st.prs.map((p) => p.state), ['closed', 'open']);
+    // A person pushed to the new one: it is kept.
+    git(s.merger, 'fetch', '-q', 'origin'); git(s.merger, 'checkout', '-q', '-B', 'hand', `origin/${b.branch}`);
+    git(s.merger, 'commit', '-qm', 'by hand', '--allow-empty'); git(s.merger, 'push', '-q', 'origin', `HEAD:${b.branch}`);
+    const c = ensure(opts(), deps);
+    assert.equal(c.state, 'failed', JSON.stringify(c)); assert.match(c.reason, /a person looks/);
+    assert.notEqual(git(s.merger, 'ls-remote', '--heads', 'origin', b.branch), '');
   } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
 });
 
