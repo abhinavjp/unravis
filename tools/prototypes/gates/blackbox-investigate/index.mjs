@@ -7,8 +7,6 @@ import { deviations } from './deviations.mjs';
 
 export { deviations };
 export const slug = 'blackbox-investigate';
-// Owner approval of the review scope for BL-1178 only (2 Jan 2027, submission 219d57c7-eea4-4527-937c-a20e5b90ed84, "Look at a sample").
-export const reviewScopeApproved = true;
 
 // The owner's accepted deviations (deviations.mjs) are masked regions: every selector a deviation lists is hidden on BOTH sides,
 // identically, for the structural snapshot and the picture alike. Everything outside the masks is still compared and still fails.
