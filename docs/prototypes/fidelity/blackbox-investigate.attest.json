@@ -1,8 +1,8 @@
 {
   "slug": "blackbox-investigate",
-  "prototypeSha256": "13e32f573f7229430c5c7b6137d03ba3ae96433eab87ffc72fc7694a91949760",
-  "builtTreeHash": "41e487b7a0cb3ba0d7fef1a9d8666cfe9d846703fde7b96bd02c95ee2b4982d0",
-  "generatedAt": "2026-12-28T16:18:02.704Z",
+  "prototypeSha256": "24db2201106b8a133d8b55b012f2578283c9a9f557d0e2237ca6c6613753c9be",
+  "builtTreeHash": "0db88b071bb761f024303d1eda77882b5ffccf1e4ef5e09796574adad467b02a",
+  "generatedAt": "2027-01-02T08:28:49.346Z",
   "gate": {
     "states": 734,
     "pass": 734,
@@ -11,9 +11,10 @@
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 734,
-    "verdictsStructural": 0,
-    "verdictsTotal": 734
+    "verdictsMatches": 36,
+    "verdictsStructural": 698,
+    "verdictsTotal": 734,
+    "reviewScopeApproved": true
   },
   "deviations": [
     {
@@ -29,7 +30,7 @@
       "states": 0
     }
   ],
-  "reportDir": "D:/Scratch/bl1381/inv14",
+  "reportDir": "D:/Scratch/bl1381/inv45",
   "packets": {
     "count": 4,
     "withHubJob": 0,
